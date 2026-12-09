@@ -20,31 +20,50 @@ BLE_DELIVERY_FILES = {
     'app/src/main/java/com/bitchat/android/services/MessageRouter.kt',
 }
 
+LXMF_EXCHANGE_FILES = {
+    'app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt',
+    'app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt',
+}
+
 def reviewed_android_changes(dest):
+    """Check every reviewed protocol-area edit by its before/after SHA-256.
+
+    Manifests apply in series order. A file edited by several patches forms a chain: the
+    first "upstream_sha256" is the upstream file, each later one is the previous patch's
+    "patched_sha256", and the last "patched_sha256" is the prepared file.
+    """
     root = Path(__file__).resolve().parent.parent/'patches/android'
     reviews = [
         ('0008-reviewed-hashes.json', BLE_LIFECYCLE_FILES, 'Acquire Bluetooth handles at start; retain handles for stop. No wire/UUID changes.'),
         ('0028-reviewed-hashes.json', BLE_DELIVERY_FILES, 'Retain queued mesh DMs until acknowledged by their recipient. Existing Noise packets and message IDs.'),
+        ('0030-reviewed-hashes.json', LXMF_EXCHANGE_FILES, 'Meshmo LXMF address exchange: Noise plaintext type 0xFA handed to brand code before NoisePayload decoding; raw plaintext sent for the current Noise generation. Noise, Nostr and existing payloads unchanged.'),
     ]
-    rows = []
+    chains = {}
     for manifest, scope, reason in reviews:
         expected = json.loads((root/manifest).read_text())
         if set(expected) != scope:
-            raise ValueError(f'Unexpected BLE review scope: {manifest}')
+            raise ValueError(f'Unexpected review scope: {manifest}')
         for rel, hashes in sorted(expected.items()):
-            original = subprocess.check_output(['git','-C',str(dest),'show','HEAD:'+rel])
-            before = hashlib.sha256(original).hexdigest()
-            after = hashlib.sha256((dest/rel).read_bytes()).hexdigest()
-            if before != hashes['upstream_sha256'] or after != hashes['patched_sha256']:
-                raise ValueError(f'Unreviewed BLE source: {rel}')
-            rows.append({'path':rel, 'upstream_sha256':before, 'patched_sha256':after, 'reason':reason})
+            chains.setdefault(rel, []).append((manifest, hashes, reason))
+    rows = []
+    for rel, chain in sorted(chains.items()):
+        original = subprocess.check_output(['git','-C',str(dest),'show','HEAD:'+rel])
+        current = hashlib.sha256(original).hexdigest()
+        for manifest, hashes, reason in chain:
+            if hashes['upstream_sha256'] != current:
+                raise ValueError(f'Unreviewed protocol source: {rel} ({manifest})')
+            rows.append({'path':rel, 'manifest':manifest, 'upstream_sha256':current,
+                         'patched_sha256':hashes['patched_sha256'], 'reason':reason})
+            current = hashes['patched_sha256']
+        if hashlib.sha256((dest/rel).read_bytes()).hexdigest() != current:
+            raise ValueError(f'Unreviewed protocol source: {rel}')
     return rows
 
 def inventory(platform,dest):
     tracked=subprocess.check_output(['git','-C',str(dest),'ls-files','-z'],text=True).split('\0')
     rows=[]
     reviewed = reviewed_android_changes(dest) if platform == 'android' else []
-    exceptions = EXCEPTIONS[platform] + [row['path'] for row in reviewed]
+    exceptions = EXCEPTIONS[platform] + sorted({row['path'] for row in reviewed})
     for rel in tracked:
         if not any(rel.startswith(p) for p in PREFIXES[platform]) or rel in exceptions: continue
         original=subprocess.check_output(['git','-C',str(dest),'show','HEAD:'+rel])

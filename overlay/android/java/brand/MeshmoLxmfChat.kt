@@ -57,5 +57,6 @@ object MeshmoLxmfChat {
             true
         }
         MeshmoLxmf.startIfConfigured(vm.getApplication<Application>())
+        MeshmoLxmfExchange.start()
     }
 }

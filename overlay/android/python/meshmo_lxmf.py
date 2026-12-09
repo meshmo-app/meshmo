@@ -31,6 +31,9 @@ ADDRESS_LENGTH = 32
 STATUS_POLL_S = 1.0
 # A message waits at most this long for this phone's first announce stamp.
 STAMP_WAIT_S = 15 * 60
+# Address exchange (docs/LXMF-ADDRESS-EXCHANGE.md): delivery hash and RNS public key sizes.
+EXCHANGE_HASH_LENGTH = 16
+EXCHANGE_KEY_LENGTH = 64
 
 
 def wire_fields(message_id):
@@ -52,6 +55,35 @@ def received_id(message):
 def valid_address(address):
     return (isinstance(address, str) and len(address) == ADDRESS_LENGTH
             and all(c in "0123456789abcdef" for c in address))
+
+
+def exchange_matches(destination_hash, public_key):
+    """True when destination_hash is the lxmf.delivery destination of public_key."""
+    destination_hash, public_key = bytes(destination_hash), bytes(public_key)
+    if len(destination_hash) != EXCHANGE_HASH_LENGTH or len(public_key) != EXCHANGE_KEY_LENGTH:
+        return False
+    identity = RNS.Identity(create_keys=False)
+    if not identity.load_public_key(public_key):
+        return False
+    return RNS.Destination.hash(identity, "lxmf", "delivery") == destination_hash
+
+
+def remember_exchange(destination_hash, public_key):
+    """Check an address received inside a Noise session and make it reachable.
+
+    Reticulum then knows the identity behind the address as if it had heard its
+    announce, so a message can leave before any announce crosses the radio.
+    Returns the address in hex, or None when the hash and key do not match.
+    """
+    destination_hash, public_key = bytes(destination_hash), bytes(public_key)
+    if not exchange_matches(destination_hash, public_key):
+        return None
+    known = RNS.Identity.recall(destination_hash)
+    # Keep an announce already heard for this key: it carries the stamp cost.
+    if known is None or known.get_public_key() != public_key:
+        marker = RNS.Identity.full_hash(b"meshmo-lxmf-address-exchange" + destination_hash)
+        RNS.Identity.remember(marker, destination_hash, public_key)
+    return destination_hash.hex()
 
 
 def prepare_storage(root):
@@ -131,6 +163,16 @@ class Peer:
         """Private key bytes, to be stored by Kotlin when the identity is new."""
         return self.identity.get_private_key()
 
+    def public_key(self):
+        """X25519 and Ed25519 public keys (64 bytes), sent in the address exchange."""
+        return self.identity.get_public_key()
+
+    def accept_exchange(self, destination_hash, public_key):
+        """Address (hex) of a valid exchange, now reachable without announce, or None."""
+        if self.stopped.is_set():
+            return None
+        return remember_exchange(destination_hash, public_key)
+
     def stamp_ready(self):
         return self.local.stamp is not None
 
@@ -197,6 +239,13 @@ class Peer:
                     return
                 identity = RNS.Identity.recall(destination_hash)
                 if identity and RNS.Transport.has_path(destination_hash):
+                    method = LXMF.LXMessage.DIRECT
+                    break
+                if identity:
+                    # Known through the address exchange (or an old announce) without a
+                    # path: one opportunistic packet needs none, and LXMF asks for a path
+                    # if it fails. Longer messages fall back to a link.
+                    method = LXMF.LXMessage.OPPORTUNISTIC
                     break
                 now = time.monotonic()
                 if now > deadline:
@@ -211,7 +260,7 @@ class Peer:
             destination = RNS.Destination(identity, RNS.Destination.OUT, RNS.Destination.SINGLE,
                                           "lxmf", "delivery")
             message = LXMF.LXMessage(destination, self.local, text, fields=wire_fields(message_id),
-                                     desired_method=LXMF.LXMessage.DIRECT)
+                                     desired_method=method)
             message.register_delivery_callback(lambda _: self.callback.delivery(message_id, True))
             message.register_failed_callback(lambda _: self.callback.delivery(message_id, False))
             # A receiver needs our signed announce to verify the first message.

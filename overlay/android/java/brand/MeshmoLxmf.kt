@@ -51,6 +51,8 @@ object MeshmoLxmf {
     private var linkWatcher: Job? = null
     @Volatile private var pythonRadio = "none"
     @Volatile private var store: MeshmoLxmfStore? = null
+    /** This phone's address and Reticulum public key while running, for the address exchange. */
+    @Volatile private var ownAddress: MeshmoLxmfAddress? = null
     private val pending = ConcurrentHashMap<String, String>()
     private val buffered = ArrayDeque<Incoming>()
 
@@ -131,7 +133,11 @@ object MeshmoLxmf {
             peer = instance
             link = radioLink
             linkWatcher = radioLink?.let { l -> scope.launch { l.state.collect { updateRadio() } } }
-            _address.value = requireNotNull(instance.get("address")).toString()
+            val address = requireNotNull(instance.get("address")).toString()
+            val publicKey = instance.callAttr("public_key").toJava(ByteArray::class.java)
+            ownAddress = MeshmoLxmfAddress(hexBytes(address), publicKey)
+                .takeIf { it.hex == address && MeshmoLxmfAddressCodec.matches(it) }
+            _address.value = address
             _engine.value = Engine.RUNNING
             updateRadio()
         } catch (e: Throwable) {
@@ -153,6 +159,34 @@ object MeshmoLxmf {
     }
 
     fun bind(context: Context, contact: String, address: String): Boolean = store(context).bind(contact, address)
+
+    /** This phone's address to send in the exchange, or null while the transport is down. */
+    fun exchangeAddress(): MeshmoLxmfAddress? = ownAddress.takeIf { _engine.value == Engine.RUNNING }
+
+    /**
+     * Address received inside the Noise session of [contact]. While running, Reticulum checks
+     * it again and remembers the identity, so the peer is reachable before any announce.
+     * Then the address is linked to [contact] if the link rules allow it. [done] receives
+     * whether the exchange itself was valid.
+     */
+    fun acceptExchange(context: Context, contact: String, address: MeshmoLxmfAddress, done: (Boolean) -> Unit) =
+        worker.execute {
+            val running = peer
+            val checked = if (running == null) address.hex.takeIf { MeshmoLxmfAddressCodec.matches(address) }
+            else runCatching {
+                running.callAttr("accept_exchange", address.destinationHash, address.publicKey)?.toString()
+            }.onFailure { Log.w(TAG, "LXMF address check failed", it) }.getOrNull()
+            if (checked == null || checked != address.hex) {
+                done(false)
+                return@execute
+            }
+            val linked = runCatching { bind(context, contact, checked) }.getOrDefault(false)
+            if (!linked) Log.w(TAG, "LXMF address not linked: rejected by the link rules")
+            done(true)
+        }
+
+    private fun hexBytes(text: String): ByteArray =
+        ByteArray(text.length / 2) { text.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 
     fun setRNodeDevice(context: Context, bluetoothAddress: String?): Boolean =
         store(context).setRNodeDevice(bluetoothAddress)
@@ -214,6 +248,7 @@ object MeshmoLxmf {
         pending.clear()
         if (running != null) _engine.value = Engine.ENDED
         _address.value = null
+        ownAddress = null
         _stampReady.value = false
         pythonRadio = "none"
         _radio.value = Radio.NONE
@@ -226,6 +261,7 @@ object MeshmoLxmf {
     suspend fun forgetAll(context: Context): Boolean = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         synchronized(buffered) { buffered.clear() }
+        MeshmoLxmfExchange.forget()
         withTimeoutOrNull(WIPE_TIMEOUT_MS) {
             val done = java.util.concurrent.CompletableFuture<Unit>()
             worker.execute { runCatching { shutdownOnWorker() }; done.complete(Unit) }

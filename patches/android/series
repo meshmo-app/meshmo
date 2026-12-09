@@ -27,3 +27,4 @@
 0027-reconnect-system-bluetooth.patch
 0028-retry-queued-bluetooth-dm.patch
 0029-lxmf-transport.patch
+0030-lxmf-address-exchange.patch

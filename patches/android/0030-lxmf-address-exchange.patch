@@ -1,0 +1,60 @@
+diff --git a/app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt b/app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt
+index 8aae6de..cff8ed9 100644
+--- a/app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt
++++ b/app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt
+@@ -1230,6 +1230,38 @@ class BluetoothMeshService(private val context: Context) : TransportBridgeServic
+         }
+     }
+     
++    /** Meshmo LXMF address exchange (brand/MeshmoLxmfExchange.kt): the live Noise generation. */
++    fun authenticatedNoiseSession(peerID: String): com.bitchat.android.noise.AuthenticatedNoiseSession? =
++        encryptionService.getAuthenticatedSession(peerID)
++
++    /**
++     * Meshmo LXMF address exchange: encrypts already-encoded Noise plaintext ([type][data])
++     * for exactly [session] and sends it. Returns false when that generation is gone.
++     */
++    fun sendNoisePlaintextForSession(
++        plaintext: ByteArray,
++        recipientPeerID: String,
++        session: com.bitchat.android.noise.AuthenticatedNoiseSession
++    ): Boolean {
++        val encrypted = try {
++            encryptionService.encryptForSession(plaintext, recipientPeerID, session)
++        } catch (e: Exception) {
++            return false
++        }
++        val packet = BitchatPacket(
++            version = 1u,
++            type = MessageType.NOISE_ENCRYPTED.value,
++            senderID = hexStringToByteArray(myPeerID),
++            recipientID = hexStringToByteArray(recipientPeerID),
++            timestamp = System.currentTimeMillis().toULong(),
++            payload = encrypted,
++            signature = null,
++            ttl = com.bitchat.android.util.AppConstants.MESSAGE_TTL_HOPS
++        )
++        serviceScope.launch { broadcastRoutedPacket(RoutedPacket(signPacketBeforeBroadcast(packet))) }
++        return true
++    }
++
+     /**
+      * Send broadcast announce with TLV-encoded identity announcement - exactly like iOS
+      */
+diff --git a/app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt b/app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt
+index 9434fc6..26adeda 100644
+--- a/app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt
++++ b/app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt
+@@ -81,6 +81,12 @@ class MessageHandler(private val myPeerID: String, private val appContext: andro
+                 return true
+             }
+ 
++            // Meshmo LXMF address exchange: a brand type unknown to NoisePayload, never delivery-acked.
++            if (com.bitchat.android.brand.MeshmoLxmfExchange.isExchange(decryptedData)) {
++                com.bitchat.android.brand.MeshmoLxmfExchange.received(appContext, peerID, decryptedData, decryption.authenticatedSession)
++                return true
++            }
++
+             val noisePayload = com.bitchat.android.model.NoisePayload.decode(decryptedData)
+             if (noisePayload == null) {
+                 Log.w(TAG, "Failed to parse NoisePayload from $peerID")
