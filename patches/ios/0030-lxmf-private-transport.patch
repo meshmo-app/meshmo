@@ -1,0 +1,44 @@
+diff --git a/bitchat/ViewModels/ChatViewModel.swift b/bitchat/ViewModels/ChatViewModel.swift
+index 3ed1d48..c1b69f9 100644
+--- a/bitchat/ViewModels/ChatViewModel.swift
++++ b/bitchat/ViewModels/ChatViewModel.swift
+@@ -1598,6 +1598,8 @@ final class ChatViewModel: ObservableObject, BitchatDelegate, SynchronousMessage
+         conversations.clearAll()
+         // Passmot: the encrypted private history and its key go with everything else.
+         BrandPrivateArchive.shared.wipe()
++        // Meshmo: the LXMF identity, contacts, antenna and Reticulum state too.
++        BrandMesh.shared.wipe()
+         pendingGeohashSystemMessages.removeAll()
+ 
+         // Delete all keychain data (including Noise and Nostr keys)
+diff --git a/bitchat/ViewModels/ChatViewModelBootstrapper.swift b/bitchat/ViewModels/ChatViewModelBootstrapper.swift
+index 14de9c9..4585861 100644
+--- a/bitchat/ViewModels/ChatViewModelBootstrapper.swift
++++ b/bitchat/ViewModels/ChatViewModelBootstrapper.swift
+@@ -31,7 +31,8 @@ struct ChatViewModelServiceBundle {
+         let nostrTransport = NostrTransport(keychain: keychain, idBridge: idBridge)
+         nostrTransport.senderPeerID = meshService.myPeerID
+         let messageRouter = MessageRouter(
+-            transports: [meshService, nostrTransport],
++            // Meshmo: LXMF over LoRa after Bluetooth, before Nostr (Brand/BrandLXMFTransport.swift).
++            transports: [meshService, BrandMesh.shared.transport, nostrTransport],
+             outboxStore: outboxStore,
+             metrics: sfMetrics
+         )
+@@ -195,6 +196,16 @@ private extension ChatViewModelBootstrapper {
+     func startRuntimeServices() {
+         viewModel.meshService.startServices()
+ 
++        // Meshmo: LXMF messages enter like Bluetooth ones; a new path flushes the contact's outbox.
++        let lxmf = BrandMesh.shared.transport
++        lxmf.eventDelegate = viewModel
++        lxmf.setNickname(viewModel.nickname)
++        lxmf.onReachable = { [weak viewModel] peerID in
++            viewModel?.messageRouter.flushOutbox(for: peerID)
++            viewModel?.messageRouter.flushOutbox(for: peerID.toShort())
++        }
++        BrandMesh.shared.startIfConfigured()
++
+         viewModel.publicMessagePipeline.delegate = viewModel.publicConversationCoordinator
+ 
+         loadArchivedEchoes()

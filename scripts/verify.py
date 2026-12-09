@@ -31,11 +31,12 @@ ALLOWED={
     'app/src/main/res/drawable/ic_launcher_*.xml','app/src/main/res/drawable-*/passmot_*.webp','app/src/main/res/values/brand.xml','app/src/main/res/values-fr/brand.xml','app/src/main/res/font/brand_*.ttf',
     'app/src/debug/res/values*/strings.xml','app/src/release/res/values*/strings.xml'],
  'ios': [
-    'bitchatTests/BrandReliabilityTests.swift',
+    'bitchatTests/BrandReliabilityTests.swift','bitchatTests/BrandMeshTests.swift',
     'Configs/Debug.xcconfig','Configs/Release.xcconfig','bitchat.xcodeproj/project.pbxproj',
     'bitchat/Info.plist','bitchatShareExtension/Info.plist',
     'bitchat/BitchatApp.swift','bitchat/App/AppRuntime.swift','bitchat/Views/ContentView.swift','bitchat/ViewModels/ChatMessageFormatter.swift','bitchat/Views/Components/TextMessageView.swift','bitchat/Views/MessageListView.swift','bitchat/Views/ContentSheetViews.swift','bitchat/Views/Components/MeshEmptyStateView.swift','bitchat/Views/ContentComposerView.swift','bitchat/Views/Media/MediaMessageView.swift','bitchat/App/PeerListModel.swift','bitchat/App/PrivacyScreen.swift','bitchat/ViewModels/ChatViewModel.swift','bitchat/Utils/Theme.swift',
     'bitchat/Services/KeychainManager.swift','bitchat/Views/AppInfoView.swift','bitchat/Views/ContentHeaderView.swift',
+    'bitchat/ViewModels/ChatViewModelBootstrapper.swift',
     *['bitchat/'+p for p in ['Views/BridgePeopleList.swift','Views/Components/ConnectivityStatusBanner.swift','Views/Components/DeliveryStatusView.swift','Views/Components/PanicWipeBlockedBanner.swift','Views/FingerprintView.swift','Views/GeohashPeopleList.swift','Views/GroupChatList.swift','Views/Image Viewers/ImagePreviewView.swift','Views/Media/LiveVoiceBadge.swift','Views/Media/VoiceNoteView.swift','Views/RecentChatList.swift']],
     'bitchatShareExtension/ShareViewController.swift',
     'bitchat/Localizable.xcstrings','bitchatShareExtension/Localization/Localizable.xcstrings',
@@ -90,6 +91,14 @@ def verify(platform,dest,cfg):
             for f in (dest/rel).glob('values*/strings.xml'):
                 ET.parse(f)
     else:
+        from protocol_inventory import reviewed_changes
+        reviewed_changes('ios',dest)
+        # One script phase only, the Python runtime installer, which is what lets
+        # Release.xcconfig turn script sandboxing off.
+        from prepare_ios import PYTHON_PHASE, PYTHON_PHASE_ID
+        pbx=(dest/'bitchat.xcodeproj/project.pbxproj').read_text()
+        assert pbx.count('isa = PBXShellScriptBuildPhase;')==1 and PYTHON_PHASE in pbx, 'Unexpected Xcode script phase'
+        assert pbx.count(PYTHON_PHASE_ID)==2, 'Python phase must belong to the iOS app target only'
         for rel in ['bitchat/Info.plist','bitchatShareExtension/Info.plist']:
             data=plistlib.loads((dest/rel).read_bytes())
             assert data['CFBundleDisplayName']==cfg['BRAND_NAME']

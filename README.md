@@ -39,7 +39,7 @@ tests/           tests Python des scripts
 Prérequis communs : Git, Python 3.9+.
 
 - Android : JDK 21, SDK Android 37, build-tools 37.0.0. Le JDK d'Android Studio est utilisé par défaut, `PASSMOT_JAVA_HOME` permet d'en choisir un autre.
-- iOS : Xcode 26.5, iOS 16.0 minimum.
+- iOS : Xcode 26.5, iOS 16.0 minimum. La préparation télécharge CPython 3.13 (BeeWare) et les paquets Reticulum/LXMF fixés dans `overlay/ios-python/`, vérifie leurs empreintes SHA-256 et les garde dans `build/cache/ios-python/`.
 
 ```sh
 python3 -B -m unittest discover -s tests -v
@@ -67,7 +67,8 @@ Si le clone SwiftPM échoue sur une connexion lente, `scripts/seed-ios-dependenc
 
 - un fichier upstream est modifié hors de la liste autorisée, ou supprimé ;
 - un fichier réseau, protocole ou crypto diffère du commit verrouillé (deux exceptions Android contrôlées par empreinte, voir [docs/INTEROPERABILITE.md](docs/INTEROPERABILITE.md)) ;
-- l'identité générée ne correspond pas à `brand.env`.
+- l'identité générée ne correspond pas à `brand.env` ;
+- le projet iOS contient une autre phase de script que l'installation du runtime Python.
 
 À côté de chaque `source/`, la préparation écrit `provenance.json` (entrées, empreintes, outils, résultat), `protocol-inventory.json` et `upstream-diff.patch`.
 
@@ -76,6 +77,8 @@ python3 -B scripts/verify.py android build/android-xxxx/source
 ./scripts/test-android.sh build/android-xxxx/source
 ./scripts/test-ios.sh build/ios-xxxx/source IDENTIFIANT_SIMULATEUR
 ```
+
+Échange LXMF entre le simulateur et un pair Python local (TCP, sans antenne) : lancer `python3 scripts/lxmf_loopback.py --port 47820`, puis relancer les tests avec `TEST_RUNNER_MESHMO_LXMF_PEER=<adresse affichée>@47820` dans l'environnement. Sans cette variable, `BrandMeshLoopbackTests` est ignoré. À la première exécution, l'identité de test calcule sa preuve de travail (1 à 2 minutes), ce qui peut dépasser les 120 secondes du pair Python : il suffit alors de relancer, la preuve reste enregistrée.
 
 ## Suivre bitchat
 
