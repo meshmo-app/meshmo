@@ -137,7 +137,8 @@ class Peer:
         root = Path(directory)
         interfaces = prepare_storage(root)
         (root / "config").write_text(build_config(options), encoding="utf-8")
-        if options.get("rnode") is not None:
+        self.has_radio = options.get("rnode") is not None
+        if self.has_radio:
             meshmo_rnode.install_loader(interfaces)
             meshmo_rnode.attach_stream(rnode_link)
 
@@ -157,6 +158,7 @@ class Peer:
         self.address = self.local.hash.hex()
         self.router.register_delivery_callback(self._receive)
         self._status = None
+        self._stats = None
         threading.Thread(target=self._run, daemon=True, name="MeshmoLxmfStatus").start()
 
     def identity_key(self):
@@ -182,6 +184,25 @@ class Peer:
                 return interface.radio_status()
         return "none"
 
+    def radio_stats(self):
+        """(battery percent, airtime percent) of the radio; -1 for a value not reported."""
+        for interface in list(RNS.Transport.interfaces):
+            if isinstance(interface, meshmo_rnode.MeshmoRNodeInterface):
+                battery, airtime = interface.radio_stats()
+                return battery, (round(airtime, 1) if airtime >= 0 else -1.0)
+        return -1, -1.0
+
+    def set_rnode_link(self, rnode_link):
+        """Swap the radio's byte stream while running; None leaves the radio unlinked.
+
+        Returns False when this instance was built without a radio interface: one
+        cannot be added to a running Reticulum.
+        """
+        if not self.has_radio or self.stopped.is_set():
+            return False
+        meshmo_rnode.attach_stream(rnode_link)
+        return True
+
     def announce(self):
         # Without a stamp, Reticulum queues the announce and computes the stamp
         # in the background; it is persisted once found.
@@ -204,6 +225,13 @@ class Peer:
                     self.callback.status(status[0], status[1])
                 except Exception as e:
                     RNS.log(f"Status callback failed: {e}", RNS.LOG_ERROR)
+            stats = self.radio_stats()
+            if stats != self._stats:
+                self._stats = stats
+                try:
+                    self.callback.radioStats(stats[0], stats[1])
+                except Exception as e:
+                    RNS.log(f"Radio stats callback failed: {e}", RNS.LOG_ERROR)
             self.stopped.wait(STATUS_POLL_S)
 
     def _receive(self, message):

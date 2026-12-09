@@ -100,6 +100,51 @@ class MeshmoLxmfStoreTest {
     }
 
     @Test
+    fun `antenna name is kept with the device and forgotten with it`() {
+        val keys = store()
+        assertTrue(keys.setRNodeDevice("AA:BB:CC:DD:EE:FF", "  RNode 3F2A\n"))
+        assertEquals("RNode 3F2A", store().rnodeName())
+        // A new choice without a name does not keep the previous one.
+        assertTrue(keys.setRNodeDevice("11:22:33:44:55:66"))
+        assertNull(keys.rnodeName())
+        assertTrue(keys.setRNodeDevice("AA:BB:CC:DD:EE:FF", "RNode 3F2A"))
+        assertTrue(keys.setRNodeDevice(null))
+        assertNull(keys.rnodeDevice())
+        assertNull(keys.rnodeName())
+        // Forgetting the antenna leaves links alone.
+        assertTrue(keys.bind(contact, address))
+        assertTrue(keys.setRNodeDevice(null))
+        assertEquals(address, keys.address(contact))
+    }
+
+    @Test
+    fun `delivery routes are stored apart from links and wiped with the rest`() {
+        val keys = store()
+        assertTrue(keys.bind(contact, address))
+        keys.updateRoutes(mapOf("m1" to "a:1", "m2" to "b:2"), emptyList())
+        assertEquals(mapOf("m1" to "a:1", "m2" to "b:2"), store().routes())
+        assertEquals(mapOf(contact to address), keys.links())
+        keys.updateRoutes(mapOf("m3" to "a:3"), listOf("m1"))
+        assertEquals(setOf("m2", "m3"), store().routes().keys)
+        assertTrue(keys.clear())
+        assertTrue(store().routes().isEmpty())
+    }
+
+    @Test
+    fun `scanned keys are kept only while their address is linked`() {
+        val keys = store()
+        val key = ByteArray(64) { (it + 1).toByte() }
+        assertFalse(keys.saveScannedKey("not-an-address", key))
+        assertTrue(keys.saveScannedKey(address, key))
+        assertTrue(keys.scannedKeys().isEmpty())
+        assertTrue(keys.bind("lxmf_$address", address))
+        val restored = store().scannedKeys()
+        assertEquals(setOf(address), restored.keys)
+        assertArrayEquals(key, restored.getValue(address))
+        assertEquals(mapOf("lxmf_$address" to address), keys.links())
+    }
+
+    @Test
     fun `LXMF-only conversations are recognised`() {
         assertTrue(MeshmoLxmfLinkRules.isLxmfOnlyContact("lxmf_$address"))
         assertFalse(MeshmoLxmfLinkRules.isLxmfOnlyContact(contact))

@@ -41,7 +41,11 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
         private const val PREFS_NAME = "meshmo_lxmf"
         private const val KEY_IDENTITY = "identity"
         private const val KEY_RNODE = "rnode_device"
+        private const val KEY_RNODE_NAME = "rnode_name"
         private const val LINK_PREFIX = "link."
+        private const val ROUTE_PREFIX = "route."
+        private const val SCANNED_PREFIX = "scanned."
+        private const val MAX_RNODE_NAME = 40
         private val bluetoothAddress = Regex("([0-9A-F]{2}:){5}[0-9A-F]{2}")
 
         fun encrypted(context: Context): MeshmoLxmfStore {
@@ -85,14 +89,53 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
     @Synchronized
     fun contact(address: String): String? = links().entries.firstOrNull { it.value == address }?.key
 
-    /** The bonded RNode to use, or null for none. Set by the future radio settings UI. */
+    /** The bonded RNode to use, or null for none. Set by the antenna screen. */
     fun rnodeDevice(): String? = prefs.getString(KEY_RNODE, null)
 
-    fun setRNodeDevice(address: String?): Boolean {
+    /** The name the RNode advertised when it was linked, for display only. */
+    fun rnodeName(): String? = prefs.getString(KEY_RNODE_NAME, null)
+
+    fun setRNodeDevice(address: String?, name: String? = null): Boolean {
         if (address != null && !isBluetoothAddress(address)) return false
+        val shown = name?.filter { !it.isISOControl() }?.trim()?.take(MAX_RNODE_NAME)?.takeIf { it.isNotEmpty() }
         return prefs.edit().apply {
             if (address == null) remove(KEY_RNODE) else putString(KEY_RNODE, address)
+            if (address == null || shown == null) remove(KEY_RNODE_NAME) else putString(KEY_RNODE_NAME, shown)
         }.commit()
+    }
+
+    /** Public key behind an address scanned from a QR code, kept so it survives a restart. */
+    fun saveScannedKey(address: String, publicKey: ByteArray): Boolean {
+        if (!MeshmoLxmfLinkRules.isAddress(address)) return false
+        return prefs.edit().putString(SCANNED_PREFIX + address, Base64.encodeToString(publicKey, Base64.NO_WRAP)).commit()
+    }
+
+    /** Scanned addresses still linked to a conversation, with their public keys. */
+    @Synchronized
+    fun scannedKeys(): Map<String, ByteArray> {
+        val linked = links().values.toSet()
+        return prefs.all.mapNotNull { (key, value) ->
+            val address = key.removePrefix(SCANNED_PREFIX)
+            if (!key.startsWith(SCANNED_PREFIX) || value !is String || address !in linked) null
+            else runCatching { address to Base64.decode(value, Base64.NO_WRAP) }.getOrNull()
+        }.toMap()
+    }
+
+    /** Delivery routes by message id, as written by [MeshmoRoutes]. */
+    @Synchronized
+    fun routes(): Map<String, String> =
+        prefs.all.mapNotNull { (key, value) ->
+            if (key.startsWith(ROUTE_PREFIX) && value is String) key.removePrefix(ROUTE_PREFIX) to value else null
+        }.toMap()
+
+    /** Stores [added] and drops [removed], in one write. */
+    @Synchronized
+    fun updateRoutes(added: Map<String, String>, removed: Collection<String>) {
+        if (added.isEmpty() && removed.isEmpty()) return
+        prefs.edit().apply {
+            removed.forEach { remove(ROUTE_PREFIX + it) }
+            added.forEach { (id, value) -> putString(ROUTE_PREFIX + id, value) }
+        }.apply()
     }
 
     fun clear(): Boolean = prefs.edit().clear().commit()

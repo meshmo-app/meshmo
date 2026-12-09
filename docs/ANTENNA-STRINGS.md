@@ -1,0 +1,81 @@
+# Antenna screens: strings
+
+Wording of the antenna screens, for reuse in the iOS app. Android keys live in
+`overlay/android/res/values-fr/brand.xml` (French) and `overlay/android/res/values/brand.xml` (English).
+
+French comes from the approved mockup unless the last column says "added": those lines cover
+states the mockup does not draw (pairing in progress, errors, confirmation, QR pages).
+
+`%1$d` and `%2$d` are whole numbers; `%%` is a literal percent sign.
+
+| Key | French | English | Where | Source |
+|---|---|---|---|---|
+| `brand_antenna_home_linked` | Antenne reliée · longue portée | Antenna linked · long range | Home, card "Connexion de proximité" | mockup |
+| `brand_antenna_title` | Antenne | Antenna | Sheet title, settings row, home card button | mockup |
+| `brand_antenna_settings_hint` | Un petit boîtier radio pour parler plus loin, sans Internet. | A small radio box to talk farther, without the internet. | Settings, row "Antenne" | added |
+| `brand_antenna_drawing` | Un téléphone relié à une antenne, qui émet au loin | A phone linked to an antenna that transmits far away | First time, drawing (screen reader) | mockup |
+| `brand_antenna_intro_title` | Parle plus loin, toujours sans Internet. | Talk farther, still without the internet. | First time | mockup |
+| `brand_antenna_intro_body` | Une antenne est un petit boîtier radio. Reliée à ton téléphone en Bluetooth, elle porte tes messages bien plus loin que le Bluetooth seul. | An antenna is a small radio box. Linked to your phone over Bluetooth, it carries your messages much farther than Bluetooth alone. | First time | mockup |
+| `brand_antenna_range_bluetooth` | Bluetooth seul | Bluetooth alone | First time, range card | mockup |
+| `brand_antenna_range_bluetooth_value` | 10 à 50 m | 10 to 50 m | First time, range card | mockup |
+| `brand_antenna_range_antenna` | Avec une antenne | With an antenna | First time, range card | mockup |
+| `brand_antenna_range_antenna_value` | plusieurs kilomètres | several kilometres | First time, range card | mockup |
+| `brand_antenna_find` | Chercher mon antenne | Find my antenna | First time, button | mockup |
+| `brand_antenna_which` | Quelle antenne choisir ? | Which antenna should I get? | First time, link to the guide | mockup |
+| `brand_antenna_link_title` | Relier une antenne | Link an antenna | Link page, title | mockup |
+| `brand_antenna_link_intro` | Allume ton antenne et garde-la près du téléphone. | Turn on your antenna and keep it close to your phone. | Link page | mockup |
+| `brand_antenna_found` | Antennes trouvées | Antennas found | Link page, section | mockup |
+| `brand_antenna_near` | Tout près | Very close | Link page, strong signal | mockup |
+| `brand_antenna_far` | Plus loin | Farther away | Link page, weak signal | mockup |
+| `brand_antenna_link` | Relier | Link | Link page, button | mockup |
+| `brand_antenna_searching` | Recherche en cours… | Searching… | Link page, while scanning | mockup |
+| `brand_antenna_linking` | Liaison en cours… | Linking… | Link page, while pairing | added |
+| `brand_antenna_link_failed` | La liaison n’a pas abouti. Vérifie le code affiché par l’antenne, puis réessaie. | Linking did not work. Check the code shown by the antenna, then try again. | Link page, pairing failed | added |
+| `brand_antenna_next` | Ensuite | Next | Link page, section | mockup |
+| `brand_antenna_code_title` | Un code à 6 chiffres | A 6-digit code | Link page | mockup |
+| `brand_antenna_code_body` | Ton antenne affiche un code sur son écran. Tape-le quand ton téléphone le demande. C’est à faire une seule fois. | Your antenna shows a code on its screen. Type it when your phone asks for it. You only do this once. | Link page | mockup |
+| `brand_antenna_missing` | Ton antenne n’apparaît pas ? Elle doit d’abord être préparée, une fois, depuis un ordinateur. | Can’t see your antenna? It first has to be set up, once, from a computer. | Link page | mockup |
+| `brand_antenna_guide` | Voir le guide | See the guide | Link page, link to the guide | mockup |
+| `brand_antenna_mine` | Mon antenne | My antenna | Linked, section | mockup |
+| `brand_antenna_state_linked` | Reliée | Linked | Linked, state | mockup |
+| `brand_antenna_state_searching` | Recherche… | Searching… | Linked, state | mockup |
+| `brand_antenna_state_out` | Hors de portée | Out of range | Linked, state | mockup |
+| `brand_antenna_battery` | Batterie %1$d %% | Battery %1$d%% | Linked, when the antenna reports it | mockup |
+| `brand_antenna_radio` | Réglages radio | Radio settings | Linked | mockup |
+| `brand_antenna_radio_body` | Europe, 869,5 MHz. Meshmo les règle pour toi, dans les limites autorisées. | Europe, 869.5 MHz. Meshmo sets them for you, within the legal limits. | Linked | mockup |
+| `brand_antenna_airtime` | Temps d’émission | Transmit time | Linked, gauge | mockup |
+| `brand_antenna_airtime_value` | %1$d %% sur %2$d %% autorisés | %1$d%% of the %2$d%% allowed | Linked, gauge (used, limit) | mockup |
+| `brand_antenna_address` | Mon adresse longue portée | My long-range address | Linked, section; label of my QR code | mockup |
+| `brand_antenna_address_ready` | Prête | Ready | Linked, address card | mockup |
+| `brand_antenna_address_ready_body` | Les personnes Meshmo que tu croises en Bluetooth la reçoivent toutes seules. Pour les autres, échangez vos codes. | Meshmo users you meet over Bluetooth get it on their own. With anyone else, swap your codes. | Linked, address card | mockup |
+| `brand_antenna_address_preparing` | Préparation de ton adresse… | Preparing your address… | Linked, address card, first time | mockup |
+| `brand_antenna_address_preparing_body` | Ça prend quelques minutes, une seule fois. Tu peux continuer à utiliser Meshmo. | This takes a few minutes, only once. You can keep using Meshmo. | Linked, address card, first time | mockup |
+| `brand_antenna_show_code` | Montrer mon code | Show my code | Linked, button; title of the code page | mockup |
+| `brand_antenna_scan_code` | Scanner un code | Scan a code | Linked, button; title of the scan page | mockup |
+| `brand_antenna_show_code_body` | Fais scanner ce code à la personne qui veut t’écrire par antenne. | Have the person who wants to write to you by antenna scan this code. | Code page | added |
+| `brand_antenna_scan_code_body` | Scanne le code affiché sur l’autre téléphone, dans Antenne puis « Montrer mon code ». | Scan the code shown on the other phone, under Antenna then “Show my code”. | Scan page | added |
+| `brand_antenna_scan_invalid` | Ce code n’est pas une adresse Meshmo. | This code is not a Meshmo address. | Scan page, wrong code | added |
+| `brand_antenna_camera` | Meshmo a besoin de l’appareil photo pour scanner un code. | Meshmo needs the camera to scan a code. | Scan page, camera permission | added |
+| `brand_antenna_restart` | Ferme Meshmo puis rouvre-le pour utiliser cette antenne. | Close Meshmo and open it again to use this antenna. | Linked, when the radio cannot start in this session | added |
+| `brand_antenna_forget` | Oublier cette antenne | Forget this antenna | Linked, button | mockup |
+| `brand_antenna_forget_note` | Tes conversations restent. Les messages repassent par le Bluetooth seul. | Your conversations stay. Messages go back to Bluetooth alone. | Linked, under the button; confirmation text | mockup |
+| `brand_antenna_forget_title` | Oublier cette antenne ? | Forget this antenna? | Confirmation, title | added |
+| `brand_antenna_forget_confirm` | Oublier | Forget | Confirmation, button | added |
+| `brand_route_bluetooth` | Remis · Bluetooth | Delivered · Bluetooth | Conversation, under my message | mockup |
+| `brand_route_antenna` | Remis · antenne | Delivered · antenna | Conversation, under my message | mockup |
+| `brand_route_antenna_pending` | En route par antenne… | On its way by antenna… | Conversation, under my message | mockup |
+| `brand_dm_status_antenna` | Chiffré de bout en bout · par antenne | End-to-end encrypted · by antenna | Conversation, header subtitle | mockup |
+
+## Reused existing strings
+
+| Key | French | Where |
+|---|---|---|
+| `brand_diagnostic_denied`, `brand_diagnostic_denied_help` | Autorisation manquante | Link page without the Bluetooth permission; state of the linked antenna |
+| `brand_diagnostic_off`, `brand_diagnostic_off_help` | Bluetooth désactivé | Link page with Bluetooth off; state of the linked antenna |
+| `brand_diagnostic_location_off`, `brand_diagnostic_location_off_help` | Services de localisation désactivés | Link page with location services off (Android then finds no antenna) |
+| `brand_diagnostic_unavailable`, `brand_diagnostic_unavailable_help` | Bluetooth indisponible | Link page on a phone without Bluetooth |
+| `brand_bluetooth_action` | Activer | Button that asks for the permission, Bluetooth or the camera |
+| `brand_diagnostic_settings` | Ouvrir les réglages | Link page, next to "Activer" |
+| `brand_settings_back`, `brand_settings_close` | Retour, Fermer | Screen reader labels of the header buttons |
+
+The guide link ("Quelle antenne choisir ?", "Voir le guide") opens `https://meshmo.app/antennes/`.

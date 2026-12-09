@@ -41,13 +41,20 @@ RECONNECT_MAX_S = 60.0
 
 _stream_lock = threading.Lock()
 _stream = None
+# Set when the stream changes, so a waiting reconnect loop tries the new one at once.
+_stream_changed = threading.Event()
 
 
 def attach_stream(stream):
-    """Register the Kotlin stream used by the next interface that opens its port."""
+    """Register the Kotlin stream used by the next interface that opens its port.
+
+    May be called while an interface runs: its reconnect loop picks the new stream
+    up (another radio), or keeps waiting when it is None (radio forgotten).
+    """
     global _stream
     with _stream_lock:
         _stream = stream
+    _stream_changed.set()
 
 
 def current_stream():
@@ -186,7 +193,8 @@ class MeshmoRNodeInterface(RNodeInterface):
         try:
             wait = RECONNECT_MIN_S
             while not self.online and not self.detached:
-                time.sleep(wait)
+                _stream_changed.wait(wait)
+                _stream_changed.clear()
                 if self.detached:
                     break
                 self.hw_errors.clear()
@@ -218,6 +226,22 @@ class MeshmoRNodeInterface(RNodeInterface):
         if self.serial is not None and self.serial.is_open:
             return "configuring"
         return "connecting"
+
+    def radio_stats(self):
+        """(battery percent, long-window airtime percent) as last reported by the radio.
+
+        Each value is -1 until the radio has reported it: boards without a battery
+        gauge never send one, and airtime only arrives with the periodic channel
+        statistics.
+        """
+        if not self.online:
+            return -1, -1.0
+        battery = -1
+        if self.r_battery_state != RNodeInterface.BATTERY_STATE_UNKNOWN:
+            battery = int(self.r_battery_percent)
+        # r_current_rssi is set by the same frame that carries the airtime figures.
+        airtime = float(self.r_airtime_long) if self.r_current_rssi is not None else -1.0
+        return battery, airtime
 
     def __str__(self):
         return f"MeshmoRNodeInterface[{self.name}]"

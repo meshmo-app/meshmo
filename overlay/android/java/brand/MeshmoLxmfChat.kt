@@ -24,7 +24,11 @@ object MeshmoLxmfChat {
         nickname: (String) -> String?
     ) {
         val scope = vm.viewModelScope
+        val app = vm.getApplication<Application>()
+        MeshmoRoutes.attach { MeshmoLxmf.store(app) }
         MeshmoLxmf.onDelivery = { contact, id, delivered ->
+            // The antenna is the route only when no other transport was acknowledged first.
+            MeshmoRoutes.antennaResult(id, delivered, alreadyDelivered = delivered && isAcknowledged(id))
             val status = when {
                 delivered -> DeliveryStatus.Delivered(nickname(contact) ?: contact, Date())
                 // A linked BitChat contact may still receive the copy sent over the mesh.
@@ -48,15 +52,26 @@ object MeshmoLxmfChat {
                     isRelay = false,
                     isPrivate = true
                 )
-                privateChatManager.handleIncomingPrivateMessageDurably(
+                val first = privateChatManager.handleIncomingPrivateMessageDurably(
                     message,
                     state.getSelectedPrivateChatPeerValue() == incoming.contact,
                     PrivateMessageOrigin.LXMF
                 )
+                // False when the same message had already arrived over Bluetooth.
+                if (first) MeshmoRoutes.receivedByAntenna(incoming.id)
             }
             true
         }
-        MeshmoLxmf.startIfConfigured(vm.getApplication<Application>())
+        MeshmoLxmf.loadAntenna(app)
+        MeshmoLxmf.startIfConfigured(app)
         MeshmoLxmfExchange.start()
     }
+
+    /** True when the recipient already acknowledged the message [id] by another route. */
+    private fun isAcknowledged(id: String): Boolean =
+        AppStateStore.privateMessages.value.values.any { messages ->
+            messages.any {
+                it.id == id && (it.deliveryStatus is DeliveryStatus.Delivered || it.deliveryStatus is DeliveryStatus.Read)
+            }
+        }
 }

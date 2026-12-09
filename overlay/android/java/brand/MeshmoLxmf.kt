@@ -1,6 +1,7 @@
 package com.bitchat.android.brand
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.Keep
 import com.bitchat.android.BuildConfig
@@ -27,7 +28,8 @@ import java.util.concurrent.Executors
  * Kotlin owns secrets and policy: the LXMF identity key and the contact links live in
  * encrypted preferences ([MeshmoLxmfStore]), storage lives in filesDir. Reticulum allows
  * one instance per process, so after [stop] or [forgetAll] the transport stays down until
- * the app process restarts.
+ * the app process restarts. Linking, changing or forgetting the antenna does not stop it:
+ * only the radio's byte stream is swapped ([linkAntenna], [forgetAntenna]).
  */
 object MeshmoLxmf {
     private const val TAG = "MeshmoLxmf"
@@ -43,12 +45,22 @@ object MeshmoLxmf {
 
     data class Incoming(val contact: String, val id: String, val text: String, val timeMs: Long)
 
+    /** The linked radio: its Bluetooth address and the name it advertised. */
+    data class Antenna(val address: String, val name: String?)
+
+    /** Figures the radio reported itself; null until it has. */
+    data class RadioStats(val batteryPercent: Int? = null, val airtimePercent: Double? = null)
+
     /** Python must start and build Reticulum on one thread: it installs signal handlers. */
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "MeshmoLxmf") }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var peer: PyObject? = null
-    private var link: MeshmoRNodeLink? = null
+    @Volatile private var link: MeshmoRNodeLink? = null
     private var linkWatcher: Job? = null
+    /** Whether the running Reticulum was built with the radio interface. */
+    private var radioInterface = false
+    @Volatile private var debugTcp = false
+    @Volatile private var reportedStats = RadioStats()
     @Volatile private var pythonRadio = "none"
     @Volatile private var store: MeshmoLxmfStore? = null
     /** This phone's address and Reticulum public key while running, for the address exchange. */
@@ -60,12 +72,23 @@ object MeshmoLxmf {
     private val _address = MutableStateFlow<String?>(null)
     private val _stampReady = MutableStateFlow(false)
     private val _radio = MutableStateFlow(Radio.NONE)
+    private val _antenna = MutableStateFlow<Antenna?>(null)
+    private val _radioStats = MutableStateFlow(RadioStats())
+    private val _searchingSince = MutableStateFlow<Long?>(null)
+    private val _restartNeeded = MutableStateFlow(false)
     val engine: StateFlow<Engine> = _engine
     /** This phone's LXMF address (32 hex digits) while running. */
     val address: StateFlow<String?> = _address
     /** False while the first announce stamp is computed (minutes on a phone). */
     val stampReady: StateFlow<Boolean> = _stampReady
     val radio: StateFlow<Radio> = _radio
+    /** The radio chosen on the antenna screen, or null. Filled by [loadAntenna]. */
+    val antenna: StateFlow<Antenna?> = _antenna
+    val radioStats: StateFlow<RadioStats> = _radioStats
+    /** SystemClock.elapsedRealtime() since the linked radio is being looked for, or null. */
+    val searchingSince: StateFlow<Long?> = _searchingSince
+    /** The chosen radio cannot be used until the app process restarts. */
+    val restartNeeded: StateFlow<Boolean> = _restartNeeded
 
     /** (contact, message id, delivered). */
     @Volatile var onDelivery: ((String, String, Boolean) -> Unit)? = null
@@ -76,7 +99,7 @@ object MeshmoLxmf {
         val enabled get() = debugTcpPort != null || rnodeDevice != null
     }
 
-    private fun store(context: Context): MeshmoLxmfStore =
+    internal fun store(context: Context): MeshmoLxmfStore =
         store ?: synchronized(this) {
             store ?: MeshmoLxmfStore.encrypted(context.applicationContext).also { store = it }
         }
@@ -101,6 +124,14 @@ object MeshmoLxmf {
     fun start(context: Context, options: Options) = worker.execute { startOnWorker(context, options) }
 
     private fun startOnWorker(context: Context, options: Options) {
+        try {
+            buildOnWorker(context, options)
+        } finally {
+            refreshRestartNeeded()
+        }
+    }
+
+    private fun buildOnWorker(context: Context, options: Options) {
         if (_engine.value != Engine.STOPPED && _engine.value != Engine.FAILED) return
         _engine.value = Engine.STARTING
         val app = context.applicationContext
@@ -131,6 +162,8 @@ object MeshmoLxmf {
                 }
             }
             peer = instance
+            radioInterface = radioLink != null
+            debugTcp = BuildConfig.DEBUG && options.debugTcpPort != null
             link = radioLink
             linkWatcher = radioLink?.let { l -> scope.launch { l.state.collect { updateRadio() } } }
             val address = requireNotNull(instance.get("address")).toString()
@@ -138,6 +171,11 @@ object MeshmoLxmf {
             ownAddress = MeshmoLxmfAddress(hexBytes(address), publicKey)
                 .takeIf { it.hex == address && MeshmoLxmfAddressCodec.matches(it) }
             _address.value = address
+            // Addresses scanned from a QR code: Reticulum may have lost their keys with the process.
+            keys.scannedKeys().forEach { (scanned, publicKey) ->
+                runCatching { instance.callAttr("accept_exchange", hexBytes(scanned), publicKey) }
+                    .onFailure { Log.w(TAG, "Scanned address not restored", it) }
+            }
             _engine.value = Engine.RUNNING
             updateRadio()
         } catch (e: Throwable) {
@@ -149,13 +187,110 @@ object MeshmoLxmf {
 
     private fun updateRadio() {
         val state = link?.state?.value
-        _radio.value = when {
+        val radio = when {
             link == null -> Radio.NONE
-            pythonRadio == "online" -> Radio.ONLINE
+            pythonRadio == "online" && state == MeshmoRNodeLink.State.READY -> Radio.ONLINE
             state == MeshmoRNodeLink.State.NO_PERMISSION || state == MeshmoRNodeLink.State.BLUETOOTH_OFF -> Radio.UNAVAILABLE
             state == MeshmoRNodeLink.State.READY -> Radio.CONFIGURING
             else -> Radio.CONNECTING
         }
+        _radio.value = radio
+        when (radio) {
+            Radio.CONNECTING, Radio.CONFIGURING ->
+                if (_searchingSince.value == null) _searchingSince.value = SystemClock.elapsedRealtime()
+            else -> _searchingSince.value = null
+        }
+        publishStats()
+    }
+
+    private fun publishStats() {
+        _radioStats.value = if (_radio.value == Radio.ONLINE) reportedStats else RadioStats()
+    }
+
+    private fun refreshRestartNeeded() {
+        _restartNeeded.value = _antenna.value != null && when (_engine.value) {
+            Engine.ENDED -> true
+            Engine.RUNNING -> !radioInterface
+            else -> false
+        }
+    }
+
+    /** Reads the antenna choice into [antenna]. Encrypted preferences are slow: off the main thread. */
+    fun loadAntenna(context: Context) = worker.execute { readAntennaOnWorker(context.applicationContext) }
+
+    private fun readAntennaOnWorker(app: Context): Antenna? {
+        val chosen = runCatching {
+            val keys = store(app)
+            keys.rnodeDevice()?.let { Antenna(it, keys.rnodeName()) }
+        }.onFailure { Log.e(TAG, "Cannot read the antenna choice", it) }.getOrNull()
+        _antenna.value = chosen
+        refreshRestartNeeded()
+        return chosen
+    }
+
+    /**
+     * Uses the bonded radio at [bluetoothAddress] from now on. Starts the transport when it
+     * is down, or hands the running one its new byte stream. [done] receives false when the
+     * choice could not be stored.
+     */
+    fun linkAntenna(context: Context, bluetoothAddress: String, name: String?, done: (Boolean) -> Unit = {}) {
+        val app = context.applicationContext
+        worker.execute {
+            val stored = runCatching { setRNodeDevice(app, bluetoothAddress, name) }.getOrDefault(false)
+            // Answer before the transport starts: its first start takes several seconds.
+            if (stored) readAntennaOnWorker(app)
+            done(stored)
+            if (stored) applyAntennaOnWorker(app)
+        }
+    }
+
+    /**
+     * Clears the radio choice and drops its Bluetooth link. Conversations, links and the
+     * LXMF identity stay; private messages go through BitChat alone until a radio is linked.
+     */
+    fun forgetAntenna(context: Context, done: (Boolean) -> Unit = {}) {
+        val app = context.applicationContext
+        worker.execute {
+            val cleared = runCatching { setRNodeDevice(app, null) }.getOrDefault(false)
+            if (cleared) applyAntennaOnWorker(app)
+            done(cleared)
+        }
+    }
+
+    private fun applyAntennaOnWorker(app: Context) {
+        val chosen = readAntennaOnWorker(app)
+        when (_engine.value) {
+            Engine.STOPPED, Engine.FAILED ->
+                runCatching { configuredOptions(app) }.onSuccess { if (it.enabled) startOnWorker(app, it) }
+            Engine.RUNNING -> if (radioInterface) swapLinkOnWorker(app, chosen?.address)
+            // ENDED: Reticulum cannot be built again in this process; see restartNeeded.
+            else -> Unit
+        }
+        readAntennaOnWorker(app)
+    }
+
+    /** Replaces the byte stream of the running radio interface; null leaves it unlinked. */
+    private fun swapLinkOnWorker(app: Context, device: String?) {
+        val running = peer ?: return
+        linkWatcher?.cancel()
+        linkWatcher = null
+        val next = device?.let { MeshmoRNodeLink(app, it) }
+        val previous = link
+        link = next
+        // The Python side opens the new stream once the old one is gone.
+        val accepted = runCatching { running.callAttr("set_rnode_link", next)?.toBoolean() == true }
+            .onFailure { Log.w(TAG, "Radio link swap failed", it) }.getOrDefault(false)
+        previous?.shutdown()
+        if (!accepted) {
+            next?.shutdown()
+            link = null
+        } else if (next != null) {
+            linkWatcher = scope.launch { next.state.collect { updateRadio() } }
+        }
+        // pythonRadio is left alone: Python reports only changes, and "online" counts
+        // only once the new link itself is ready.
+        reportedStats = RadioStats()
+        updateRadio()
     }
 
     fun bind(context: Context, contact: String, address: String): Boolean = store(context).bind(contact, address)
@@ -188,8 +323,39 @@ object MeshmoLxmf {
     private fun hexBytes(text: String): ByteArray =
         ByteArray(text.length / 2) { text.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 
-    fun setRNodeDevice(context: Context, bluetoothAddress: String?): Boolean =
-        store(context).setRNodeDevice(bluetoothAddress)
+    /** Stores the radio choice only; [linkAntenna] and [forgetAntenna] also apply it. */
+    fun setRNodeDevice(context: Context, bluetoothAddress: String?, name: String? = null): Boolean =
+        store(context).setRNodeDevice(bluetoothAddress, name)
+
+    /** True while a private message can leave over LXMF: transport up, with a radio (or debug TCP). */
+    private fun canSend(): Boolean = when (_engine.value) {
+        Engine.RUNNING -> link != null || debugTcp
+        // Only a configured transport starts; the worker sends once startup is over.
+        Engine.STARTING -> true
+        else -> false
+    }
+
+    /** The QR form of this phone's address, or null while the transport is down. */
+    fun ownQr(): String? = exchangeAddress()?.let(MeshmoLxmfAddressCodec::qr)
+
+    /**
+     * Address read from a QR code. Returns the conversation to open: the contact already
+     * linked to it, or its own LXMF-only conversation, linked now. Null when the address is
+     * this phone's or could not be linked. Blocking: call off the main thread.
+     */
+    fun acceptScanned(context: Context, address: MeshmoLxmfAddress): String? {
+        if (!MeshmoLxmfAddressCodec.matches(address) || address.hex == _address.value) return null
+        val keys = store(context)
+        val contact = keys.contact(address.hex) ?: (MeshmoLxmfLinkRules.LXMF_CONTACT_PREFIX + address.hex)
+            .takeIf { keys.bind(it, address.hex) } ?: return null
+        keys.saveScannedKey(address.hex, address.publicKey)
+        // Reticulum learns the key behind the address, so a message can leave before any announce.
+        worker.execute {
+            runCatching { peer?.callAttr("accept_exchange", address.destinationHash, address.publicKey) }
+                .onFailure { Log.w(TAG, "Scanned address not remembered", it) }
+        }
+        return contact
+    }
 
     /**
      * Sends a private message over LXMF when [contact] is linked to an address. Returns true
@@ -197,12 +363,14 @@ object MeshmoLxmf {
      */
     fun dispatch(context: Context, contact: String, text: String, messageId: String): Boolean {
         val lxmfOnly = MeshmoLxmfLinkRules.isLxmfOnlyContact(contact)
-        val destination = runCatching { store(context).address(contact) }.getOrNull()
+        // Without a radio nothing is queued: the message goes through BitChat alone.
+        val destination = if (canSend()) runCatching { store(context).address(contact) }.getOrNull() else null
         if (destination == null) {
             if (lxmfOnly) onDelivery?.invoke(contact, messageId, false)
             return lxmfOnly
         }
         pending[messageId] = contact
+        MeshmoRoutes.antennaQueued(messageId)
         worker.execute {
             val running = peer
             if (running == null) {
@@ -251,7 +419,11 @@ object MeshmoLxmf {
         ownAddress = null
         _stampReady.value = false
         pythonRadio = "none"
-        _radio.value = Radio.NONE
+        reportedStats = RadioStats()
+        radioInterface = false
+        debugTcp = false
+        updateRadio()
+        refreshRestartNeeded()
     }
 
     /**
@@ -262,12 +434,15 @@ object MeshmoLxmf {
         val app = context.applicationContext
         synchronized(buffered) { buffered.clear() }
         MeshmoLxmfExchange.forget()
+        MeshmoRoutes.forget()
         withTimeoutOrNull(WIPE_TIMEOUT_MS) {
             val done = java.util.concurrent.CompletableFuture<Unit>()
             worker.execute { runCatching { shutdownOnWorker() }; done.complete(Unit) }
             while (!done.isDone) kotlinx.coroutines.delay(50)
         }
         val prefsCleared = runCatching { store(app).clear() }.getOrDefault(false)
+        _antenna.value = null
+        _restartNeeded.value = false
         val dir = storageDir(app)
         dir.deleteRecursively()
         File(app.filesDir, DEBUG_TCP_MARKER).delete()
@@ -294,6 +469,12 @@ object MeshmoLxmf {
             _stampReady.value = stampReady
             pythonRadio = radio
             updateRadio()
+        }
+
+        /** Battery and long-window airtime percent; -1 for a value the radio has not reported. */
+        @Keep fun radioStats(battery: Int, airtime: Double) {
+            reportedStats = RadioStats(MeshmoAntennaRules.battery(battery), MeshmoAntennaRules.airtime(airtime))
+            publishStats()
         }
     }
 }

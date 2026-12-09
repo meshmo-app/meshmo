@@ -9,7 +9,16 @@ import android.content.IntentFilter
 import android.location.LocationManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -57,9 +66,13 @@ private fun readBrandRadio(context: Context): BrandRadioSnapshot {
         location != null && LocationManagerCompat.isLocationEnabled(location))
 }
 
-/** Observes OS settings and existing peer counts; never starts a second BLE scanner. */
+/**
+ * Observes OS settings and existing peer counts; never starts a second BLE scanner.
+ * [antennaLinked] adds the long-range line, which opens the antenna screen like the
+ * "Antenna" button of the details.
+ */
 @Composable
-fun BrandDiagnosticsCard(peerCount: Int) {
+fun BrandDiagnosticsCard(peerCount: Int, antennaLinked: Boolean = false, onOpenAntenna: (() -> Unit)? = null) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var snapshot by remember { mutableStateOf(readBrandRadio(context)) }
@@ -100,6 +113,28 @@ fun BrandDiagnosticsCard(peerCount: Int) {
                     style = MaterialTheme.typography.labelMedium)
             }
         }
+        if (antennaLinked && onOpenAntenna != null) {
+            val rust = SettingsRust
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClickLabel = stringResource(R.string.brand_antenna_title), role = Role.Button, onClick = onOpenAntenna)
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 20.dp),
+            ) {
+                Icon(brandAntennaIcon(), contentDescription = null, tint = rust, modifier = Modifier.size(18.dp))
+                Text(
+                    stringResource(R.string.brand_antenna_home_linked),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = rust,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+            }
+        }
         if (expanded) {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(help))
@@ -116,6 +151,11 @@ fun BrandDiagnosticsCard(peerCount: Int) {
                     context.startActivity(action.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.brand_diagnostic_settings))
+                }
+                if (!antennaLinked && onOpenAntenna != null) {
+                    TextButton(onClick = onOpenAntenna, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.brand_antenna_title))
+                    }
                 }
             }
         }

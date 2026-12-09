@@ -29,13 +29,16 @@ Les clients BitChat officiels ignorent ce type : Android (`NoisePayload.decode` 
 2. Le hash doit être la destination `lxmf.delivery` de la clé publique : vérifié en Kotlin, puis en Python par Reticulum quand le transport tourne. Python retient alors l'identité (`RNS.Identity.remember`), ce qui permet d'écrire au pair avant toute annonce LoRa : le premier envoi part en paquet opportuniste, sans chemin.
 3. L'adresse est liée à `contact_<empreinte>`, l'empreinte étant celle de la clé statique Noise qui a authentifié la session. Une nouvelle adresse pour le même contact remplace l'ancienne. Une adresse déjà liée à un autre contact est refusée.
 
-## QR (pour une future interface)
+## QR
 
-`meshmo://lxmf?d=<32 hex>&k=<128 hex>`. Le hash doit correspondre à la clé. Seuls l'analyse et la validation existent (`MeshmoLxmfAddressCodec.parseQr`), sans écran.
+`meshmo://lxmf?d=<32 hex>&k=<128 hex>`. Le hash doit correspondre à la clé (`MeshmoLxmfAddressCodec.parseQr`).
+
+L'écran Antenne montre ce code (« Montrer mon code ») et le lit (« Scanner un code »). Une adresse scannée n'est rattachée à aucune identité BitChat : elle ouvre sa propre conversation `lxmf_<adresse>`, sauf si un contact la porte déjà. Sa clé publique est gardée dans les préférences chiffrées de Meshmo et redonnée à Reticulum à chaque démarrage, parce qu'aucun échange Bluetooth ne viendra la renvoyer.
 
 ## Code
 
 - `overlay/android/java/brand/MeshmoLxmfExchange.kt` : format, QR, règle « une fois par génération », envoi et réception.
+- `overlay/android/java/brand/BrandAntenna.kt` et `MeshmoLxmf.acceptScanned` : écrans du code QR et rattachement d'une adresse scannée.
 - `overlay/android/python/meshmo_lxmf.py` : `exchange_matches`, `remember_exchange`, `Peer.accept_exchange`.
 - `patches/android/0030-lxmf-address-exchange.patch` : interception de `0xFA` dans `mesh/MessageHandler.kt` et envoi de texte clair déjà encodé dans `mesh/BluetoothMeshService.kt`. Empreintes revues dans `0030-reviewed-hashes.json`.
 

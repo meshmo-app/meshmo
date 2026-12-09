@@ -34,6 +34,8 @@ ALLOWED={
     # LXMF address exchange (0030): Noise plaintext hook and raw send seam, reviewed by hash.
     ANDROID_PACKAGE+'mesh/MessageHandler.kt',
     'app/src/test/kotlin/com/bitchat/android/brand/MeshmoLxmfExchangeTest.kt',
+    # Antenna screens (0031): brand UI only; display hooks in files already listed below.
+    'app/src/test/kotlin/com/bitchat/android/brand/MeshmoAntennaTest.kt',
     *[ANDROID_PACKAGE+p for p in ['ui/theme/Theme.kt','onboarding/PermissionExplanationScreen.kt',
        'util/AppConstants.kt','ui/NotificationManager.kt','ui/theme/ChatVisualTokens.kt','ui/theme/Typography.kt','ui/MessageComponents.kt','ui/media/MediaBubbleShell.kt','core/ui/component/button/BitChatBrandButton.kt','ui/ChatScreen.kt','ui/AboutSections.kt','ui/ChatHeader.kt','ui/MeshPeerListSheet.kt','ui/theme/ThemePreference.kt','ui/CommandProcessor.kt','ui/PrivateChatManager.kt','ui/GeohashViewModel.kt','ui/AboutSheet.kt','ui/LocationNotesSheetPresenter.kt','BitchatApplication.kt','ui/VerificationSheet.kt','ui/InputComponents.kt','ui/media/AudioMessageItem.kt','service/MeshForegroundService.kt','util/ApkDownloadSource.kt','util/GitHubReleaseClient.kt','ui/SecurityVerificationSheet.kt','ui/media/FileMessageItem.kt','ui/media/WaveformViews.kt','ui/media/FileSendingAnimation.kt','ui/media/RealtimeScrollingWaveform.kt','ui/VoiceInputComponents.kt']],
     ANDROID_PACKAGE+'brand/*.kt',

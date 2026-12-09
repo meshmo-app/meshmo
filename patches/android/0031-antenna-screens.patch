@@ -1,0 +1,56 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+--- a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+@@ -1017,6 +1017,7 @@
+                         recipientNicknameParam,
+                         messageId
+                     )
++                    com.bitchat.android.brand.MeshmoRoutes.routed(messageId, route.name)
+                     if (route == com.bitchat.android.services.MessageRouter.RouteResult.NOSTR) {
+                         messageManager.updateMessageDeliveryStatus(
+                             messageId,
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -1900,6 +1900,7 @@
+                         sessionState = sessionState,
+                         isConnected = isConnected,
+                         overInternet = isNostrPeer || isNostrReachableFavorite,
++                        byAntenna = com.bitchat.android.brand.brandLastDeliveryByAntenna(messages, nickname),
+                         height = ChatHeaderHeight,
+                         onBack = { headerDismiss?.invoke() ?: onDismiss() },
+                         // Passmot: the name area opens security verification, as on iOS.
+diff --git a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+@@ -515,6 +515,9 @@
+             }
+         }
+ 
++        // Meshmo: which way an own private message went (brand/BrandDeliveryRoute.kt).
++        com.bitchat.android.brand.BrandDeliveryRoute(message, currentUserNickname)
++
+         // Link previews removed; links are now highlighted inline and clickable within the message text
+ 
+         if (spamVerdict != null) {
+diff --git a/app/src/main/java/com/bitchat/android/ui/VerificationSheet.kt b/app/src/main/java/com/bitchat/android/ui/VerificationSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/VerificationSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/VerificationSheet.kt
+@@ -406,7 +406,7 @@
+ }
+ 
+ @Composable
+-private fun ScannerView(
++internal fun ScannerView(
+     onScan: (String) -> Unit
+ ) {
+     val context = LocalContext.current
+@@ -477,7 +477,7 @@
+ }
+ 
+ @Composable
+-private fun QRCodeImage(data: String, size: Dp) {
++internal fun QRCodeImage(data: String, size: Dp) {
+     val sizePx = with(LocalDensity.current) { size.toPx().toInt() }
+     val bitmap = remember(data, sizePx) { generateQrBitmap(data, sizePx) }
+     if (bitmap != null) {

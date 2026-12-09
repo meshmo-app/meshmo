@@ -140,6 +140,8 @@ fun BrandHome(
     val density = LocalDensity.current
     var bandHeight by remember { mutableStateOf(0.dp) }
     var showInfos by remember { mutableStateOf(false) }
+    var showAntenna by remember { mutableStateOf(false) }
+    val radio by MeshmoLxmf.radio.collectAsStateWithLifecycle()
 
     Box(
         Modifier
@@ -154,7 +156,13 @@ fun BrandHome(
             contentPadding = PaddingValues(top = bandHeight, bottom = 120.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            item { BrandDiagnosticsCard(peerCount = connectedPeers.size) }
+            item {
+                BrandDiagnosticsCard(
+                    peerCount = connectedPeers.size,
+                    antennaLinked = radio == MeshmoLxmf.Radio.ONLINE,
+                    onOpenAntenna = { showAntenna = true },
+                )
+            }
             item { BrandBitchatNoticeCard() }
             item {
                 Text(
@@ -268,6 +276,7 @@ fun BrandHome(
     }
 
     if (showInfos) BrandInfosSheet(onDismiss = { showInfos = false })
+    if (showAntenna) BrandAntennaSheet(viewModel, onDismiss = { showAntenna = false })
 
     pendingDelete?.let { conversation ->
         AlertDialog(

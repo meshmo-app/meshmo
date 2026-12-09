@@ -101,17 +101,18 @@ import com.bitchat.android.ui.theme.ThemePreference
 import com.bitchat.android.ui.theme.ThemePreferenceManager
 
 private val SettingsBand = Color(0xFF174B3C)
+// The colors and building blocks marked internal are shared with the antenna screens.
 // Accents switch to their graphite counterparts in dark mode (mockup G).
-private val SettingsForest: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFF8AC6A7) else SettingsBand
-private val SettingsNight = Color(0xFF1C1E1D)
-private val SettingsNightCard = Color(0xFF2A2D2B)
-private val SettingsIvory = Color(0xFFF6F3EC)
-private val SettingsInk = Color(0xFF102C23)
-private val SettingsRust: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFFF3A46B) else Color(0xFF9C4F1D)
-private val SettingsMuted: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFFA9AEAB) else Color(0xFF536357)
+internal val SettingsForest: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFF8AC6A7) else SettingsBand
+internal val SettingsNight = Color(0xFF1C1E1D)
+internal val SettingsNightCard = Color(0xFF2A2D2B)
+internal val SettingsIvory = Color(0xFFF6F3EC)
+internal val SettingsInk = Color(0xFF102C23)
+internal val SettingsRust: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFFF3A46B) else Color(0xFF9C4F1D)
+internal val SettingsMuted: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFFA9AEAB) else Color(0xFF536357)
 private val SettingsFaint: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFF7F8582) else Color(0xFF8A8F86)
-private val SettingsDanger: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFFFF8A80) else Color(0xFFB3261E)
-private val SettingsLine: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else SettingsBand.copy(alpha = 0.1f)
+internal val SettingsDanger: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFFFF8A80) else Color(0xFFB3261E)
+internal val SettingsLine: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else SettingsBand.copy(alpha = 0.1f)
 
 private enum class SettingsPage { Main, Advanced }
 
@@ -127,6 +128,7 @@ fun BrandSettingsSheet(
     onShowDebug: () -> Unit,
 ) {
     var page by remember { mutableStateOf(SettingsPage.Main) }
+    var showAntenna by remember { mutableStateOf(false) }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     val density = LocalDensity.current
@@ -144,7 +146,7 @@ fun BrandSettingsSheet(
                     .padding(top = bandHeight, bottom = 32.dp),
             ) {
                 when (page) {
-                    SettingsPage.Main -> MainSettings(viewModel, dark, onDismiss, onOpen = { page = it })
+                    SettingsPage.Main -> MainSettings(viewModel, dark, onDismiss, onOpen = { page = it }, onOpenAntenna = { showAntenna = true })
                     SettingsPage.Advanced -> AdvancedSettings(dark, onShowDebug)
                 }
             }
@@ -157,6 +159,7 @@ fun BrandSettingsSheet(
             }
         }
     }
+    if (showAntenna) BrandAntennaSheet(viewModel, onDismiss = { showAntenna = false })
 }
 
 @Composable
@@ -165,6 +168,7 @@ private fun MainSettings(
     dark: Boolean,
     onDismiss: () -> Unit,
     onOpen: (SettingsPage) -> Unit,
+    onOpenAntenna: () -> Unit,
 ) {
     val context = LocalContext.current
     val themePref by ThemePreferenceManager.themeFlow.collectAsState()
@@ -214,6 +218,13 @@ private fun MainSettings(
     }
 
     SettingsSection(stringResource(R.string.brand_settings_network), dark) {
+        SettingsLink(
+            title = stringResource(R.string.brand_antenna_title),
+            hint = stringResource(R.string.brand_antenna_settings_hint),
+            dark = dark,
+            onClick = onOpenAntenna,
+        )
+        SettingsDivider()
         SettingsToggle(
             title = stringResource(R.string.brand_settings_tor),
             hint = stringResource(R.string.brand_settings_tor_hint),
@@ -688,7 +699,7 @@ private fun Stamp(yes: Boolean) {
 // Building blocks
 
 @Composable
-private fun SettingsBand(title: String, dark: Boolean, onClose: (() -> Unit)? = null, onBack: (() -> Unit)? = null) {
+internal fun SettingsBand(title: String, dark: Boolean, onClose: (() -> Unit)? = null, onBack: (() -> Unit)? = null) {
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -724,7 +735,7 @@ private fun SettingsBand(title: String, dark: Boolean, onClose: (() -> Unit)? = 
 }
 
 @Composable
-private fun SettingsSection(title: String, dark: Boolean, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsSection(title: String, dark: Boolean, content: @Composable ColumnScope.() -> Unit) {
     Text(
         text = title.uppercase(),
         fontSize = 13.sp,
@@ -745,17 +756,17 @@ private fun SettingsSection(title: String, dark: Boolean, content: @Composable C
 }
 
 @Composable
-private fun SettingsDivider() {
+internal fun SettingsDivider() {
     Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(SettingsLine))
 }
 
 @Composable
-private fun SettingsTitle(text: String, dark: Boolean) {
+internal fun SettingsTitle(text: String, dark: Boolean) {
     Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (dark) SettingsIvory else SettingsInk)
 }
 
 @Composable
-private fun SettingsNote(text: String, color: Color = SettingsMuted) {
+internal fun SettingsNote(text: String, color: Color = SettingsMuted) {
     Text(text = text, fontSize = 13.sp, lineHeight = 17.sp, color = color)
 }
 
@@ -835,7 +846,7 @@ private fun HelpSection(dark: Boolean) {
 }
 
 @Composable
-private fun SettingsLink(title: String, hint: String, dark: Boolean, onClick: () -> Unit) {
+internal fun SettingsLink(title: String, hint: String, dark: Boolean, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
