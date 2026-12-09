@@ -475,6 +475,8 @@ private struct BrandAntennaScanCode: View {
     let open: (PeerID) -> Void
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var invalid = false
+    /// The Bluetooth contact a scanned address already belongs to.
+    @State private var linkedName: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -502,18 +504,27 @@ private struct BrandAntennaScanCode: View {
             if invalid {
                 BrandSettingsNote("brand.antenna.scan_invalid", color: BrandSettingsStyle.danger)
             }
+            if let linkedName {
+                BrandSettingsNote(verbatim: String(format: String(localized: "brand.lxmf.address_linked", table: "Brand"),
+                                                   linkedName),
+                                  color: BrandSettingsStyle.rust)
+            }
         }
         .padding(16)
     }
 
     private func scanned(_ code: String) {
         guard let address = BrandLXMFAddressCodec.parseQr(code),
-              let peerID = try? BrandMesh.shared.openScanned(address) else {
+              let opened = try? BrandMesh.shared.openScanned(address) else {
             invalid = true
             return
         }
         invalid = false
-        open(peerID)
+        linkedName = nil
+        switch opened {
+        case .conversation(let peerID): open(peerID)
+        case .linked(let name): linkedName = name
+        }
     }
 }
 

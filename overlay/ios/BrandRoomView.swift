@@ -16,6 +16,8 @@ struct BrandRoomView: View {
     @ObservedObject private var mesh = BrandMesh.shared
     @State private var draft = ""
     @State private var selected: BrandRoomMessage?
+    /// Ticks once a second while the 30 s spacing runs.
+    @State private var now = Date()
 
     private var online: Bool { mesh.radioState == "online" }
 
@@ -25,7 +27,8 @@ struct BrandRoomView: View {
     }
 
     private var gate: BrandRoom.Gate {
-        BrandRoom.gate(draft.trimmingCharacters(in: .whitespacesAndNewlines), online: online, addressReady: addressReady)
+        BrandRoom.gate(draft.trimmingCharacters(in: .whitespacesAndNewlines), online: online, addressReady: addressReady,
+                       sinceLastSend: room.lastSent.map { now.timeIntervalSince($0) })
     }
 
     var body: some View {
@@ -51,8 +54,14 @@ struct BrandRoomView: View {
         .sheet(item: $selected) { message in
             BrandRoomActions(message: message, name: name(of: message), onDone: { selected = nil },
                              onWritePrivately: {
-                                 selected = nil
-                                 if let peerID = try? mesh.openScanned(message.address) { openConversation(peerID) }
+                                 switch try? mesh.openScanned(message.address) {
+                                 case .conversation(let peerID):
+                                     selected = nil
+                                     openConversation(peerID)
+                                     return nil
+                                 case .linked(let name): return name
+                                 case nil: return nil
+                                 }
                              },
                              onBlock: {
                                  room.block(message.publicKey)
@@ -64,6 +73,15 @@ struct BrandRoomView: View {
             try? await Task.sleep(nanoseconds: UInt64(BrandRoom.noticeDuration * 1_000_000_000))
             if !Task.isCancelled { room.clearNotice() }
         }
+        .task(id: room.lastSent) {
+            guard let lastSent = room.lastSent else { return }
+            while !Task.isCancelled, Date().timeIntervalSince(lastSent) < BrandRoom.sendInterval {
+                now = Date()
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            now = Date()
+        }
+
     }
 
     private var header: some View {
@@ -100,7 +118,7 @@ struct BrandRoomView: View {
     }
 
     private func name(of message: BrandRoomMessage) -> String {
-        BrandRoom.author(of: message, ownNickname: mesh.transport.myNickname)
+        BrandRoom.author(of: message, ownNickname: mesh.transport.myNickname, contactNames: BrandRoom.contactNames())
     }
 
     private func bubble(_ message: BrandRoomMessage) -> some View {
@@ -130,23 +148,31 @@ struct BrandRoomView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Key of the reason a message cannot leave, nil when nothing stops it.
+    /// Seconds left before the next message may leave.
+    private var waitLeft: Int {
+        guard let lastSent = room.lastSent else { return 0 }
+        return max(1, Int((BrandRoom.sendInterval - now.timeIntervalSince(lastSent)).rounded(.up)))
+    }
+
+    /// The reason a message cannot leave, nil when nothing stops it.
     private var warning: String? {
+        let text = { (key: String) in String(localized: String.LocalizationValue(key), table: "Brand") }
         switch (gate, room.notice) {
-        case (.offline, _): "brand.far_room.offline"
-        case (.preparing, _): "brand.antenna.address_preparing"
-        case (.tooLong, _): "brand.far_room.too_long"
-        case (_, .command): "brand.far_room.no_commands"
-        case (_, .wait): "brand.far_room.wait"
-        case (_, .failed): "brand.far_room.failed"
-        default: nil
+        case (.offline, _): return text("brand.far_room.offline")
+        case (.preparing, _): return text("brand.antenna.address_preparing")
+        case (.tooLong, _): return text("brand.far_room.too_long")
+        case (.wait, _): return String(format: text("brand.far_room.wait_countdown"), waitLeft)
+        case (_, .command): return text("brand.far_room.no_commands")
+        case (_, .wait): return text("brand.far_room.wait")
+        case (_, .failed): return text("brand.far_room.failed")
+        default: return nil
         }
     }
 
     /// Who can read the room, or why a message cannot leave (Android's BrandFarRoomNotice).
     private var notice: some View {
         let warning = warning
-        return Text(LocalizedStringKey(warning ?? "brand.far_room.reminder"), tableName: "Brand")
+        return Text(verbatim: warning ?? String(localized: "brand.far_room.reminder", table: "Brand"))
             .font(.brand(size: 13, weight: warning == nil ? .regular : .semibold))
             // Rust on light paper, apricot on dark only.
             .foregroundColor(warning == nil ? BrandColor.muted : BrandColor.rust)
@@ -155,9 +181,10 @@ struct BrandRoomView: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
             .overlay(alignment: .top) { BrandColor.line.frame(height: 1) }
-            .onChange(of: warning) { key in
+            .onChange(of: gate == .wait ? "wait" : warning) { _ in
+                // The countdown is announced once, not every second.
                 #if os(iOS)
-                if let key { UIAccessibility.post(notification: .announcement, argument: String(localized: String.LocalizationValue(key), table: "Brand")) }
+                if let warning { UIAccessibility.post(notification: .announcement, argument: warning) }
                 #endif
             }
     }
@@ -198,8 +225,10 @@ private struct BrandRoomActions: View {
     let message: BrandRoomMessage
     let name: String
     let onDone: () -> Void
-    let onWritePrivately: () -> Void
+    /// Opens the conversation, or returns the Bluetooth contact the address belongs to.
+    let onWritePrivately: () -> String?
     let onBlock: () -> Void
+    @State private var linkedName: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -224,7 +253,15 @@ private struct BrandRoomActions: View {
             }
             if !message.isMine {
                 action(icon: "antenna.radiowaves.left.and.right", title: "brand.far_room.write_private",
-                       hint: "brand.far_room.write_private_hint", action: onWritePrivately)
+                       hint: "brand.far_room.write_private_hint") { linkedName = onWritePrivately() }
+                if let linkedName {
+                    Text(verbatim: String(format: String(localized: "brand.lxmf.address_linked", table: "Brand"), linkedName))
+                        .font(.brand(size: 13, weight: .semibold))
+                        .foregroundColor(BrandColor.rust)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 20)
+                        .padding(.leading, 40)
+                }
                 action(icon: "hand.raised", title: "brand.far_room.block", hint: "brand.far_room.block_hint",
                        danger: true, action: onBlock)
             }
@@ -234,7 +271,7 @@ private struct BrandRoomActions: View {
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(BrandColor.page.ignoresSafeArea())
-        .presentationDetents([.height(message.isMine ? 180 : 320)])
+        .presentationDetents([.height(message.isMine ? 180 : linkedName == nil ? 320 : 370)])
         .presentationDragIndicator(.visible)
     }
 

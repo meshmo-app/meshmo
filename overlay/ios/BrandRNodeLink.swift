@@ -15,6 +15,10 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
     static let txCharacteristic = CBUUID(string: "6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
     private static let rememberedKey = "brand.mesh.antenna"
     private static let nameKey = "brand.mesh.antenna.name"
+    /// Lets iOS bring the antenna link back after it ended the app in the background.
+    private static let restoreIdentifier = "app.meshmo.antenna"
+    private static let firstRetryDelay: TimeInterval = 1
+    private static let maxRetryDelay: TimeInterval = 60
 
     /// Bytes from the antenna, on the link queue.
     var onBytes: (@Sendable (Data) -> Void)?
@@ -34,6 +38,9 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
     private var outgoing: [Data] = []
     private var awaitingWriteResponse = false
     private var wantsScan = false
+    /// Waits between 2 failed connections, doubled each time up to a minute.
+    private var retryDelay = BrandRNodeLink.firstRetryDelay
+    private var retryScheduled = false
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -55,7 +62,8 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
     func start() {
         queue.async { [self] in
             guard central == nil else { return }
-            central = CBCentralManager(delegate: self, queue: queue)
+            central = CBCentralManager(delegate: self, queue: queue,
+                                       options: [CBCentralManagerOptionRestoreIdentifierKey: Self.restoreIdentifier])
         }
     }
 
@@ -79,6 +87,7 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
             if let peripheral, peripheral.identifier != identifier {
                 central?.cancelPeripheralConnection(peripheral)
             }
+            retryDelay = Self.firstRetryDelay
             reconnect()
         }
     }
@@ -132,6 +141,19 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
         central.connect(target)
     }
 
+    /// Reconnects after a failure, later each time, so a missing antenna does not keep the
+    /// radio busy.
+    private func scheduleReconnect() {
+        guard !retryScheduled else { return }
+        retryScheduled = true
+        let delay = retryDelay
+        retryDelay = min(retryDelay * 2, Self.maxRetryDelay)
+        queue.asyncAfter(deadline: .now() + delay) { [self] in
+            retryScheduled = false
+            reconnect()
+        }
+    }
+
     private func resetLink() {
         let wasReady = writeCharacteristic != nil
         writeCharacteristic = nil
@@ -160,18 +182,26 @@ extension BrandRNodeLink: CBCentralManagerDelegate {
         onDiscover?(peripheral.identifier, name, rssi.intValue)
     }
 
+    func centralManager(_ central: CBCentralManager, willRestoreState state: [String: Any]) {
+        let restored = state[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
+        guard let target = restored.first(where: { $0.identifier == rememberedAntenna }) else { return }
+        peripheral = target
+        target.delegate = self
+        if target.state == .connected { target.discoverServices([Self.service]) }
+    }
+
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         peripheral.discoverServices([Self.service])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         SecureLogger.warning("Antenna connection failed: \(error?.localizedDescription ?? "unknown")", category: .session)
-        reconnect()
+        scheduleReconnect()
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         resetLink()
-        if peripheral.identifier == rememberedAntenna { reconnect() }
+        if peripheral.identifier == rememberedAntenna { scheduleReconnect() }
     }
 }
 
@@ -198,7 +228,10 @@ extension BrandRNodeLink: CBPeripheralDelegate {
             SecureLogger.warning("Antenna notifications refused: \(error.localizedDescription)", category: .session)
             return
         }
-        if characteristic.isNotifying { onLinkChange?(true) }
+        if characteristic.isNotifying {
+            retryDelay = Self.firstRetryDelay
+            onLinkChange?(true)
+        }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {

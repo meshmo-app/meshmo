@@ -18,10 +18,14 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
 
     /// Called on the main queue when a path to a contact appears, to flush its outbox.
     var onReachable: (@MainActor (PeerID) -> Void)?
+    /// Called on the main queue when a private message goes to or comes from a contact.
+    var onTraffic: (@MainActor (PeerID) -> Void)?
 
     private let lock = NSLock()
     private let sendCommand: ([String: Any]) -> Void
     private let nickname: @MainActor (PeerID) -> String?
+    /// Authors blocked in the antenna room, by LXMF address.
+    private let isBlocked: @MainActor (String) -> Bool
     private var running = false
     private var localNickname = ""
     /// Stable (Noise key) peer ID → LXMF address, and the reverse.
@@ -33,9 +37,11 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
     init(sendCommand: @escaping ([String: Any]) -> Void = { BrandPythonRuntime.shared.send($0) },
          nickname: @escaping @MainActor (PeerID) -> String? = { peerID in
              peerID.noiseKey.flatMap { FavoritesPersistenceService.shared.getFavoriteStatus(for: $0)?.peerNickname }
-         }) {
+         },
+         isBlocked: @escaping @MainActor (String) -> Bool = { BrandRoom.shared.blockedAddresses.contains($0) }) {
         self.sendCommand = sendCommand
         self.nickname = nickname
+        self.isBlocked = isBlocked
     }
 
     // MARK: Contacts and events
@@ -92,24 +98,33 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
     }
 
     @MainActor
-    private func receive(_ event: [String: Any]) {
+    private func receive(_ event: [String: Any], now: Date = Date()) {
         guard let source = event["source"] as? String,
               let messageID = event["message_id"] as? String,
               let text = event["text"] as? String,
               let timestamp = event["timestamp"] as? Double,
-              let peerID = lock.withLock({ peers[source] }) else { return }
+              let peerID = lock.withLock({ running ? peers[source] : nil }),
+              !isBlocked(source) else { return }
         let message = BitchatMessage(
             id: messageID,
             sender: nickname(peerID) ?? peerID.id.prefix(8).description,
             content: text,
-            timestamp: Date(timeIntervalSince1970: timestamp),
+            // A date in the future is brought back to the time of reception.
+            timestamp: min(Date(timeIntervalSince1970: timestamp), now),
             isRelay: false,
             isPrivate: true,
             recipientNickname: myNickname,
             senderPeerID: peerID
         )
+        // The route label goes only on a message the conversation took, not on a copy
+        // already delivered over Bluetooth.
+        if let sink = eventDelegate as? SynchronousMessageTransportEventDelegate {
+            guard sink.didReceiveTransportMessageSynchronously(message) else { return }
+        } else {
+            eventDelegate?.didReceiveTransportEvent(.messageReceived(message))
+        }
         BrandRoutes.shared.receivedByAntenna(messageID, peer: peerID)
-        eventDelegate?.didReceiveTransportEvent(.messageReceived(message))
+        onTraffic?(peerID)
     }
 
     private func stablePeerID(_ peerID: PeerID) -> PeerID? {
@@ -130,6 +145,15 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
         }
         guard let key = Data(hexString: contact), key.count == 32 else { return nil }
         return PeerID(hexData: key)
+    }
+
+    /// Panic wipe: no more sending nor receiving in this process.
+    func stop() {
+        lock.withLock {
+            running = false
+            reachable.removeAll()
+            pending.removeAll()
+        }
     }
 
     // MARK: Transport
@@ -172,7 +196,10 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
         }
         guard let address else { return }
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { BrandRoutes.shared.antennaQueued(uuid.uuidString) }
+            MainActor.assumeIsolated {
+                BrandRoutes.shared.antennaQueued(uuid.uuidString)
+                self.onTraffic?(peerID)
+            }
         }
         SecureLogger.debug("LXMF: sending PM id=\(messageID.prefix(8))…", category: .session)
         sendCommand(["cmd": "send", "address": address, "text": content, "message_id": uuid.uuidString])
@@ -199,6 +226,16 @@ final class BrandMesh: ObservableObject {
         case failed(String)
     }
 
+    /// What a scanned or room address opens.
+    enum Opened: Equatable {
+        case conversation(PeerID)
+        /// The address belongs to this Bluetooth contact: say so instead of opening it.
+        case linked(name: String)
+    }
+
+    /// At most this many addresses in the Keychain.
+    static let storedContactLimit = 200
+
     let transport = BrandLXMFTransport()
     let antenna = BrandRNodeLink()
     @Published private(set) var status = Status.stopped
@@ -213,12 +250,24 @@ final class BrandMesh: ObservableObject {
     var observer: (([String: Any]) -> Void)?
 
     private var keychain = BrandMeshKeychain()
+    /// Exchanged addresses kept in memory only: Noise static key (hex) → address.
+    private var heard: [String: BrandMeshContact] = [:]
+    /// `remember` commands waiting for Python to start.
+    private var pendingRemember: [[String: Any]] = []
+    private var pythonReady = false
+    /// Set by the panic wipe: nothing starts again before the next launch.
+    private(set) var wiped = false
     private static let ownLock = NSLock()
-    nonisolated(unsafe) private static var own: BrandLXMFAddress?
+    nonisolated(unsafe) private static var own: (address: BrandLXMFAddress, identity: Data)?
 
     /// Our address and public key once the runtime runs, for the address exchange.
     nonisolated static var ownAddress: BrandLXMFAddress? {
-        ownLock.withLock { own }
+        ownLock.withLock { own?.address }
+    }
+
+    /// Our private identity once the runtime runs, to sign the address exchange.
+    nonisolated static var ownIdentity: Data? {
+        ownLock.withLock { own?.identity }
     }
 
     private init() {
@@ -234,10 +283,12 @@ final class BrandMesh: ObservableObject {
                 MainActor.assumeIsolated { BrandMesh.shared.bluetoothState = state }
             }
         }
+        transport.onTraffic = { [weak self] peerID in self?.keep(peerID) }
     }
 
     /// Links the chosen antenna, starting the runtime on first use.
     func link(_ antennaID: UUID, name: String) {
+        guard !wiped else { return }
         antenna.remember(name: name)
         if status == .stopped { start() }
         searchingSince = Date()
@@ -252,21 +303,23 @@ final class BrandMesh: ObservableObject {
         objectWillChange.send()
     }
 
-    /// Records an address scanned from a QR code and returns the conversation to open: the
-    /// contact it already belongs to, or a new `lxmf_<address>` conversation.
-    func openScanned(_ address: BrandLXMFAddress) throws -> PeerID {
+    /// Records an address scanned from a QR code or met in the room. An address already
+    /// linked to a Bluetooth contact is reported, never opened silently.
+    func openScanned(_ address: BrandLXMFAddress) throws -> Opened {
         var contacts = try keychain.contacts()
-        if let existing = contacts.first(where: { $0.value.address == address.hex }),
+        let all = heard.merging(contacts) { _, stored in stored }
+        if let existing = all.first(where: { $0.value.address == address.hex }),
            let peerID = BrandLXMFTransport.peerID(contact: existing.key) {
-            return peerID
+            if existing.key.hasPrefix(BrandLXMFTransport.scannedPrefix) { return .conversation(peerID) }
+            return .linked(name: contactName(peerID))
         }
         let key = BrandLXMFTransport.scannedPrefix + address.hex
         let entry = BrandMeshContact(address: address.hex, publicKey: address.publicKey.hexEncodedString())
         contacts[key] = entry
         try keychain.saveContacts(contacts)
-        transport.setContacts(contacts.mapValues(\.address))
+        publishContacts(contacts)
         remember(entry)
-        return PeerID(str: key)
+        return .conversation(PeerID(str: key))
     }
 
     /// Starts once an antenna has been chosen: without one, LXMF has nothing to carry.
@@ -276,7 +329,7 @@ final class BrandMesh: ObservableObject {
 
     /// Loads the identity (created on first use), then starts Python and the antenna link.
     func start(keychain: BrandMeshKeychain = BrandMeshKeychain(), radio: [String: Any] = [:]) {
-        guard status == .stopped else { return }
+        guard status == .stopped, !wiped else { return }
         self.keychain = keychain
         let identity: Data
         let contacts: [String: BrandMeshContact]
@@ -292,10 +345,14 @@ final class BrandMesh: ObservableObject {
         }
         status = .starting
         BrandRoom.shared.identity = identity
-        transport.setContacts(contacts.mapValues(\.address))
+        publishContacts(contacts)
+        for contact in heard.merging(contacts, uniquingKeysWith: { _, stored in stored }).values {
+            remember(contact)
+        }
         BrandPythonRuntime.shared.start { result in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    guard !self.wiped else { return }
                     switch result {
                     case .success:
                         BrandPythonRuntime.shared.send([
@@ -304,9 +361,6 @@ final class BrandMesh: ObservableObject {
                             "identity": identity.base64EncodedString(),
                             "settings": ["radio": radio],
                         ])
-                        for contact in contacts.values {
-                            self.remember(contact)
-                        }
                         self.antenna.start()
                     case .failure(let error):
                         self.status = .failed("\(error)")
@@ -317,62 +371,144 @@ final class BrandMesh: ObservableObject {
         }
     }
 
-    /// Links a contact (Noise static key) to their LXMF address, replacing an older one.
-    /// Refused for a malformed address or one already linked to someone else.
+    /// Links a contact (Noise static key) to their LXMF address in the Keychain, replacing
+    /// an older one. Refused for a malformed address or one already linked to someone else.
     @discardableResult
     func bind(noiseKey: Data, address: String, publicKey: Data? = nil) throws -> Bool {
         let address = address.lowercased()
         let contact = noiseKey.hexEncodedString()
-        guard noiseKey.count == 32, address.count == 32, address.allSatisfy(\.isHexDigit) else { return false }
+        guard noiseKey.count == 32, BrandLXMFTransport.isAddress(address) else { return false }
         var contacts = try keychain.contacts()
-        guard !contacts.contains(where: { $0.key != contact && $0.value.address == address }) else { return false }
+        guard !linkedElsewhere(address, contact: contact, stored: contacts) else { return false }
         let entry = BrandMeshContact(address: address, publicKey: publicKey?.hexEncodedString())
         contacts[contact] = entry
+        heard.removeValue(forKey: contact)
         try keychain.saveContacts(contacts)
-        transport.setContacts(contacts.mapValues(\.address))
+        publishContacts(contacts)
         remember(entry)
         return true
     }
 
-    /// An address received through the exchange, already checked against its key.
-    func accept(_ address: BrandLXMFAddress, forNoiseKey noiseKey: Data) -> Bool {
+    /// An address received through the exchange, signed for this session. Kept in memory,
+    /// and in the Keychain only for a favorite, a contact with a private conversation, or
+    /// once a message goes over the antenna (`keep`).
+    func accept(_ exchange: BrandLXMFExchanger.Received) -> Bool {
+        let contact = exchange.remoteStaticKey.hexEncodedString()
+        let entry = BrandMeshContact(address: exchange.address.hex, publicKey: exchange.address.publicKey.hexEncodedString())
         do {
-            return try bind(noiseKey: noiseKey, address: address.hex, publicKey: address.publicKey)
+            var contacts = try keychain.contacts()
+            guard !linkedElsewhere(entry.address, contact: contact, stored: contacts) else {
+                SecureLogger.warning("LXMF address already linked to another contact", category: .session)
+                return false
+            }
+            if contacts[contact] != nil || shouldStore(PeerID(hexData: exchange.remoteStaticKey), stored: contacts) {
+                contacts[contact] = entry
+                heard.removeValue(forKey: contact)
+                try keychain.saveContacts(contacts)
+            } else {
+                heard[contact] = entry
+            }
+            publishContacts(contacts)
         } catch {
             SecureLogger.error("LXMF address not saved: \(error)", category: .session)
             return false
         }
+        remember(entry, proof: [
+            "signature": exchange.signature.hexEncodedString(),
+            "sender": exchange.remoteStaticKey.hexEncodedString(),
+            "recipient": exchange.localStaticKey.hexEncodedString(),
+        ])
+        return true
     }
 
     func unbind(noiseKey: Data) throws {
+        let contact = noiseKey.hexEncodedString()
+        heard.removeValue(forKey: contact)
         var contacts = try keychain.contacts()
-        contacts.removeValue(forKey: noiseKey.hexEncodedString())
+        contacts.removeValue(forKey: contact)
         try keychain.saveContacts(contacts)
-        transport.setContacts(contacts.mapValues(\.address))
+        publishContacts(contacts)
+    }
+
+    /// Stores a contact heard through the exchange once a conversation goes over the antenna.
+    private func keep(_ peerID: PeerID) {
+        let matches = { (contact: String) in
+            BrandLXMFTransport.peerID(contact: contact).map { $0 == peerID || $0.toShort() == peerID.toShort() } ?? false
+        }
+        guard let contact = heard.keys.first(where: matches),
+              var contacts = try? keychain.contacts(),
+              contacts.count < Self.storedContactLimit,
+              let entry = heard.removeValue(forKey: contact) else { return }
+        contacts[contact] = entry
+        try? keychain.saveContacts(contacts)
+    }
+
+    private func shouldStore(_ peerID: PeerID, stored: [String: BrandMeshContact]) -> Bool {
+        stored.count < Self.storedContactLimit && Self.isKept(peerID)
+    }
+
+    private func linkedElsewhere(_ address: String, contact: String, stored: [String: BrandMeshContact]) -> Bool {
+        heard.merging(stored) { _, kept in kept }.contains {
+            $0.key != contact && !$0.key.hasPrefix(BrandLXMFTransport.scannedPrefix) && $0.value.address == address
+        }
+    }
+
+    private func publishContacts(_ stored: [String: BrandMeshContact]) {
+        transport.setContacts(heard.merging(stored) { _, kept in kept }.mapValues(\.address))
+    }
+
+    /// Favorites and contacts with a private conversation keep their exchanged address.
+    private static func isKept(_ peerID: PeerID) -> Bool {
+        if let key = peerID.noiseKey, FavoritesPersistenceService.shared.isFavorite(key) { return true }
+        guard let chats = (shared.transport.eventDelegate as? ChatViewModel)?.privateChats else { return false }
+        return chats[peerID]?.isEmpty == false || chats[peerID.toShort()]?.isEmpty == false
+    }
+
+    /// A contact's name as the conversations show it.
+    private func contactName(_ peerID: PeerID) -> String {
+        if let key = peerID.noiseKey, let name = FavoritesPersistenceService.shared.getFavoriteStatus(for: key)?.peerNickname,
+           !name.isEmpty {
+            return name
+        }
+        let chats = (transport.eventDelegate as? ChatViewModel)?.privateChats
+        let messages = (chats?[peerID] ?? []) + (chats?[peerID.toShort()] ?? [])
+        return messages.first { $0.senderPeerID == peerID || $0.senderPeerID == peerID.toShort() }?.sender
+            ?? String(peerID.id.prefix(8))
     }
 
     /// Lets Reticulum write to a contact whose key we hold before hearing their announce.
-    private func remember(_ contact: BrandMeshContact) {
-        guard let publicKey = contact.publicKey, status != .stopped else { return }
-        BrandPythonRuntime.shared.send(["cmd": "remember", "address": contact.address, "public_key": publicKey])
+    /// An exchanged address carries its signature, which Python checks again.
+    private func remember(_ contact: BrandMeshContact, proof: [String: String]? = nil) {
+        guard let publicKey = contact.publicKey else { return }
+        var command: [String: Any] = ["cmd": "remember", "address": contact.address, "public_key": publicKey]
+        if let proof { command["proof"] = proof }
+        if pythonReady {
+            BrandPythonRuntime.shared.send(command)
+        } else if status != .stopped {
+            pendingRemember.append(command)
+        }
     }
 
     /// Panic wipe: forget the antenna, the identity, the contacts and Reticulum's state.
-    /// Python cannot restart in the same process; the next launch starts with a new identity.
+    /// Python stops every interface and refuses further commands; nothing starts again in
+    /// this process, and the next launch starts with a new identity.
     func wipe() {
+        wiped = true
         Self.ownLock.withLock { Self.own = nil }
+        if status != .stopped { BrandPythonRuntime.shared.send(["cmd": "wipe"]) }
         BrandLXMFExchange.shared.forget()
         BrandRoutes.shared.forget()
         BrandRoom.shared.forget()
         antenna.forget()
         keychain.destroy()
+        heard.removeAll()
+        pendingRemember.removeAll()
         transport.setContacts([:])
-        if let storage = try? Self.storageDirectory(create: false) {
-            try? FileManager.default.removeItem(at: storage)
-        }
+        transport.stop()
+        Self.removeStorage()
         switch status {
-        case .preparing, .running: status = .failed("Wiped")
-        default: break
+        case .stopped: break
+        default: status = .failed("Wiped")
         }
     }
 
@@ -384,16 +520,25 @@ final class BrandMesh: ObservableObject {
     #endif
 
     private func handle(_ event: [String: Any]) {
+        if wiped {
+            // Python's last word: delete whatever it wrote before it stopped.
+            if event["event"] as? String == "wiped" { Self.removeStorage() }
+            return
+        }
         switch event["event"] as? String {
         case "ready":
             if let address = event["address"] as? String,
                let hash = Data(hexString: address),
-               let key = (event["public_key"] as? String).flatMap({ Data(hexString: $0) }) {
-                Self.ownLock.withLock { Self.own = BrandLXMFAddress(destinationHash: hash, publicKey: key) }
+               let key = (event["public_key"] as? String).flatMap({ Data(hexString: $0) }),
+               let identity = BrandRoom.shared.identity {
+                Self.ownLock.withLock { Self.own = (BrandLXMFAddress(destinationHash: hash, publicKey: key), identity) }
             }
             if let address = event["address"] as? String {
                 status = event["prepared"] as? Bool == true ? .running(address: address) : .preparing(address: address)
             }
+            pythonReady = true
+            pendingRemember.forEach { BrandPythonRuntime.shared.send($0) }
+            pendingRemember.removeAll()
         case "prepared":
             if case .preparing(let address) = status { status = .running(address: address) }
         case "radio":
@@ -416,16 +561,23 @@ final class BrandMesh: ObservableObject {
         observer?(event)
     }
 
+    private static func removeStorage() {
+        if let storage = try? storageDirectory(create: false) {
+            try? FileManager.default.removeItem(at: storage)
+        }
+    }
+
     private static func storageDirectory(create: Bool = true) throws -> URL {
         let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                appropriateFor: nil, create: create)
-        var directory = base.appendingPathComponent("Mesh", isDirectory: true)
+        let directory = base.appendingPathComponent("Mesh", isDirectory: true)
         if create {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                     attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
-            try directory.setResourceValues(values)
+            var url = directory
+            try url.setResourceValues(values)
         }
         return directory
     }
