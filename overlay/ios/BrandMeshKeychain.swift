@@ -16,6 +16,7 @@ struct BrandMeshContact: Codable, Equatable {
 final class BrandMeshKeychain {
     private static let identityAccount = "passmot.lxmf-identity.v1"
     private static let contactsAccount = "passmot.lxmf-contacts.v1"
+    private static let routesAccount = "passmot.lxmf-routes.v1"
 
     enum StorageError: Error {
         case keychain(OSStatus)
@@ -44,30 +45,45 @@ final class BrandMeshKeychain {
         return key
     }
 
-    /// Noise static key (hex) of a contact → that contact's LXMF address.
+    /// Contact key → LXMF address. The key is the contact's Noise static key (hex), or
+    /// `lxmf_<address>` for an address scanned from a QR code.
     func contacts() throws -> [String: BrandMeshContact] {
-        guard let data = try read(Self.contactsAccount) else { return [:] }
-        guard let contacts = try? JSONDecoder().decode([String: BrandMeshContact].self, from: data) else {
-            throw StorageError.invalidItem
-        }
-        return contacts
+        try decoded(Self.contactsAccount) ?? [:]
     }
 
     func saveContacts(_ contacts: [String: BrandMeshContact]) throws {
-        let data = try JSONEncoder().encode(contacts)
-        let update = SecItemUpdate(query(Self.contactsAccount) as CFDictionary,
-                                   [kSecValueData as String: data] as CFDictionary)
+        try write(Self.contactsAccount, JSONEncoder().encode(contacts))
+    }
+
+    /// Message id → stored delivery route (BrandRoutes.swift).
+    func routes() throws -> [String: String] {
+        try decoded(Self.routesAccount) ?? [:]
+    }
+
+    func saveRoutes(_ routes: [String: String]) throws {
+        try write(Self.routesAccount, JSONEncoder().encode(routes))
+    }
+
+    func destroy() {
+        for account in [Self.identityAccount, Self.contactsAccount, Self.routesAccount] {
+            SecItemDelete(query(account) as CFDictionary)
+        }
+    }
+
+    private func decoded<T: Decodable>(_ account: String) throws -> T? {
+        guard let data = try read(account) else { return nil }
+        guard let value = try? JSONDecoder().decode(T.self, from: data) else { throw StorageError.invalidItem }
+        return value
+    }
+
+    private func write(_ account: String, _ data: Data) throws {
+        let update = SecItemUpdate(query(account) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if update == errSecItemNotFound {
-            let status = add(Self.contactsAccount, data)
+            let status = add(account, data)
             guard status == errSecSuccess else { throw StorageError.keychain(status) }
         } else if update != errSecSuccess {
             throw StorageError.keychain(update)
         }
-    }
-
-    func destroy() {
-        SecItemDelete(query(Self.identityAccount) as CFDictionary)
-        SecItemDelete(query(Self.contactsAccount) as CFDictionary)
     }
 
     private func query(_ account: String) -> [String: Any] {

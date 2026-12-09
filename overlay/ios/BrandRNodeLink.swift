@@ -14,13 +14,16 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
     /// Notified by the antenna.
     static let txCharacteristic = CBUUID(string: "6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
     private static let rememberedKey = "brand.mesh.antenna"
+    private static let nameKey = "brand.mesh.antenna.name"
 
     /// Bytes from the antenna, on the link queue.
     var onBytes: (@Sendable (Data) -> Void)?
     /// True once both characteristics are ready, false when the link drops.
     var onLinkChange: (@Sendable (Bool) -> Void)?
-    /// Antennas seen while scanning: identifier and advertised name.
-    var onDiscover: (@Sendable (UUID, String) -> Void)?
+    /// Antennas seen while scanning: identifier, advertised name and signal strength (dBm).
+    var onDiscover: (@Sendable (UUID, String?, Int) -> Void)?
+    /// Bluetooth state of this app's central manager.
+    var onStateChange: (@Sendable (CBManagerState) -> Void)?
 
     private let queue = DispatchQueue(label: "app.meshmo.rnode")
     private let defaults: UserDefaults
@@ -40,6 +43,14 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
         defaults.string(forKey: Self.rememberedKey).flatMap(UUID.init(uuidString:))
     }
 
+    var rememberedName: String? {
+        defaults.string(forKey: Self.nameKey)
+    }
+
+    func remember(name: String) {
+        defaults.set(name, forKey: Self.nameKey)
+    }
+
     /// Creates the Bluetooth manager and reconnects to the remembered antenna, if any.
     func start() {
         queue.async { [self] in
@@ -51,9 +62,7 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
     func startScanning() {
         queue.async { [self] in
             wantsScan = true
-            if central?.state == .poweredOn {
-                central?.scanForPeripherals(withServices: [Self.service])
-            }
+            if central?.state == .poweredOn { scan() }
         }
     }
 
@@ -76,6 +85,7 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
 
     func forget() {
         defaults.removeObject(forKey: Self.rememberedKey)
+        defaults.removeObject(forKey: Self.nameKey)
         queue.async { [self] in
             if let peripheral { central?.cancelPeripheralConnection(peripheral) }
             peripheral = nil
@@ -108,6 +118,12 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
         }
     }
 
+    /// RNode firmware may advertise its name without the UART service, so scan wide and
+    /// filter in `didDiscover`.
+    private func scan() {
+        central?.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+    }
+
     private func reconnect() {
         guard let central, central.state == .poweredOn, let identifier = rememberedAntenna else { return }
         guard let target = central.retrievePeripherals(withIdentifiers: [identifier]).first else { return }
@@ -127,18 +143,21 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
 
 extension BrandRNodeLink: CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        onStateChange?(central.state)
         guard central.state == .poweredOn else {
             resetLink()
             return
         }
-        if wantsScan { central.scanForPeripherals(withServices: [Self.service]) }
+        if wantsScan { scan() }
         reconnect()
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi: NSNumber) {
-        let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name ?? "RNode"
-        onDiscover?(peripheral.identifier, name)
+        let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
+        let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+        guard BrandAntennaRules.isAntenna(name: name, services: services) else { return }
+        onDiscover?(peripheral.identifier, name, rssi.intValue)
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {

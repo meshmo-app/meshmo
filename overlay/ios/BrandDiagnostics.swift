@@ -5,7 +5,9 @@ import SwiftUI
 struct BrandDiagnosticsCard: View {
     @EnvironmentObject private var chrome: AppChromeModel
     @EnvironmentObject private var peers: PeerListModel
+    @ObservedObject private var mesh = BrandMesh.shared
     @State private var expanded = false
+    @State private var showAntenna = false
 
     private var state: BrandRadioState {
         let enabled: Bool? = chrome.bluetoothState == .poweredOn ? true
@@ -30,6 +32,13 @@ struct BrandDiagnosticsCard: View {
                         .font(.footnote)
                     Text("brand.bitchat_notice.body", tableName: "Brand")
                     Text("brand.bitchat_notice.fix_ios", tableName: "Brand")
+                    Button { showAntenna = true } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "antenna.radiowaves.left.and.right").accessibilityHidden(true)
+                            Text("brand.antenna.title", tableName: "Brand")
+                        }
+                        .frame(minHeight: 44)
+                    }
                     #if os(iOS)
                     Button {
                         if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -50,6 +59,14 @@ struct BrandDiagnosticsCard: View {
                     Text(LocalizedStringKey(state.titleKey), tableName: "Brand")
                         .font(.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
+                    if mesh.radioState == "online" {
+                        HStack(spacing: 4) {
+                            Image(systemName: "antenna.radiowaves.left.and.right").accessibilityHidden(true)
+                            Text("brand.antenna.home_linked", tableName: "Brand")
+                        }
+                        .font(.brand(size: 14, weight: .bold))
+                        .foregroundColor(BrandColor.rust)
+                    }
                 }
                 .foregroundColor(BrandColor.text)
                 .padding(.vertical, 6)
@@ -60,5 +77,11 @@ struct BrandDiagnosticsCard: View {
         .background(RoundedRectangle(cornerRadius: 16).fill(BrandColor.card))
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        .sheet(isPresented: $showAntenna) {
+            BrandAntennaView(onClose: { showAntenna = false }) { peerID in
+                showAntenna = false
+                mesh.pendingConversation = peerID
+            }
+        }
     }
 }

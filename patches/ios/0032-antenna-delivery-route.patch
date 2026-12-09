@@ -1,0 +1,26 @@
+diff --git a/bitchat/ViewModels/ChatPrivateConversationCoordinator.swift b/bitchat/ViewModels/ChatPrivateConversationCoordinator.swift
+index 0db255f..a7d2e8f 100644
+--- a/bitchat/ViewModels/ChatPrivateConversationCoordinator.swift
++++ b/bitchat/ViewModels/ChatPrivateConversationCoordinator.swift
+@@ -163,6 +163,8 @@ extension ChatViewModel: ChatPrivateConversationContext {
+     }
+ 
+     func routePrivateMessage(_ content: String, to peerID: PeerID, recipientNickname: String, messageID: String) {
++        // Meshmo: the router tries Bluetooth first whenever the peer is reachable there.
++        BrandRoutes.shared.routed(messageID, bluetooth: meshService.isPeerReachable(peerID), peer: peerID)
+         messageRouter.sendPrivate(content, to: peerID, recipientNickname: recipientNickname, messageID: messageID)
+     }
+ 
+diff --git a/bitchat/Views/Components/TextMessageView.swift b/bitchat/Views/Components/TextMessageView.swift
+index b8c32db..9938dad 100644
+--- a/bitchat/Views/Components/TextMessageView.swift
++++ b/bitchat/Views/Components/TextMessageView.swift
+@@ -107,6 +107,8 @@ struct TextMessageView: View {
+                         .fixedSize(horizontal: false, vertical: true)
+                         .padding(.top, 2)
+                 }
++                // Meshmo: "Delivered · Bluetooth", "Delivered · antenna" (Brand/BrandAntennaView.swift).
++                BrandDeliveryRoute(messageID: message.id, status: deliveryStatus)
+             }
+             
+             // Expand/Collapse for very long messages

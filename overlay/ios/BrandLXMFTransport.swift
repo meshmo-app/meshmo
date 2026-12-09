@@ -1,6 +1,7 @@
 import BitFoundation
 import BitLogger
 import Combine
+import CoreBluetooth
 import Foundation
 
 /// Private messages over Reticulum/LXMF, through an RNode LoRa antenna: the message router's
@@ -39,16 +40,17 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
 
     // MARK: Contacts and events
 
-    /// Replaces the known contacts: Noise static key (hex) → LXMF address (hex).
+    /// Replaces the known contacts: Noise static key (hex) or `lxmf_<address>` → LXMF address.
     func setContacts(_ contacts: [String: String]) {
         let watched: [String] = lock.withLock {
             addresses = [:]
             peers = [:]
-            for (noiseKey, address) in contacts {
-                guard let key = Data(hexString: noiseKey), key.count == 32, Self.isAddress(address) else { continue }
-                let peerID = PeerID(hexData: key)
+            // Noise-key contacts first: they win when a scanned address is also exchanged.
+            let scanned = contacts.filter { $0.key.hasPrefix(Self.scannedPrefix) }
+            for (contact, address) in Array(contacts.filter { scanned[$0.key] == nil }) + Array(scanned) {
+                guard Self.isAddress(address), let peerID = Self.peerID(contact: contact) else { continue }
                 addresses[peerID] = address
-                peers[address] = peerID
+                if peers[address] == nil { peers[address] = peerID }
             }
             reachable.formIntersection(peers.keys)
             return running ? Array(peers.keys) : []
@@ -78,7 +80,10 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
         case "delivery":
             guard let messageID = event["message_id"] as? String else { return }
             let peerID = lock.withLock { pending.removeValue(forKey: messageID) }
-            guard event["delivered"] as? Bool == true, let peerID else { return }
+            guard let peerID else { return }
+            let delivered = event["delivered"] as? Bool == true
+            BrandRoutes.shared.antennaResult(messageID, delivered: delivered, peer: peerID)
+            guard delivered else { return }
             let status = DeliveryStatus.delivered(to: nickname(peerID) ?? peerID.id.prefix(8).description, at: Date())
             eventDelegate?.didReceiveTransportEvent(.messageDeliveryStatusUpdated(messageID: messageID, status: status))
         default:
@@ -103,6 +108,7 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
             recipientNickname: myNickname,
             senderPeerID: peerID
         )
+        BrandRoutes.shared.receivedByAntenna(messageID, peer: peerID)
         eventDelegate?.didReceiveTransportEvent(.messageReceived(message))
     }
 
@@ -111,8 +117,19 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
         return addresses.keys.first { $0.toShort() == peerID }
     }
 
-    private static func isAddress(_ value: String) -> Bool {
+    static let scannedPrefix = "lxmf_"
+
+    static func isAddress(_ value: String) -> Bool {
         value.count == 32 && value.allSatisfy(\.isHexDigit) && value == value.lowercased()
+    }
+
+    /// The conversation of a contact key: the Noise-key peer ID, or `lxmf_<address>`.
+    static func peerID(contact: String) -> PeerID? {
+        if contact.hasPrefix(scannedPrefix) {
+            return isAddress(String(contact.dropFirst(scannedPrefix.count))) ? PeerID(str: contact) : nil
+        }
+        guard let key = Data(hexString: contact), key.count == 32 else { return nil }
+        return PeerID(hexData: key)
     }
 
     // MARK: Transport
@@ -154,6 +171,9 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
             return address
         }
         guard let address else { return }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { BrandRoutes.shared.antennaQueued(uuid.uuidString) }
+        }
         SecureLogger.debug("LXMF: sending PM id=\(messageID.prefix(8))…", category: .session)
         sendCommand(["cmd": "send", "address": address, "text": content, "message_id": uuid.uuidString])
     }
@@ -183,6 +203,12 @@ final class BrandMesh: ObservableObject {
     let antenna = BrandRNodeLink()
     @Published private(set) var status = Status.stopped
     @Published private(set) var radioState = "disconnected"
+    /// Bluetooth state seen by the antenna link, nil before its first report.
+    @Published private(set) var bluetoothState: CBManagerState?
+    /// Since when the radio has been off line, for the "out of range" state.
+    private(set) var searchingSince = Date()
+    /// A conversation the antenna screens asked to open (a scanned code); the home opens it.
+    @Published var pendingConversation: PeerID?
     /// Raw events, for tests and diagnostics.
     var observer: (([String: Any]) -> Void)?
 
@@ -196,11 +222,50 @@ final class BrandMesh: ObservableObject {
     }
 
     private init() {
+        BrandRoutes.shared.attach(keychain)
         let runtime = BrandPythonRuntime.shared
         runtime.onEvent = { [weak self] event in self?.handle(event) }
         runtime.onRadioWrite = { [antenna] data in antenna.write(data) }
         antenna.onBytes = { data in runtime.radioReceived(data) }
         antenna.onLinkChange = { connected in runtime.send(["cmd": "radio", "connected": connected]) }
+        antenna.onStateChange = { state in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { BrandMesh.shared.bluetoothState = state }
+            }
+        }
+    }
+
+    /// Links the chosen antenna, starting the runtime on first use.
+    func link(_ antennaID: UUID, name: String) {
+        antenna.remember(name: name)
+        if status == .stopped { start() }
+        searchingSince = Date()
+        antenna.connect(antennaID)
+        objectWillChange.send()
+    }
+
+    /// Forgets the antenna only: conversations, contacts and the identity stay.
+    func forgetAntenna() {
+        antenna.forget()
+        BrandPythonRuntime.shared.send(["cmd": "radio", "connected": false])
+        objectWillChange.send()
+    }
+
+    /// Records an address scanned from a QR code and returns the conversation to open: the
+    /// contact it already belongs to, or a new `lxmf_<address>` conversation.
+    func openScanned(_ address: BrandLXMFAddress) throws -> PeerID {
+        var contacts = try keychain.contacts()
+        if let existing = contacts.first(where: { $0.value.address == address.hex }),
+           let peerID = BrandLXMFTransport.peerID(contact: existing.key) {
+            return peerID
+        }
+        let key = BrandLXMFTransport.scannedPrefix + address.hex
+        let entry = BrandMeshContact(address: address.hex, publicKey: address.publicKey.hexEncodedString())
+        contacts[key] = entry
+        try keychain.saveContacts(contacts)
+        transport.setContacts(contacts.mapValues(\.address))
+        remember(entry)
+        return PeerID(str: key)
     }
 
     /// Starts once an antenna has been chosen: without one, LXMF has nothing to carry.
@@ -295,6 +360,7 @@ final class BrandMesh: ObservableObject {
     func wipe() {
         Self.ownLock.withLock { Self.own = nil }
         BrandLXMFExchange.shared.forget()
+        BrandRoutes.shared.forget()
         antenna.forget()
         keychain.destroy()
         transport.setContacts([:])
@@ -328,7 +394,9 @@ final class BrandMesh: ObservableObject {
         case "prepared":
             if case .preparing(let address) = status { status = .running(address: address) }
         case "radio":
-            radioState = event["state"] as? String ?? radioState
+            let state = event["state"] as? String ?? radioState
+            if state != "online", radioState == "online" { searchingSince = Date() }
+            radioState = state
             SecureLogger.info("Antenna: \(radioState) \(event["detail"] as? String ?? "")", category: .session)
         case "error":
             SecureLogger.error("LXMF: \(event["message"] as? String ?? "")", category: .session)

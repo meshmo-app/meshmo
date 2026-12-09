@@ -19,6 +19,7 @@ xcodebuild -project bitchat.xcodeproj -scheme 'bitchat (iOS)' \
   -only-testing:bitchatTests_iOS/BrandMeshRuntimeTests \
   -only-testing:bitchatTests_iOS/BrandMeshLoopbackTests \
   -only-testing:bitchatTests_iOS/BrandLXMFExchangeTests \
+  -only-testing:bitchatTests_iOS/BrandAntennaTests \
   -only-testing:bitchatTests_iOS/PacketsTests \
   -only-testing:bitchatTests_iOS/PacketPayloadCapInteropTests \
   -only-testing:bitchatTests_iOS/NoiseProtocolTests \

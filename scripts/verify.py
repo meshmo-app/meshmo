@@ -38,6 +38,7 @@ ALLOWED={
     'bitchat/Services/KeychainManager.swift','bitchat/Views/AppInfoView.swift','bitchat/Views/ContentHeaderView.swift',
     'bitchat/ViewModels/ChatViewModelBootstrapper.swift',
     'bitchat/Services/BLE/BLENoisePacketHandler.swift','bitchat/Services/BLE/BLEService.swift',
+    'bitchat/ViewModels/ChatPrivateConversationCoordinator.swift',
     *['bitchat/'+p for p in ['Views/BridgePeopleList.swift','Views/Components/ConnectivityStatusBanner.swift','Views/Components/DeliveryStatusView.swift','Views/Components/PanicWipeBlockedBanner.swift','Views/FingerprintView.swift','Views/GeohashPeopleList.swift','Views/GroupChatList.swift','Views/Image Viewers/ImagePreviewView.swift','Views/Media/LiveVoiceBadge.swift','Views/Media/VoiceNoteView.swift','Views/RecentChatList.swift']],
     'bitchatShareExtension/ShareViewController.swift',
     'bitchat/Localizable.xcstrings','bitchatShareExtension/Localization/Localizable.xcstrings',

@@ -55,6 +55,16 @@ struct BrandSettingsView: View {
                     }
 
                     BrandSettingsSection("brand.settings.network") {
+                        NavigationLink {
+                            BrandAntennaView(pushed: true) { peerID in
+                                BrandMesh.shared.pendingConversation = peerID
+                                dismiss()
+                            }
+                        } label: {
+                            BrandSettingsLink(title: "brand.antenna.title", hint: "brand.antenna.settings_hint")
+                        }
+                        .buttonStyle(.plain)
+                        BrandSettingsDivider()
                         BrandSettingsToggle(
                             title: "brand.settings.tor",
                             hint: "brand.settings.tor.hint",

@@ -377,3 +377,100 @@ final class BrandLXMFExchangeTests: XCTestCase {
         XCTAssertNil(BrandLXMFAddressCodec.parseQr("bitchat://lxmf?d=\(addressHex)&k=\(publicKeyHex)"))
     }
 }
+
+/// Same rules as Android's MeshmoAntennaRules and MeshmoRouteRules.
+@MainActor
+final class BrandAntennaTests: XCTestCase {
+    private let id = "6F9619FF-8B86-D011-B42D-00CF4FC964FF"
+    private let peer = PeerID(hexData: Data(repeating: 0xAB, count: 32))
+
+    func testRouteLabels() {
+        XCTAssertNil(BrandRouteRules.label(delivered: true, record: nil))
+        XCTAssertEqual(BrandRouteRules.label(delivered: true, record: BrandRouteRecord(antenna: .delivered)), .deliveredAntenna)
+        XCTAssertEqual(BrandRouteRules.label(delivered: true, record: BrandRouteRecord(bluetooth: true, antenna: .delivered)),
+                       .deliveredAntenna)
+        XCTAssertEqual(BrandRouteRules.label(delivered: true, record: BrandRouteRecord(bluetooth: true)), .deliveredBluetooth)
+        XCTAssertEqual(BrandRouteRules.label(delivered: false, record: BrandRouteRecord(antenna: .pending)), .antennaPending)
+        XCTAssertNil(BrandRouteRules.label(delivered: false, record: BrandRouteRecord(bluetooth: true)))
+        XCTAssertNil(BrandRouteRules.label(delivered: true, record: BrandRouteRecord(antenna: .notUsed)))
+        XCTAssertEqual(BrandRouteRules.decode("a"), BrandRouteRecord(antenna: .delivered))
+        XCTAssertEqual(BrandRouteRules.decode("b"), BrandRouteRecord(bluetooth: true))
+        XCTAssertNil(BrandRouteRules.decode("x"))
+        XCTAssertNil(BrandRouteRules.encode(BrandRouteRecord(antenna: .pending)))
+    }
+
+    func testRoutesFollowTheMessageAndTheHeader() throws {
+        let routes = BrandRoutes()
+        routes.antennaQueued(id)
+        XCTAssertEqual(routes.records[id]?.antenna, .pending)
+        routes.antennaResult(id, delivered: true, peer: peer)
+        XCTAssertEqual(routes.records[id]?.antenna, .delivered)
+        XCTAssertTrue(routes.wentByAntenna(peer))
+        XCTAssertTrue(routes.wentByAntenna(peer.toShort()), "The nearby short ID is the same conversation")
+        routes.routed(UUID().uuidString, bluetooth: true, peer: peer.toShort())
+        XCTAssertFalse(routes.wentByAntenna(peer), "A newer message left by Bluetooth")
+        routes.receivedByAntenna(UUID().uuidString, peer: peer)
+        XCTAssertTrue(routes.wentByAntenna(peer))
+        routes.forget()
+        XCTAssertTrue(routes.records.isEmpty)
+        XCTAssertFalse(routes.wentByAntenna(peer))
+    }
+
+    func testDeliveredRoutesSurviveARestartWithinTheirCapacity() throws {
+        let keychain = BrandMeshKeychain(service: "app.meshmo.tests.routes.\(UUID().uuidString)")
+        defer { keychain.destroy() }
+        let routes = BrandRoutes()
+        routes.attach(keychain)
+        routes.antennaQueued("pending")
+        routes.antennaResult(id, delivered: true, peer: peer)
+        routes.routed("bluetooth", bluetooth: true, peer: peer)
+        let restored = BrandRoutes()
+        restored.attach(keychain)
+        XCTAssertEqual(restored.records[id], BrandRouteRecord(antenna: .delivered))
+        XCTAssertEqual(restored.records["bluetooth"], BrandRouteRecord(bluetooth: true))
+        XCTAssertNil(restored.records["pending"], "Only delivered routes are kept")
+
+        for index in 0...BrandRoutes.capacity { routes.routed("m\(index)", bluetooth: true, peer: peer) }
+        XCTAssertEqual(routes.records.count, BrandRoutes.capacity)
+        XCTAssertNil(routes.records[id], "The oldest route goes first")
+    }
+
+    func testAntennaRules() {
+        XCTAssertEqual(BrandAntennaRules.proximity(rssi: -65), .near)
+        XCTAssertEqual(BrandAntennaRules.proximity(rssi: -66), .far)
+        XCTAssertEqual(BrandAntennaRules.proximity(rssi: 127), .far, "No reading")
+        XCTAssertTrue(BrandAntennaRules.isAntenna(name: "RNode 3F2A", services: []))
+        XCTAssertTrue(BrandAntennaRules.isAntenna(name: nil, services: [BrandRNodeLink.service]))
+        XCTAssertFalse(BrandAntennaRules.isAntenna(name: "Headphones", services: []))
+        let uuid = UUID(uuidString: "00000000-0000-0000-0000-00000000ABCD")!
+        XCTAssertEqual(BrandAntennaRules.displayName("  RNode 91C0 ", identifier: uuid), "RNode 91C0")
+        XCTAssertEqual(BrandAntennaRules.displayName(" ", identifier: uuid), "RNode ABCD")
+        XCTAssertEqual(BrandAntennaRules.linkState(radio: "online", bluetooth: .poweredOff, searching: 999), .linked)
+        XCTAssertEqual(BrandAntennaRules.linkState(radio: "configuring", bluetooth: .poweredOn, searching: 10), .searching)
+        XCTAssertEqual(BrandAntennaRules.linkState(radio: "disconnected", bluetooth: .poweredOn, searching: 46), .outOfRange)
+        XCTAssertEqual(BrandAntennaRules.linkState(radio: "disconnected", bluetooth: .poweredOff, searching: 0),
+                       .bluetoothUnavailable)
+        XCTAssertEqual(BrandAntennaRules.blocker(.unauthorized), .denied)
+        XCTAssertNil(BrandAntennaRules.blocker(.poweredOn))
+    }
+
+    func testScannedAddressGetsItsOwnConversation() {
+        let address = "0123456789abcdef0123456789abcdef"
+        let scanned = PeerID(str: BrandLXMFTransport.scannedPrefix + address)
+        let sink = EventSink()
+        let transport = BrandLXMFTransport(sendCommand: { _ in }, nickname: { _ in nil })
+        transport.eventDelegate = sink
+        transport.setContacts([BrandLXMFTransport.scannedPrefix + address: address])
+        transport.handle(["event": "ready", "address": String(repeating: "f", count: 32)])
+        transport.handle(["event": "received", "source": address, "message_id": UUID().uuidString, "text": "salut",
+                          "timestamp": 1_800_000_000.0])
+        XCTAssertEqual(sink.messages.first?.senderPeerID, scanned)
+
+        // Once exchanged over Bluetooth, the Noise contact owns the address.
+        transport.setContacts([BrandLXMFTransport.scannedPrefix + address: address,
+                               peer.id: address])
+        transport.handle(["event": "received", "source": address, "message_id": UUID().uuidString, "text": "re",
+                          "timestamp": 1_800_000_001.0])
+        XCTAssertEqual(sink.messages.last?.senderPeerID, peer)
+    }
+}
