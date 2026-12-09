@@ -78,14 +78,14 @@ other line is marked "added".
 | `brand_far_room_reminder` | Visible par toutes les antennes Meshmo à portée. | Visible to every Meshmo antenna in range. | Room, line above the composer | added |
 | `brand_far_room_too_long` | Message trop long pour l’antenne. Raccourcis-le. | Message too long for the antenna. Shorten it. | Room, above the composer, over 240 UTF-8 bytes | added |
 | `brand_far_room_offline` | Antenne hors de portée | Antenna out of range | Room, above the composer, antenna not online | added |
-| `brand_far_room_wait` | Attends 5 secondes entre 2 messages. | Wait 5 seconds between 2 messages. | Room, above the composer, send refused by the 5 s spacing | added |
+| `brand_far_room_wait` | Attends 30 secondes entre 2 messages. | Wait 30 seconds between 2 messages. | Room, above the composer, send refused by the 30 s spacing | added |
 | `brand_far_room_no_commands` | Les commandes ne marchent pas dans ce salon. | Commands do not work in this room. | Room, above the composer, text starting with "/" | added |
 | `brand_far_room_failed` | Le message n’est pas parti. Réessaie. | The message was not sent. Try again. | Room, above the composer, the antenna refused the message | added |
 | `brand_far_room_copy` | Copier le message | Copy message | Sheet of a message | added |
 | `brand_far_room_write_private` | Écrire en privé | Write privately | Sheet of a received message | added |
 | `brand_far_room_write_private_hint` | Par antenne, chiffré de bout en bout | By antenna, end-to-end encrypted | Sheet of a received message, under "Écrire en privé" | added |
 | `brand_far_room_block` | Bloquer | Block | Sheet of a received message | added |
-| `brand_far_room_block_hint` | Tu ne verras plus ses messages dans ce salon. | You will no longer see their messages in this room. | Sheet of a received message, under "Bloquer" | added |
+| `brand_far_room_block_hint` | Tu ne verras plus ses messages, ni dans ce salon ni en privé par antenne. | You will no longer see their messages, in this room or privately by antenna. | Sheet of a received message, under "Bloquer" | added |
 
 The row and the room also reuse `brand_antenna_title` (Antenne, right label of the row),
 `brand_rooms_no_message` (Pas encore de message), `brand_antenna_address_preparing`
@@ -105,3 +105,12 @@ The row and the room also reuse `brand_antenna_title` (Antenne, right label of t
 | `brand_settings_back`, `brand_settings_close` | Retour, Fermer | Screen reader labels of the header buttons |
 
 The guide link ("Quelle antenne choisir ?", "Voir le guide") opens `https://meshmo.app/antennes/`.
+
+## Security fixes (2026-12-10)
+
+Texts added by `docs/SECURITY-FIXES-2026-12-10.md`. `brand_far_room_wait` above now says 30 seconds.
+
+| Key | French | English | Where | Source |
+|---|---|---|---|---|
+| `brand_far_room_wait_countdown` | Prochain message possible dans %1$d s. | Next message possible in %1$d s. | Room, above the composer, while sending is off during the 30 s wait (counts down) | added |
+| `brand_lxmf_address_linked` | Cette adresse est liée à %1$s. | This address is linked to %1$s. | Antenna, "Scanner un code", and sheet of a room message after "Écrire en privé", when a Bluetooth contact already has the address | added |

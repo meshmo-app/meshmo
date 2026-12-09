@@ -4,7 +4,10 @@ import android.content.Context
 import android.util.Log
 import com.bitchat.android.mesh.BluetoothMeshService
 import com.bitchat.android.noise.AuthenticatedNoiseSession
+import com.bitchat.android.favorites.FavoritesPersistenceService
 import com.bitchat.android.service.MeshServiceHolder
+import com.bitchat.android.services.AppStateStore
+import com.bitchat.android.services.ContactDirectory
 import com.bitchat.android.services.ContactIdentityResolver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +16,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
+import org.bouncycastle.crypto.signers.Ed25519Signer
 import java.security.MessageDigest
 
 /** An LXMF delivery address with the Reticulum public key behind it. */
@@ -31,27 +36,65 @@ class MeshmoLxmfAddress(destinationHash: ByteArray, publicKey: ByteArray) {
     override fun hashCode(): Int = 31 * hashBytes.contentHashCode() + keyBytes.contentHashCode()
 }
 
-/** Wire format v1 and QR form of the address exchange (docs/LXMF-ADDRESS-EXCHANGE.md). */
+/**
+ * Wire format v2 and QR form of the address exchange (docs/LXMF-ADDRESS-EXCHANGE.md).
+ * Version 1 (82 bytes, unsigned) is never sent and is ignored on receipt.
+ */
 object MeshmoLxmfAddressCodec {
     /** Noise payload type, unknown to BitChat clients, which drop it. */
     const val TYPE: Byte = 0xFA.toByte()
-    const val VERSION: Byte = 0x01
+    const val VERSION: Byte = 0x02
     const val HASH_SIZE = 16
     const val KEY_SIZE = 64
-    const val SIZE = 2 + HASH_SIZE + KEY_SIZE
+    const val SIGNATURE_SIZE = 64
+    const val NOISE_KEY_SIZE = 32
+    const val SIZE = 2 + HASH_SIZE + KEY_SIZE + SIGNATURE_SIZE
     private const val NAME_HASH_SIZE = 10
     private const val QR_PREFIX = "meshmo://lxmf?"
+    private val context = "meshmo-lxmf-bind-v2".toByteArray(Charsets.US_ASCII)
     private val qrHash = Regex("[0-9a-fA-F]{${HASH_SIZE * 2}}")
     private val qrKey = Regex("[0-9a-fA-F]{${KEY_SIZE * 2}}")
     private val deliveryNameHash = sha256("lxmf.delivery".toByteArray()).copyOf(NAME_HASH_SIZE)
 
-    fun encode(address: MeshmoLxmfAddress): ByteArray =
-        byteArrayOf(TYPE, VERSION) + address.destinationHash + address.publicKey
+    /** A received exchange: the address it claims and the signature that must prove it ([verify]). */
+    class Exchange(val address: MeshmoLxmfAddress, signature: ByteArray) {
+        private val signatureBytes = signature.copyOf()
+        val signature: ByteArray get() = signatureBytes.copyOf()
+    }
 
-    /** Format checks only; see [matches] for the binding between hash and key. */
-    fun decode(plaintext: ByteArray): MeshmoLxmfAddress? {
+    /** Format checks only: exact length, type and version. See [verify]. */
+    fun decode(plaintext: ByteArray): Exchange? {
         if (plaintext.size != SIZE || plaintext[0] != TYPE || plaintext[1] != VERSION) return null
-        return MeshmoLxmfAddress(plaintext.copyOfRange(2, 2 + HASH_SIZE), plaintext.copyOfRange(2 + HASH_SIZE, SIZE))
+        val keyEnd = 2 + HASH_SIZE + KEY_SIZE
+        return Exchange(
+            MeshmoLxmfAddress(plaintext.copyOfRange(2, 2 + HASH_SIZE), plaintext.copyOfRange(2 + HASH_SIZE, keyEnd)),
+            plaintext.copyOfRange(keyEnd, SIZE)
+        )
+    }
+
+    /** The signed bytes: context, sender then recipient Noise static keys, delivery hash. */
+    fun signedData(senderNoiseKey: ByteArray, recipientNoiseKey: ByteArray, destinationHash: ByteArray): ByteArray {
+        require(senderNoiseKey.size == NOISE_KEY_SIZE && recipientNoiseKey.size == NOISE_KEY_SIZE) { "Noise keys are 32 bytes" }
+        require(destinationHash.size == HASH_SIZE) { "The delivery hash is 16 bytes" }
+        return context + senderNoiseKey + recipientNoiseKey + destinationHash
+    }
+
+    /**
+     * True when the hash belongs to the key and the key's Ed25519 half signed the binding
+     * to [senderNoiseKey] (the static key of the session that decrypted the exchange) and
+     * [recipientNoiseKey] (ours).
+     */
+    fun verify(exchange: Exchange, senderNoiseKey: ByteArray, recipientNoiseKey: ByteArray): Boolean {
+        if (senderNoiseKey.size != NOISE_KEY_SIZE || recipientNoiseKey.size != NOISE_KEY_SIZE) return false
+        val address = exchange.address
+        if (!matches(address)) return false
+        val signed = signedData(senderNoiseKey, recipientNoiseKey, address.destinationHash)
+        return runCatching {
+            val verifier = Ed25519Signer()
+            verifier.init(false, Ed25519PublicKeyParameters(address.publicKey, KEY_SIZE / 2))
+            verifier.update(signed, 0, signed.size)
+            verifier.verifySignature(exchange.signature)
+        }.getOrDefault(false)
     }
 
     /** Reticulum's lxmf.delivery destination hash for a 64-byte public key. */
@@ -87,9 +130,9 @@ object MeshmoLxmfAddressCodec {
 }
 
 /**
- * Sends our address at most once per Noise generation and per peer. A received exchange
- * is answered through the same rule, so a peer that already has our address for this
- * generation gets nothing more.
+ * Sends our address at most once per Noise generation and per peer, and handles at most one
+ * received exchange per peer and generation. A received exchange is answered through the
+ * same rule, so a peer that already has our address for this generation gets nothing more.
  */
 class MeshmoLxmfExchanger(private val capacity: Int = 512) {
     /** The Noise transport, narrowed for tests. */
@@ -98,26 +141,61 @@ class MeshmoLxmfExchanger(private val capacity: Int = 512) {
         fun send(plaintext: ByteArray, peerID: String, session: AuthenticatedNoiseSession): Boolean
     }
 
+    /** Builds our signed exchange for the session with [remoteStaticKey]; null when it cannot. */
+    fun interface Signer {
+        fun payload(remoteStaticKey: ByteArray): ByteArray?
+    }
+
     private val sent = LinkedHashSet<String>()
+    private val received = LinkedHashSet<String>()
+
+    private fun key(peerID: String, session: AuthenticatedNoiseSession) =
+        peerID + ":" + MeshmoLxmfAddressCodec.hex(session.sessionToken)
 
     @Synchronized
-    private fun claim(peerID: String, session: AuthenticatedNoiseSession): Boolean {
-        val key = peerID + ":" + MeshmoLxmfAddressCodec.hex(session.sessionToken)
-        if (!sent.add(key)) return false
-        if (sent.size > capacity) sent.remove(sent.first())
+    private fun claim(set: LinkedHashSet<String>, key: String): Boolean {
+        if (!set.add(key)) return false
+        if (set.size > capacity) set.remove(set.first())
         return true
     }
 
     /** Returns true when the address left for [peerID] now. */
-    fun offer(link: Link, peerID: String, own: MeshmoLxmfAddress?): Boolean {
-        if (own == null) return false
+    fun offer(link: Link, peerID: String, signer: Signer?): Boolean {
+        if (signer == null) return false
         val session = link.session(peerID) ?: return false
-        if (!claim(peerID, session)) return false
-        return link.send(MeshmoLxmfAddressCodec.encode(own), peerID, session)
+        val key = key(peerID, session)
+        // Signing goes through Python: skip it for a generation that already has our address.
+        if (synchronized(this) { key in sent }) return false
+        val payload = signer.payload(session.remoteStaticKey)?.takeIf { it.size == MeshmoLxmfAddressCodec.SIZE } ?: return false
+        if (!claim(sent, key)) return false
+        return link.send(payload, peerID, session)
     }
 
+    /** True for the first exchange from [peerID] in this Noise generation; later ones are ignored. */
+    fun admit(peerID: String, session: AuthenticatedNoiseSession): Boolean = claim(received, key(peerID, session))
+
     @Synchronized
-    fun clear() = sent.clear()
+    fun clear() {
+        sent.clear()
+        received.clear()
+    }
+}
+
+/**
+ * Which addresses received by exchange are written to storage: those of a favorite or of a
+ * contact with whom a private conversation exists. The others stay in memory, so the phone
+ * does not keep a list of everyone it met.
+ */
+object MeshmoLxmfRetention {
+    fun keep(contact: String, noiseKey: ByteArray): Boolean =
+        runCatching { FavoritesPersistenceService.shared.getFavoriteStatus(noiseKey)?.isFavorite == true }
+            .getOrDefault(false) || hasConversation(contact)
+
+    fun hasConversation(contact: String): Boolean =
+        AppStateStore.privateMessages.value.any { (id, messages) ->
+            messages.isNotEmpty() &&
+                (id == contact || runCatching { ContactDirectory.canonicalConversationId(id) }.getOrNull() == contact)
+        }
 }
 
 /** Address exchange inside BitChat Noise sessions. Never sent or accepted over Nostr. */
@@ -133,6 +211,11 @@ object MeshmoLxmfExchange {
         override fun session(peerID: String) = mesh.authenticatedNoiseSession(peerID)
         override fun send(plaintext: ByteArray, peerID: String, session: AuthenticatedNoiseSession) =
             mesh.sendNoisePlaintextForSession(plaintext, peerID, session)
+    }
+
+    /** Our exchange for one session, signed by Reticulum with our and the peer's Noise static keys. */
+    private fun signer(mesh: BluetoothMeshService) = MeshmoLxmfExchanger.Signer { remote ->
+        mesh.getStaticNoisePublicKey()?.let { own -> MeshmoLxmf.exchangePayload(own, remote) }
     }
 
     /** Called by MessageHandler on decrypted Noise plaintext, before NoisePayload decoding. */
@@ -152,27 +235,35 @@ object MeshmoLxmfExchange {
     }
 
     private fun offerToAll() {
-        val own = MeshmoLxmf.exchangeAddress() ?: return
+        if (MeshmoLxmf.exchangeAddress() == null) return
         val mesh = MeshServiceHolder.meshService ?: return
         val link = BleLink(mesh)
-        mesh.getPeerNicknames().keys.forEach { exchanger.offer(link, it, own) }
+        val signer = signer(mesh)
+        mesh.getPeerNicknames().keys.forEach { exchanger.offer(link, it, signer) }
     }
 
     /**
-     * A peer's address, authenticated by the Noise session that decrypted it: links it to
-     * that peer's contact conversation, then answers once for our current generation.
+     * A peer's exchange, decrypted by [session]. Checked against that session's remote static
+     * key and ours, then linked to that peer's contact conversation; answered once for our
+     * current generation.
      */
     fun received(context: Context, peerID: String, plaintext: ByteArray, session: AuthenticatedNoiseSession) {
-        val address = MeshmoLxmfAddressCodec.decode(plaintext)
-        if (address == null || !MeshmoLxmfAddressCodec.matches(address)) {
-            Log.w(TAG, "Dropping malformed LXMF address from ${peerID.take(8)}")
+        // Version 1 and anything malformed: ignored.
+        val exchange = MeshmoLxmfAddressCodec.decode(plaintext) ?: return
+        // At most one exchange per peer and generation; the next ones write nothing.
+        if (!exchanger.admit(peerID, session)) return
+        val own = MeshServiceHolder.meshService?.getStaticNoisePublicKey() ?: return
+        val sender = session.remoteStaticKey
+        if (!MeshmoLxmfAddressCodec.verify(exchange, sender, own)) {
+            Log.w(TAG, "Dropping unproven LXMF address from ${peerID.take(8)}")
             return
         }
-        val contact = ContactIdentityResolver.contactConversationIdForNoiseKey(session.remoteStaticKey)
-        MeshmoLxmf.acceptExchange(context, contact, address) { valid ->
+        val contact = ContactIdentityResolver.contactConversationIdForNoiseKey(sender)
+        val keep = MeshmoLxmfRetention.keep(contact, sender)
+        MeshmoLxmf.acceptExchange(context, contact, plaintext, sender, own, keep) { valid ->
             if (!valid) return@acceptExchange
             val mesh = MeshServiceHolder.meshService ?: return@acceptExchange
-            exchanger.offer(BleLink(mesh), peerID, MeshmoLxmf.exchangeAddress())
+            exchanger.offer(BleLink(mesh), peerID, signer(mesh))
         }
     }
 

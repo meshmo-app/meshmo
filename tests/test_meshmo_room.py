@@ -177,6 +177,18 @@ class ReceiveRules(unittest.TestCase):
         self.assertTrue(self.admit(message(self.identity)))
         self.assertFalse(self.admit(message(self.identity)))
 
+    def test_room_is_limited_to_30_messages_per_minute_from_all_authors(self):
+        # Fresh keys cost nothing: 30 authors with 1 message each fill the room's minute.
+        for _ in range(room.ROOM_LIMIT):
+            self.assertTrue(self.admit(message(RNS.Identity())))
+            self.clock.now += 1
+        self.assertFalse(self.admit(message(RNS.Identity())))
+        self.assertFalse(self.admit(message(self.identity)))
+        # 60 s after the first message, one slot is free again.
+        self.clock.now = 1000.0 + room.AUTHOR_WINDOW_S
+        self.assertTrue(self.admit(message(RNS.Identity())))
+        self.assertFalse(self.admit(message(RNS.Identity())))
+
 
 class FakeDestination:
     IN, OUT, PLAIN = 1, 2, 3
@@ -193,7 +205,8 @@ class RoomFlow(unittest.TestCase):
 
     def setUp(self):
         self.clock = Clock()
-        self.wall = 2_000_000_000_000
+        # Close to the default message timestamp: older messages are refused.
+        self.wall = VECTOR_TIMESTAMP + 60_000
         self.sent = []
         self.received = []
         self.real_destination, self.real_packet = RNS.Destination, RNS.Packet
@@ -228,6 +241,13 @@ class RoomFlow(unittest.TestCase):
         self.assertEqual(past.timestamp, self.wall - 5000)
         self.assertEqual(self.received, [shown, past])
 
+    def test_message_older_than_10_minutes_is_refused(self):
+        author = RNS.Identity()
+        self.assertIsNone(self.room.receive(message(author, timestamp=self.wall - room.MAX_AGE_MS - 1)))
+        kept = self.room.receive(message(author, timestamp=self.wall - room.MAX_AGE_MS))
+        self.assertEqual(kept.timestamp, self.wall - room.MAX_AGE_MS)
+        self.assertEqual(self.received, [kept])
+
     def test_tampered_then_genuine_message_is_still_accepted(self):
         data = message(RNS.Identity())
         tampered = bytearray(data)
@@ -237,7 +257,8 @@ class RoomFlow(unittest.TestCase):
         self.assertIsNone(self.room.receive(data))
         self.assertEqual(len(self.received), 1)
 
-    def test_post_sends_a_valid_message_and_waits_5_seconds(self):
+    def test_post_sends_a_valid_message_and_waits_30_seconds(self):
+        self.assertEqual(room.SEND_SPACING_S, 30)
         first = "11111111-2222-3333-4444-555555555555"
         self.assertEqual(self.room.post("hello", "Ana", first), room.SENT)
         decoded = room.decode(self.sent[0])
@@ -255,7 +276,7 @@ class RoomFlow(unittest.TestCase):
         self.assertEqual(self.room.post("a" * 241, "Ana", "11111111-2222-3333-4444-555555555555"), room.TOO_LONG)
         self.assertEqual(self.room.post("", "Ana", "11111111-2222-3333-4444-555555555555"), room.TOO_LONG)
         self.assertEqual(self.sent, [])
-        # A refusal does not start the 5 s wait.
+        # A refusal does not start the 30 s wait.
         self.assertEqual(self.room.post("a" * 240, "Ana", "11111111-2222-3333-4444-555555555555"), room.SENT)
 
     def test_own_message_heard_back_is_not_delivered(self):

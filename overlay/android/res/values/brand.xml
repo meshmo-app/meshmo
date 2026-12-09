@@ -331,12 +331,14 @@
     <string name="brand_far_room_reminder">Visible to every Meshmo antenna in range.</string>
     <string name="brand_far_room_too_long">Message too long for the antenna. Shorten it.</string>
     <string name="brand_far_room_offline">Antenna out of range</string>
-    <string name="brand_far_room_wait">Wait 5 seconds between 2 messages.</string>
+    <string name="brand_far_room_wait">Wait 30 seconds between 2 messages.</string>
     <string name="brand_far_room_no_commands">Commands do not work in this room.</string>
     <string name="brand_far_room_failed">The message was not sent. Try again.</string>
     <string name="brand_far_room_copy">Copy message</string>
     <string name="brand_far_room_write_private">Write privately</string>
     <string name="brand_far_room_write_private_hint">By antenna, end-to-end encrypted</string>
     <string name="brand_far_room_block">Block</string>
-    <string name="brand_far_room_block_hint">You will no longer see their messages in this room.</string>
+    <string name="brand_far_room_block_hint">You will no longer see their messages, in this room or privately by antenna.</string>
+    <string name="brand_far_room_wait_countdown">Next message possible in %1$d s.</string>
+    <string name="brand_lxmf_address_linked">This address is linked to %1$s.</string>
 </resources>

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Two local peers over the debug TCP interface, running the app's own Python peer.
 
-Peer A (TCP server, as a debug build) posts in the public antenna room. Peer B receives
-and verifies the message, forgets anything it learned about A from announces, then sends
-A a private LXMF message knowing only the public key carried by the room message.
+Peer A (TCP server, as a debug build) posts in the public antenna room and hands B a signed
+address exchange v2, as it would inside a Noise session (fixed test Noise keys, through a
+file). Peer B receives and verifies the room message, forgets anything it learned about A
+from announces, refuses the exchange checked against another session key, accepts it with
+the right keys, then sends A a private LXMF message knowing only what the exchange and the
+room message carried.
 
 Needs rns 1.6.2 and lxmf 1.3.2:
     <venv>/bin/python tests/room_two_peers.py [--port PORT] [--timeout SECONDS]
@@ -69,6 +72,15 @@ def wait_for(callback, condition, deadline):
     return False
 
 
+# Stand-ins for the Noise static keys of both phones' session.
+NOISE_A = bytes(range(0x40, 0x60))
+NOISE_B = bytes(range(0x60, 0x80))
+
+
+def exchange_file(nonce):
+    return Path(tempfile.gettempdir()) / f"meshmo-exchange-{nonce}.bin"
+
+
 def run(role, port, nonce, timeout):
     import RNS
     import meshmo_lxmf
@@ -99,6 +111,9 @@ def run(role, port, nonce, timeout):
     say(role, f"address ready after {time.monotonic() - started:.0f} s")
 
     if role == "A":
+        payload = peer.exchange_payload(NOISE_A, NOISE_B)
+        exchange_file(nonce).write_bytes(payload)
+        say(role, f"exchange v2 written ({len(payload)} bytes)")
         ping = f"room-ping-{nonce}"
         expected = f"private-reply:{nonce}"
         refused = peer.room_post("x" * (meshmo_room.MAX_TEXT + 1), "Ana", str(uuid4()))
@@ -115,7 +130,7 @@ def run(role, port, nonce, timeout):
                 say(role, f"room post: {result}")
                 early = peer.room_post(ping, "Ana", str(uuid4()))
                 if result == meshmo_room.SENT and early != meshmo_room.TOO_SOON:
-                    say(role, f"FAILED: a second post within 5 s returned {early}")
+                    say(role, f"FAILED: a second post within {meshmo_room.SEND_SPACING_S} s returned {early}")
                     return 1
                 next_post = time.monotonic() + meshmo_room.SEND_SPACING_S + 1
             callback.event.wait(0.25)
@@ -145,6 +160,17 @@ def run(role, port, nonce, timeout):
         say(role, "FAILED: could not forget the author")
         return 1
     say(role, f"author forgotten (announce heard before: {heard})")
+    payload = exchange_file(nonce).read_bytes()
+    if peer.accept_signed_exchange(payload, bytes(32), NOISE_B) is not None or RNS.Identity.recall(destination) is not None:
+        say(role, "FAILED: an exchange checked against another session key was accepted")
+        return 1
+    if peer.accept_signed_exchange(payload[:82], NOISE_A, NOISE_B) is not None:
+        say(role, "FAILED: a truncated (v1-sized) exchange was accepted")
+        return 1
+    if peer.accept_signed_exchange(payload, NOISE_A, NOISE_B) != address or RNS.Identity.recall(destination) is None:
+        say(role, "FAILED: the signed exchange v2 was refused")
+        return 1
+    say(role, "exchange v2 verified: refused for another session key, accepted for the right one")
     if peer.accept_exchange(destination, key) != address:
         say(role, "FAILED: the key from the room message was refused")
         return 1
@@ -178,6 +204,7 @@ def main():
     time.sleep(3)
     second = subprocess.Popen(command + ["--role", "B"])
     codes = [first.wait(), second.wait()]
+    exchange_file(nonce).unlink(missing_ok=True)
     print("PASSED" if codes == [0, 0] else f"FAILED: exit codes {codes}", flush=True)
     sys.exit(0 if codes == [0, 0] else 1)
 

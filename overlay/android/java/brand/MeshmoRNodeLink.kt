@@ -93,6 +93,8 @@ class MeshmoRNodeLink(context: Context, private val deviceAddress: String) : Mes
     /** True while the app wants a connection; cleared by [close] and [shutdown]. */
     @Volatile private var wanted = false
     @Volatile private var shutDown = false
+    /** Android's pairing prompt is shown at most once per link, never again by the reconnect loops. */
+    @Volatile private var bondRequested = false
     private var reconnectDelay = RECONNECT_MIN_MS
 
     private fun hasConnectPermission(): Boolean =
@@ -134,9 +136,15 @@ class MeshmoRNodeLink(context: Context, private val deviceAddress: String) : Mes
         return ready
     }
 
-    /** RNode firmware requires an encrypted, bonded link. Android shows the PIN prompt. */
+    /**
+     * RNode firmware requires an encrypted, bonded link. Android shows the PIN prompt, once:
+     * open() runs again from both reconnect loops (here and in meshmo_rnode.py), and a
+     * refused or lost bond must not bring the prompt back every few seconds.
+     */
     private fun ensureBonded(device: BluetoothDevice): Boolean {
         if (device.bondState == BluetoothDevice.BOND_BONDED) return true
+        val firstRequest = synchronized(lock) { !bondRequested.also { bondRequested = true } }
+        if (device.bondState == BluetoothDevice.BOND_NONE && !firstRequest) return false
         val bonded = CountDownLatch(1)
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {

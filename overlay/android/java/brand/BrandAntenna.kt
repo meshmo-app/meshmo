@@ -691,6 +691,8 @@ private fun AntennaScanCode(dark: Boolean, onOpen: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val camera = rememberPermissionState(Manifest.permission.CAMERA)
     var invalid by remember { mutableStateOf(false) }
+    // Name of the contact that already has the scanned address: said, never opened in silence.
+    var linkedTo by remember { mutableStateOf<String?>(null) }
     Text(
         text = stringResource(R.string.brand_antenna_scan_code_body),
         fontSize = 16.sp,
@@ -712,12 +714,15 @@ private fun AntennaScanCode(dark: Boolean, onOpen: (String) -> Unit) {
                 val scanned = MeshmoLxmfAddressCodec.parseQr(text.trim())
                 if (scanned == null) {
                     invalid = true
+                    linkedTo = null
                 } else {
                     scope.launch {
-                        val conversation = withContext(Dispatchers.IO) {
-                            runCatching { MeshmoLxmf.acceptScanned(context, scanned) }.getOrNull()
+                        val scan = withContext(Dispatchers.IO) {
+                            runCatching { MeshmoLxmf.acceptScanned(context, scanned) }.getOrDefault(MeshmoLxmf.Scan.Refused)
                         }
-                        if (conversation == null) invalid = true else onOpen(conversation)
+                        invalid = scan == MeshmoLxmf.Scan.Refused
+                        linkedTo = (scan as? MeshmoLxmf.Scan.LinkedTo)?.let { MeshmoLxmf.conversationName(it.contact) }
+                        if (scan is MeshmoLxmf.Scan.Open) onOpen(scan.conversation)
                     }
                 }
             })
@@ -738,6 +743,11 @@ private fun AntennaScanCode(dark: Boolean, onOpen: (String) -> Unit) {
     if (invalid) {
         Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
             SettingsNote(stringResource(R.string.brand_antenna_scan_invalid), color = SettingsDanger)
+        }
+    }
+    linkedTo?.let { name ->
+        Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
+            SettingsNote(stringResource(R.string.brand_lxmf_address_linked, name), color = SettingsRust)
         }
     }
 }

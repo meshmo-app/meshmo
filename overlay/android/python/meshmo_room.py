@@ -39,7 +39,12 @@ SEEN_IDS = 1000
 AUTHOR_LIMIT = 10
 AUTHOR_WINDOW_S = 60
 MAX_TRACKED_AUTHORS = 500
-SEND_SPACING_S = 5
+# Every author together: a new key costs nothing, so the per-author limit alone is easy to dodge.
+ROOM_LIMIT = 30
+# A message whose author timestamp is older than this on receipt is refused (old replay).
+MAX_AGE_MS = 10 * 60 * 1000
+# A full message takes about 3 s of airtime (SF 11, 250 kHz): 30 s keeps the room under 10 %.
+SEND_SPACING_S = 30
 
 # Results of Room.post, read by MeshmoLxmf.kt.
 SENT = "sent"
@@ -113,13 +118,14 @@ def peek_id(data):
 
 
 class Admission:
-    """Receive rules that need memory: replays and the per-author rate limit."""
+    """Receive rules that need memory: replays, the per-author and the room-wide rate limits."""
 
     def __init__(self, clock=time.monotonic):
         self.clock = clock
         self.lock = threading.Lock()
         self.seen = OrderedDict()
         self.authors = OrderedDict()
+        self.room = deque()
 
     def seen_before(self, message_id):
         with self.lock:
@@ -150,7 +156,12 @@ class Admission:
                 self.authors.popitem(last=False)
             if len(recent) >= AUTHOR_LIMIT:
                 return False
+            while self.room and now - self.room[0] >= AUTHOR_WINDOW_S:
+                self.room.popleft()
+            if len(self.room) >= ROOM_LIMIT:
+                return False
             recent.append(now)
+            self.room.append(now)
             return True
 
 
@@ -184,10 +195,16 @@ class Room:
         if message_id is None or self.admission.seen_before(message_id):
             return None
         message = decode(data)
-        if message is None or not self.admission.admit(message):
+        if message is None:
+            return None
+        now_ms = self.wall_clock_ms()
+        # An old message replayed after it left the id memory is refused.
+        if message.timestamp < now_ms - MAX_AGE_MS:
+            return None
+        if not self.admission.admit(message):
             return None
         # The timestamp is for display: a date in the future becomes the time of receipt.
-        shown = message._replace(timestamp=min(message.timestamp, self.wall_clock_ms()))
+        shown = message._replace(timestamp=min(message.timestamp, now_ms))
         self.on_message(shown)
         return shown
 

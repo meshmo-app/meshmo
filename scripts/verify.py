@@ -26,7 +26,7 @@ ALLOWED={
     'app/src/test/kotlin/com/bitchat/android/util/ApkDownloadSourceTest.kt',
     'app/src/test/kotlin/com/bitchat/android/util/GitHubReleaseClientTest.kt',
     # Reticulum/LXMF transport (0029): Chaquopy build wiring, Python peer, ChatViewModel hooks.
-    'build.gradle.kts','gradle/verification-metadata.xml','app/src/main/python/*',
+    'build.gradle.kts','gradle/verification-metadata.xml','app/src/main/python/*','app/requirements-meshmo.txt',
     ANDROID_PACKAGE+'ui/ChatViewModel.kt',
     'app/src/test/kotlin/com/bitchat/android/services/LxmfIncomingAdmissionTest.kt',
     'app/src/test/kotlin/com/bitchat/android/brand/MeshmoLxmfStoreTest.kt',
@@ -103,7 +103,13 @@ def verify(platform,dest,cfg):
         assert f'versionName = "{cfg["PRODUCT_VERSION"]}"' in build
         assert f'versionCode = {cfg["PRODUCT_BUILD"]}' in build
         # Pinned Reticulum stack; Python sources stay limited to the Meshmo overlay.
-        assert 'install("rns==1.6.2")' in build and 'install("lxmf==1.3.2")' in build
+        assert 'install("-r", "requirements-meshmo.txt")' in build and 'install("rns' not in build
+        from prepare import ROOT as _root
+        pins=(dest/'app/requirements-meshmo.txt').read_text()
+        assert pins==(_root/'overlay/android/requirements-meshmo.txt').read_text(), 'Python pins differ from the overlay'
+        reqs=[l for l in pins.replace('\\\n',' ').splitlines() if l.strip() and not l.lstrip().startswith('#')]
+        assert all('--hash=sha256:' in l for l in reqs), 'Every Python requirement needs a hash'
+        assert any(l.startswith('rns==1.6.2 ') for l in reqs) and any(l.startswith('lxmf==1.3.2 ') for l in reqs)
         python=sorted(str(f.relative_to(dest/'app/src/main/python')) for f in (dest/'app/src/main/python').rglob('*') if f.is_file())
         assert python==['jnius/__init__.py','meshmo_lxmf.py','meshmo_rnode.py','meshmo_room.py','usb4a/__init__.py','usb4a/usb.py','usbserial4a/__init__.py'], f'Unexpected Python sources: {python}'
         for rel in ['app/src/debug/res','app/src/release/res','app/src/main/res']:

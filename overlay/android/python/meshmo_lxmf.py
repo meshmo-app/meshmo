@@ -13,6 +13,7 @@ Options (JSON object):
 """
 from concurrent.futures import ThreadPoolExecutor
 import json
+import math
 import os
 from pathlib import Path
 import threading
@@ -21,6 +22,7 @@ from uuid import UUID
 
 import LXMF
 import RNS
+import RNS.vendor.umsgpack as msgpack
 
 import meshmo_rnode
 import meshmo_room
@@ -32,9 +34,16 @@ ADDRESS_LENGTH = 32
 STATUS_POLL_S = 1.0
 # A message waits at most this long for this phone's first announce stamp.
 STAMP_WAIT_S = 15 * 60
-# Address exchange (docs/LXMF-ADDRESS-EXCHANGE.md): delivery hash and RNS public key sizes.
+# Address exchange v2 (docs/LXMF-ADDRESS-EXCHANGE.md): type, version, delivery hash, RNS
+# public key, then an Ed25519 signature binding the address to both Noise static keys.
+EXCHANGE_TYPE = 0xFA
+EXCHANGE_VERSION = 0x02
+EXCHANGE_CONTEXT = b"meshmo-lxmf-bind-v2"
 EXCHANGE_HASH_LENGTH = 16
 EXCHANGE_KEY_LENGTH = 64
+EXCHANGE_SIGNATURE_LENGTH = 64
+EXCHANGE_LENGTH = 2 + EXCHANGE_HASH_LENGTH + EXCHANGE_KEY_LENGTH + EXCHANGE_SIGNATURE_LENGTH
+NOISE_KEY_LENGTH = 32
 
 
 def wire_fields(message_id):
@@ -67,6 +76,76 @@ def exchange_matches(destination_hash, public_key):
     if not identity.load_public_key(public_key):
         return False
     return RNS.Destination.hash(identity, "lxmf", "delivery") == destination_hash
+
+
+def exchange_signed_data(sender_noise_key, recipient_noise_key, destination_hash):
+    """Bytes covered by the exchange signature, in the order of the specification."""
+    sender_noise_key, recipient_noise_key = bytes(sender_noise_key), bytes(recipient_noise_key)
+    destination_hash = bytes(destination_hash)
+    if (len(sender_noise_key) != NOISE_KEY_LENGTH or len(recipient_noise_key) != NOISE_KEY_LENGTH
+            or len(destination_hash) != EXCHANGE_HASH_LENGTH):
+        raise ValueError("Invalid exchange key or hash length")
+    return EXCHANGE_CONTEXT + sender_noise_key + recipient_noise_key + destination_hash
+
+
+def exchange_payload(identity, sender_noise_key, recipient_noise_key):
+    """The 146-byte exchange v2 that identity sends over the Noise session between both keys."""
+    destination_hash = RNS.Destination.hash(identity, "lxmf", "delivery")
+    signature = identity.sign(exchange_signed_data(sender_noise_key, recipient_noise_key, destination_hash))
+    return (bytes([EXCHANGE_TYPE, EXCHANGE_VERSION]) + destination_hash
+            + identity.get_public_key() + signature)
+
+
+def exchange_verify(payload, sender_noise_key, recipient_noise_key):
+    """(destination hash, public key) of a valid exchange v2, or None.
+
+    sender_noise_key is the static key of the Noise session that decrypted the payload,
+    recipient_noise_key our own. Anything else than an exact v2 is refused (v1 included).
+    """
+    try:
+        payload = bytes(payload)
+        sender_noise_key, recipient_noise_key = bytes(sender_noise_key), bytes(recipient_noise_key)
+    except (TypeError, ValueError):
+        return None
+    if (len(payload) != EXCHANGE_LENGTH or payload[0] != EXCHANGE_TYPE or payload[1] != EXCHANGE_VERSION
+            or len(sender_noise_key) != NOISE_KEY_LENGTH or len(recipient_noise_key) != NOISE_KEY_LENGTH):
+        return None
+    destination_hash = payload[2:2 + EXCHANGE_HASH_LENGTH]
+    public_key = payload[2 + EXCHANGE_HASH_LENGTH:2 + EXCHANGE_HASH_LENGTH + EXCHANGE_KEY_LENGTH]
+    signature = payload[-EXCHANGE_SIGNATURE_LENGTH:]
+    if not exchange_matches(destination_hash, public_key):
+        return None
+    identity = RNS.Identity(create_keys=False)
+    if not identity.load_public_key(public_key):
+        return None
+    signed = exchange_signed_data(sender_noise_key, recipient_noise_key, destination_hash)
+    if not identity.validate(signature, signed):
+        return None
+    return destination_hash, public_key
+
+
+def received_time_ms(timestamp, now_ms):
+    """A received LXMF timestamp in milliseconds; a date in the future becomes now_ms."""
+    try:
+        value = float(timestamp)
+    except (TypeError, ValueError):
+        return now_ms
+    if not math.isfinite(value) or value <= 0:
+        return now_ms
+    return min(int(value * 1000), now_ms)
+
+
+def fits_one_packet(text, fields):
+    """True when an LXMF message with this content fits in one encrypted packet.
+
+    Same size rule as LXMessage.pack in lxmf 1.3.2 (content after the timestamp and the
+    msgpack overhead, against ENCRYPTED_PACKET_MAX_CONTENT). A stamp required by the
+    recipient can still push it over: LXMF then switches to DIRECT itself.
+    """
+    payload = [time.time(), b"", text.encode("utf-8"), fields]
+    size = (len(msgpack.packb(payload)) - LXMF.LXMessage.TIMESTAMP_SIZE
+            - LXMF.LXMessage.STRUCT_OVERHEAD)
+    return size <= LXMF.LXMessage.ENCRYPTED_PACKET_MAX_CONTENT
 
 
 def remember_exchange(destination_hash, public_key):
@@ -173,10 +252,27 @@ class Peer:
         return self.identity.get_public_key()
 
     def accept_exchange(self, destination_hash, public_key):
-        """Address (hex) of a valid exchange, now reachable without announce, or None."""
+        """Address (hex) of a key read from a QR code or a room message, now reachable
+        without announce, or None. Exchanges received over Noise go through
+        accept_signed_exchange."""
         if self.stopped.is_set():
             return None
         return remember_exchange(destination_hash, public_key)
+
+    def exchange_payload(self, own_noise_key, remote_noise_key):
+        """Our signed exchange v2 for the Noise session between both static keys."""
+        if self.stopped.is_set():
+            return None
+        return exchange_payload(self.identity, own_noise_key, remote_noise_key)
+
+    def accept_signed_exchange(self, payload, sender_noise_key, own_noise_key):
+        """Address (hex) of a valid exchange v2 received over Noise, now reachable, or None."""
+        if self.stopped.is_set():
+            return None
+        checked = exchange_verify(payload, sender_noise_key, own_noise_key)
+        if checked is None:
+            return None
+        return remember_exchange(*checked)
 
     def stamp_ready(self):
         return self.local.stamp is not None
@@ -243,8 +339,9 @@ class Peer:
         if not message.signature_validated or not isinstance(message.content, bytes):
             return
         text = message.content.decode("utf-8", errors="replace")
+        # The sender's clock is not trusted: a date in the future becomes the time of receipt.
         self.callback.received(message.source_hash.hex(), received_id(message), text,
-                               int(message.timestamp * 1000))
+                               received_time_ms(message.timestamp, int(time.time() * 1000)))
 
     def _room_received(self, message):
         if self.stopped.is_set():
@@ -284,7 +381,10 @@ class Peer:
                     return
                 identity = RNS.Identity.recall(destination_hash)
                 if identity and RNS.Transport.has_path(destination_hash):
-                    method = LXMF.LXMessage.DIRECT
+                    # One packet without a link costs the least airtime; longer messages
+                    # need a link.
+                    method = (LXMF.LXMessage.OPPORTUNISTIC if fits_one_packet(text, wire_fields(message_id))
+                              else LXMF.LXMessage.DIRECT)
                     break
                 if identity:
                     # Known through the address exchange (or an old announce) without a

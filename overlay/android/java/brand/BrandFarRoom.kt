@@ -1,5 +1,6 @@
 package com.bitchat.android.brand
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,12 +51,32 @@ import kotlinx.coroutines.launch
 
 private const val NOTICE_MS = 5_000L
 
-/** What the composer may do with [text] in the public antenna room, before any attempt to send. */
+/** Seconds left of the 30 s wait between 2 room messages, counted down while on screen. */
 @Composable
-private fun farRoomGate(text: String): MeshmoRoomRules.Gate {
+private fun rememberRoomWaitSeconds(): Int {
+    val last by MeshmoRoomChat.lastSendAt.collectAsStateWithLifecycle()
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(last) {
+        while (true) {
+            now = SystemClock.elapsedRealtime()
+            if (MeshmoRoomRules.waitSeconds(last?.let { now - it }) == 0) break
+            delay(250)
+        }
+    }
+    return MeshmoRoomRules.waitSeconds(last?.let { now - it })
+}
+
+/**
+ * What the composer may do with [text] in the public antenna room, before any attempt to
+ * send, and the seconds left of the wait between 2 messages.
+ */
+@Composable
+private fun farRoomGate(text: String): Pair<MeshmoRoomRules.Gate, Int> {
     val online by MeshmoLxmf.roomOnline.collectAsStateWithLifecycle()
     val addressReady by MeshmoLxmf.stampReady.collectAsStateWithLifecycle()
-    return MeshmoRoomRules.gate(text.trim(), online, addressReady)
+    val wait = rememberRoomWaitSeconds()
+    val since = if (wait > 0) 0L else null
+    return MeshmoRoomRules.gate(text.trim(), online, addressReady, since) to wait
 }
 
 /**
@@ -64,7 +86,7 @@ private fun farRoomGate(text: String): MeshmoRoomRules.Gate {
 @Composable
 fun BrandFarRoomNotice(channel: String?, text: String) {
     if (!MeshmoRoomRules.isRoom(channel)) return
-    val gate = farRoomGate(text)
+    val (gate, wait) = farRoomGate(text)
     val notice by MeshmoRoomChat.notice.collectAsStateWithLifecycle()
     LaunchedEffect(notice) {
         if (notice != null) {
@@ -73,16 +95,18 @@ fun BrandFarRoomNotice(channel: String?, text: String) {
         }
     }
     val warning = when {
-        gate == MeshmoRoomRules.Gate.OFFLINE -> R.string.brand_far_room_offline
-        gate == MeshmoRoomRules.Gate.PREPARING -> R.string.brand_antenna_address_preparing
-        gate == MeshmoRoomRules.Gate.TOO_LONG -> R.string.brand_far_room_too_long
-        notice == MeshmoRoomChat.Notice.COMMAND -> R.string.brand_far_room_no_commands
-        notice == MeshmoRoomChat.Notice.WAIT -> R.string.brand_far_room_wait
-        notice == MeshmoRoomChat.Notice.FAILED -> R.string.brand_far_room_failed
+        gate == MeshmoRoomRules.Gate.OFFLINE -> stringResource(R.string.brand_far_room_offline)
+        gate == MeshmoRoomRules.Gate.PREPARING -> stringResource(R.string.brand_antenna_address_preparing)
+        gate == MeshmoRoomRules.Gate.TOO_LONG -> stringResource(R.string.brand_far_room_too_long)
+        // Sending stays off during the wait, and this line says until when.
+        wait > 0 -> stringResource(R.string.brand_far_room_wait_countdown, wait)
+        notice == MeshmoRoomChat.Notice.COMMAND -> stringResource(R.string.brand_far_room_no_commands)
+        notice == MeshmoRoomChat.Notice.WAIT -> stringResource(R.string.brand_far_room_wait)
+        notice == MeshmoRoomChat.Notice.FAILED -> stringResource(R.string.brand_far_room_failed)
         else -> null
     }
     Text(
-        text = stringResource(warning ?: R.string.brand_far_room_reminder),
+        text = warning ?: stringResource(R.string.brand_far_room_reminder),
         // Rust on light paper, apricot on dark only.
         color = if (warning != null) SettingsRust else SettingsMuted,
         fontSize = 13.sp,
@@ -99,7 +123,8 @@ fun BrandFarRoomNotice(channel: String?, text: String) {
 @Composable
 fun brandFarRoomCanSend(channel: String?, text: String): Boolean {
     if (!MeshmoRoomRules.isRoom(channel)) return true
-    return !MeshmoRoomRules.blocksComposer(farRoomGate(text))
+    val (gate, wait) = farRoomGate(text)
+    return wait == 0 && !MeshmoRoomRules.blocksComposer(gate)
 }
 
 /**
@@ -116,6 +141,8 @@ fun brandFarRoomUserSheet(message: BitchatMessage?, viewModel: ChatViewModel, on
     val scope = rememberCoroutineScope()
     val dark = brandIsDark()
     var busy by remember { mutableStateOf(false) }
+    // Name of the contact that already has the author's address, once "Write privately" found one.
+    var linkedTo by remember(message) { mutableStateOf<String?>(null) }
     // Own messages and authors whose key is no longer known can only be copied.
     val canAct = remember(message) { MeshmoRoomChat.hasAuthor(message) }
 
@@ -166,12 +193,33 @@ fun brandFarRoomUserSheet(message: BitchatMessage?, viewModel: ChatViewModel, on
                     onClick = {
                         busy = true
                         scope.launch {
-                            val conversation = MeshmoRoomChat.privateConversation(context, message)
-                            if (conversation != null) viewModel.showPrivateChatSheet(conversation)
-                            onDismiss()
+                            when (val scan = MeshmoRoomChat.privateConversation(context, message)) {
+                                is MeshmoLxmf.Scan.Open -> {
+                                    viewModel.showPrivateChatSheet(scan.conversation)
+                                    onDismiss()
+                                }
+                                // Never opened in silence: the sheet says who has this address.
+                                is MeshmoLxmf.Scan.LinkedTo -> {
+                                    linkedTo = MeshmoLxmf.conversationName(scan.contact)
+                                    busy = false
+                                }
+                                MeshmoLxmf.Scan.Refused -> onDismiss()
+                            }
                         }
                     },
                 )
+                linkedTo?.let { name ->
+                    Text(
+                        text = stringResource(R.string.brand_lxmf_address_linked, name),
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SettingsRust,
+                        modifier = Modifier
+                            .padding(start = 58.dp, end = 20.dp, bottom = 8.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
                 FarRoomAction(
                     icon = Icons.Outlined.Block,
                     title = stringResource(R.string.brand_far_room_block),

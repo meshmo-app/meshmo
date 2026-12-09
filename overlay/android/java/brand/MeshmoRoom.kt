@@ -3,6 +3,7 @@ package com.bitchat.android.brand
 import android.content.Context
 import android.os.SystemClock
 import androidx.lifecycle.viewModelScope
+import com.bitchat.android.favorites.FavoritesPersistenceService
 import com.bitchat.android.model.BitchatMessage
 import com.bitchat.android.ui.ChatState
 import com.bitchat.android.ui.ChatViewModel
@@ -28,7 +29,8 @@ object MeshmoRoomRules {
     const val CHANNEL = "meshmo.room.v1"
     const val MAX_TEXT_BYTES = 240
     const val MAX_NICKNAME_BYTES = 24
-    const val SEND_SPACING_MS = 5_000L
+    /** About 3 s of airtime per full message: 30 s keep the room under 10 % even without the radio's limit. */
+    const val SEND_SPACING_MS = 30_000L
     private const val ID_PREFIX = "antenna-room:"
     private const val SHORT_ADDRESS = 4
     private val publicKey = Regex("[0-9a-f]{128}")
@@ -72,20 +74,47 @@ object MeshmoRoomRules {
         else -> Gate.READY
     }
 
-    /** True for the states the composer shows before any attempt to send. */
-    fun blocksComposer(gate: Gate): Boolean = gate == Gate.OFFLINE || gate == Gate.PREPARING || gate == Gate.TOO_LONG
+    /** True for the states the composer shows before any attempt to send, the 30 s wait included. */
+    fun blocksComposer(gate: Gate): Boolean =
+        gate == Gate.OFFLINE || gate == Gate.PREPARING || gate == Gate.TOO_LONG || gate == Gate.WAIT
+
+    /** Whole seconds left before the next message may leave, 0 when it may leave now. */
+    fun waitSeconds(sinceLastSendMs: Long?): Int {
+        if (sinceLastSendMs == null || sinceLastSendMs >= SEND_SPACING_MS) return 0
+        return ((SEND_SPACING_MS - sinceLastSendMs.coerceAtLeast(0) + 999) / 1000).toInt()
+    }
+
+    /** [nickname] without control characters nor invisible or formatting ones (Unicode Cf). */
+    fun cleanNickname(nickname: String): String {
+        val out = StringBuilder()
+        var i = 0
+        while (i < nickname.length) {
+            val codePoint = nickname.codePointAt(i)
+            if (!Character.isISOControl(codePoint) && Character.getType(codePoint) != Character.FORMAT.toInt()) {
+                out.appendCodePoint(codePoint)
+            }
+            i += Character.charCount(codePoint)
+        }
+        return out.toString().trim()
+    }
 
     /**
-     * Name shown for a received message. Nicknames are not unique: one that upstream would
-     * take for this phone's own ("name" or "name#…") becomes "name (start of the address)",
-     * and an empty one is replaced by the start of the address.
+     * Name shown for a received message. Nicknames are not unique: a cleaned one equal, case
+     * ignored, to this phone's own or to [knownNames] (contacts, people around) becomes
+     * "name (start of the address)", as does one upstream would take for this phone's own
+     * ("name#…"). An empty one is replaced by the start of the address.
      */
-    fun displayName(nickname: String, address: String, ownNickname: String?): String {
-        val clean = nickname.filter { !it.isISOControl() }.trim()
+    fun displayName(nickname: String, address: String, ownNickname: String?, knownNames: Collection<String> = emptyList()): String {
+        val clean = cleanNickname(nickname)
         val short = address.take(SHORT_ADDRESS)
+        val own = ownNickname?.let(::cleanNickname)
+        val mimics = (listOfNotNull(own) + knownNames.map(::cleanNickname))
+            .any { it.isNotEmpty() && it.equals(clean, ignoreCase = true) }
         return when {
             clean.isEmpty() -> short
-            !ownNickname.isNullOrEmpty() && (clean == ownNickname || clean.startsWith("$ownNickname#")) -> "$ownNickname ($short)"
+            mimics -> "$clean ($short)"
+            // Upstream reads "name#…" as this phone's own name: never show that form.
+            !own.isNullOrEmpty() && clean.startsWith("$own#", ignoreCase = true) -> "$own ($short)"
             else -> clean
         }
     }
@@ -126,7 +155,9 @@ object MeshmoRoomChat {
     /** Public key (hex) of the authors heard, by LXMF address. */
     private val authors = LinkedHashMap<String, String>()
     private var generation = 0
-    @Volatile private var lastSendAt: Long? = null
+    private val _lastSendAt = MutableStateFlow<Long?>(null)
+    /** SystemClock.elapsedRealtime() of the last message posted in the room, for the 30 s wait. */
+    val lastSendAt: StateFlow<Long?> = _lastSendAt
     @Volatile private var sending = false
     private val _notice = MutableStateFlow<Notice?>(null)
     /** Why the last attempt to send was refused, until [clearNotice]. */
@@ -135,7 +166,7 @@ object MeshmoRoomChat {
     /** Panic wipe: forgets the authors heard and the send spacing. */
     fun forget() {
         synchronized(authors) { authors.clear() }
-        lastSendAt = null
+        _lastSendAt.value = null
     }
 
     fun attach(vm: ChatViewModel, messageManager: MessageManager, state: ChatState) {
@@ -161,7 +192,7 @@ object MeshmoRoomChat {
             MeshmoRoomRules.CHANNEL,
             BitchatMessage(
                 id = MeshmoRoomRules.localId(incoming.id, generation),
-                sender = MeshmoRoomRules.displayName(incoming.nickname, incoming.address, target.state.getNicknameValue()),
+                sender = MeshmoRoomRules.displayName(incoming.nickname, incoming.address, target.state.getNicknameValue(), knownNames(target)),
                 content = text,
                 timestamp = Date(incoming.timeMs),
                 isRelay = false,
@@ -169,6 +200,13 @@ object MeshmoRoomChat {
                 channel = MeshmoRoomRules.CHANNEL,
             )
         )
+    }
+
+    /** Names a room nickname must not pass for: favorites and the people around. */
+    private fun knownNames(target: Attached): Collection<String> {
+        val favorites = runCatching { FavoritesPersistenceService.shared.getOurFavorites().map { it.peerNickname } }
+            .getOrDefault(emptyList())
+        return favorites + target.state.peerNicknames.value.values
     }
 
     /** Shows the room in the public room screen. */
@@ -201,7 +239,7 @@ object MeshmoRoomChat {
         if (state.getSelectedPrivateChatPeerValue() != null || state.getPrivateChatSheetPeerValue() != null) return false
 
         val text = content.trim()
-        val since = lastSendAt?.let { SystemClock.elapsedRealtime() - it }
+        val since = _lastSendAt.value?.let { SystemClock.elapsedRealtime() - it }
         val gate = MeshmoRoomRules.gate(text, MeshmoLxmf.roomOnline.value, MeshmoLxmf.stampReady.value, since)
         if (gate != MeshmoRoomRules.Gate.READY || sending) {
             _notice.value = when (gate) {
@@ -221,7 +259,7 @@ object MeshmoRoomChat {
             sending = false
             scope.launch {
                 if (result == MeshmoLxmf.RoomPost.SENT || result == MeshmoLxmf.RoomPost.TOO_SOON) {
-                    lastSendAt = SystemClock.elapsedRealtime()
+                    _lastSendAt.value = SystemClock.elapsedRealtime()
                 }
                 if (result == MeshmoLxmf.RoomPost.SENT) {
                     target.messageManager.addChannelMessage(
@@ -257,11 +295,14 @@ object MeshmoRoomChat {
 
     /**
      * The private conversation with the author of [message], linked from the public key the
-     * message carried, as a scanned QR code would. Null when it cannot be opened.
+     * message carried, as a scanned QR code would, or the contact that already has the
+     * address ([MeshmoLxmf.Scan.LinkedTo]).
      */
-    suspend fun privateConversation(context: Context, message: BitchatMessage): String? {
-        val address = authorAddress(message) ?: return null
-        return withContext(Dispatchers.IO) { runCatching { MeshmoLxmf.acceptScanned(context, address) }.getOrNull() }
+    suspend fun privateConversation(context: Context, message: BitchatMessage): MeshmoLxmf.Scan {
+        val address = authorAddress(message) ?: return MeshmoLxmf.Scan.Refused
+        return withContext(Dispatchers.IO) {
+            runCatching { MeshmoLxmf.acceptScanned(context, address) }.getOrDefault(MeshmoLxmf.Scan.Refused)
+        }
     }
 
     /**

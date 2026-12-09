@@ -36,6 +36,13 @@ MAX_TX_POWER_DBM = 22
 RADIO_KEYS = ("frequency", "bandwidth", "txpower", "spreadingfactor", "codingrate",
               "airtime_limit_long", "airtime_limit_short")
 
+# Airtime limits in percent (long and short windows) that the radio must echo back after
+# configuration, or it is not used (docs/PUBLIC-ROOM-ANTENNA.md, "Radio").
+REQUIRED_AIRTIME_LONG = 10.0
+REQUIRED_AIRTIME_SHORT = 25.0
+# Time allowed for the echoes after upstream's own validation.
+AIRTIME_ECHO_WAIT_S = 2.5
+
 RECONNECT_MIN_S = 2.5
 RECONNECT_MAX_S = 60.0
 
@@ -78,7 +85,18 @@ def check_radio(radio):
     }
     if not 0 <= profile["txpower"] <= MAX_TX_POWER_DBM:
         raise ValueError(f"Transmit power must stay within 0..{MAX_TX_POWER_DBM} dBm")
+    if (profile["airtime_limit_long"] != REQUIRED_AIRTIME_LONG
+            or profile["airtime_limit_short"] != REQUIRED_AIRTIME_SHORT):
+        raise ValueError(f"Airtime limits must be {REQUIRED_AIRTIME_LONG} % and {REQUIRED_AIRTIME_SHORT} %")
     return profile
+
+
+def airtime_limits_confirmed(long_limit, short_limit):
+    """True only when the radio echoed both required airtime limits."""
+    if long_limit is None or short_limit is None:
+        return False
+    return (abs(float(long_limit) - REQUIRED_AIRTIME_LONG) < 0.005
+            and abs(float(short_limit) - REQUIRED_AIRTIME_SHORT) < 0.005)
 
 
 def config_section(name, radio):
@@ -178,7 +196,25 @@ class MeshmoRNodeInterface(RNodeInterface):
             RNS.log(f"{self} transmits at {self.r_txpower} dBm instead of {self.txpower} dBm",
                     RNS.LOG_WARNING)
             self.txpower = self.r_txpower
-        return super().validateRadioState()
+        if not super().validateRadioState():
+            return False
+        # Upstream never compares the airtime limits it set: fail closed unless the radio
+        # echoed both of them.
+        deadline = time.time() + AIRTIME_ECHO_WAIT_S
+        while (self.r_lt_alock is None or self.r_st_alock is None) and time.time() < deadline:
+            time.sleep(0.05)
+        if not airtime_limits_confirmed(self.r_lt_alock, self.r_st_alock):
+            RNS.log(f"{self} did not confirm the airtime limits (long {self.r_lt_alock}, "
+                    f"short {self.r_st_alock})", RNS.LOG_ERROR)
+            self.validcfg = False
+            return False
+        return True
+
+    def resetRadioState(self):
+        super().resetRadioState()
+        # Upstream keeps these across reconfigurations: a previous radio's echo must not count.
+        self.r_st_alock = None
+        self.r_lt_alock = None
 
     def _start_supervisor(self):
         if self._supervisor is not None and self._supervisor.is_alive():

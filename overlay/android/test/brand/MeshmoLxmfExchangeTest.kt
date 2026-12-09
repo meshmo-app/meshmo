@@ -22,6 +22,13 @@ class MeshmoLxmfExchangeTest {
             "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
     private val addressHex = "fae321c442e3c9bdcd7a3e79d850e03c"
     private val address = MeshmoLxmfAddress(unhex(addressHex), unhex(publicKeyHex))
+    // Exchange v2 vector (docs/LXMF-ADDRESS-EXCHANGE.md), signed by rns 1.6.2.
+    private val senderNoise = ByteArray(32) { (0x40 + it).toByte() }
+    private val recipientNoise = ByteArray(32) { (0x60 + it).toByte() }
+    private val signatureHex =
+        "4270f5382eb79127559ca217473dbb4e271470a42e02c9faceb0bfb594712af4" +
+            "00db84ecc432f5a148a4fb87717992951336331e3117bf7658d02c39e7e31008"
+    private val vector = unhex("fa02$addressHex$publicKeyHex$signatureHex")
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private fun store() = MeshmoLxmfStore(context.getSharedPreferences("meshmo-lxmf-exchange-test", Context.MODE_PRIVATE))
@@ -40,26 +47,51 @@ class MeshmoLxmfExchangeTest {
     }
 
     @Test
-    fun `encode and decode round trip`() {
-        val wire = MeshmoLxmfAddressCodec.encode(address)
-        assertEquals(82, wire.size)
-        assertEquals(0xFA.toByte(), wire[0])
-        assertEquals(0x01.toByte(), wire[1])
-        assertEquals(address, MeshmoLxmfAddressCodec.decode(wire))
-        assertEquals(addressHex, MeshmoLxmfAddressCodec.decode(wire)!!.hex)
-        assertTrue(MeshmoLxmfExchange.isExchange(wire))
+    fun `shared v2 vector decodes and verifies byte for byte`() {
+        assertEquals(146, MeshmoLxmfAddressCodec.SIZE)
+        assertEquals(146, vector.size)
+        val exchange = MeshmoLxmfAddressCodec.decode(vector)!!
+        assertEquals(address, exchange.address)
+        assertArrayEquals(unhex(signatureHex), exchange.signature)
+        assertArrayEquals(
+            "meshmo-lxmf-bind-v2".toByteArray() + senderNoise + recipientNoise + unhex(addressHex),
+            MeshmoLxmfAddressCodec.signedData(senderNoise, recipientNoise, unhex(addressHex))
+        )
+        assertTrue(MeshmoLxmfAddressCodec.verify(exchange, senderNoise, recipientNoise))
+        assertTrue(MeshmoLxmfExchange.isExchange(vector))
     }
 
     @Test
-    fun `decode rejects wrong length, version and type`() {
-        val wire = MeshmoLxmfAddressCodec.encode(address)
-        assertNull(MeshmoLxmfAddressCodec.decode(wire.copyOf(81)))
-        assertNull(MeshmoLxmfAddressCodec.decode(wire + 0))
+    fun `an exchange decrypted by another session is refused`() {
+        val exchange = MeshmoLxmfAddressCodec.decode(vector)!!
+        // Copied and resent by another phone: its Noise static key differs.
+        assertFalse(MeshmoLxmfAddressCodec.verify(exchange, ByteArray(32), recipientNoise))
+        // Meant for someone else.
+        assertFalse(MeshmoLxmfAddressCodec.verify(exchange, senderNoise, ByteArray(32)))
+        assertFalse(MeshmoLxmfAddressCodec.verify(exchange, recipientNoise, senderNoise))
+        assertFalse(MeshmoLxmfAddressCodec.verify(exchange, senderNoise.copyOf(31), recipientNoise))
+    }
+
+    @Test
+    fun `tampered exchanges are refused`() {
+        for (position in 2 until vector.size) {
+            val tampered = vector.copyOf().also { it[position] = (it[position].toInt() xor 1).toByte() }
+            val exchange = MeshmoLxmfAddressCodec.decode(tampered)!!
+            assertFalse("byte $position", MeshmoLxmfAddressCodec.verify(exchange, senderNoise, recipientNoise))
+        }
+    }
+
+    @Test
+    fun `decode accepts only the exact v2 format`() {
+        assertNull(MeshmoLxmfAddressCodec.decode(vector.copyOf(145)))
+        assertNull(MeshmoLxmfAddressCodec.decode(vector + 0))
         assertNull(MeshmoLxmfAddressCodec.decode(ByteArray(0)))
-        assertNull(MeshmoLxmfAddressCodec.decode(wire.copyOf().also { it[1] = 0x02 }))
-        assertNull(MeshmoLxmfAddressCodec.decode(wire.copyOf().also { it[0] = 0x01 }))
+        assertNull(MeshmoLxmfAddressCodec.decode(vector.copyOf().also { it[1] = 0x01 }))
+        assertNull(MeshmoLxmfAddressCodec.decode(vector.copyOf().also { it[0] = 0x01 }))
+        // Version 1 (82 bytes, no signature) is ignored.
+        assertNull(MeshmoLxmfAddressCodec.decode(byteArrayOf(0xFA.toByte(), 0x01) + unhex(addressHex) + unhex(publicKeyHex)))
         // BitChat payload types never reach the exchange hook.
-        assertFalse(MeshmoLxmfExchange.isExchange(byteArrayOf(0x01) + wire.copyOfRange(1, wire.size)))
+        assertFalse(MeshmoLxmfExchange.isExchange(byteArrayOf(0x01) + vector.copyOfRange(1, vector.size)))
         assertFalse(MeshmoLxmfExchange.isExchange(ByteArray(0)))
     }
 
@@ -67,24 +99,39 @@ class MeshmoLxmfExchangeTest {
     fun `address leaves once per peer and Noise generation`() {
         val exchanger = MeshmoLxmfExchanger()
         val link = FakeLink()
+        val signer = FakeSigner()
         link.sessions["peer-a"] = session(1, 1)
         link.sessions["peer-b"] = session(2, 2)
 
         assertFalse(exchanger.offer(link, "peer-a", null))
-        assertFalse(exchanger.offer(link, "peer-c", address))
-        assertTrue(exchanger.offer(link, "peer-a", address))
-        // A received exchange in the same generation is not answered again.
-        assertFalse(exchanger.offer(link, "peer-a", address))
-        assertTrue(exchanger.offer(link, "peer-b", address))
+        assertFalse(exchanger.offer(link, "peer-c", signer))
+        assertTrue(exchanger.offer(link, "peer-a", signer))
+        // A received exchange in the same generation is not answered again, nor signed again.
+        assertFalse(exchanger.offer(link, "peer-a", signer))
+        assertTrue(exchanger.offer(link, "peer-b", signer))
         // A new handshake is a new generation: the address goes out once more.
         link.sessions["peer-a"] = session(1, 3)
-        assertTrue(exchanger.offer(link, "peer-a", address))
-        assertFalse(exchanger.offer(link, "peer-a", address))
+        assertTrue(exchanger.offer(link, "peer-a", signer))
+        assertFalse(exchanger.offer(link, "peer-a", signer))
         assertEquals(listOf("peer-a", "peer-b", "peer-a"), link.sent.map { it.first })
-        link.sent.forEach { assertArrayEquals(MeshmoLxmfAddressCodec.encode(address), it.second) }
+        // Each payload is signed for the remote static key of its session.
+        assertEquals(listOf(1, 2, 1), signer.remotes.map { it[0].toInt() })
+        link.sent.forEach { assertEquals(146, it.second.size) }
 
         exchanger.clear()
-        assertTrue(exchanger.offer(link, "peer-a", address))
+        assertTrue(exchanger.offer(link, "peer-a", signer))
+    }
+
+    @Test
+    fun `nothing leaves without a signed payload`() {
+        val exchanger = MeshmoLxmfExchanger()
+        val link = FakeLink()
+        link.sessions["peer-a"] = session(1, 1)
+        assertFalse(exchanger.offer(link, "peer-a", MeshmoLxmfExchanger.Signer { null }))
+        assertFalse(exchanger.offer(link, "peer-a", MeshmoLxmfExchanger.Signer { ByteArray(82) }))
+        assertTrue(link.sent.isEmpty())
+        // The generation was not used up.
+        assertTrue(exchanger.offer(link, "peer-a", FakeSigner()))
     }
 
     @Test
@@ -92,9 +139,56 @@ class MeshmoLxmfExchangeTest {
         val exchanger = MeshmoLxmfExchanger()
         val link = FakeLink(accept = false)
         link.sessions["peer-a"] = session(1, 1)
-        assertFalse(exchanger.offer(link, "peer-a", address))
-        assertFalse(exchanger.offer(link, "peer-a", address))
+        assertFalse(exchanger.offer(link, "peer-a", FakeSigner()))
+        assertFalse(exchanger.offer(link, "peer-a", FakeSigner()))
         assertEquals(1, link.sent.size)
+    }
+
+    @Test
+    fun `one received exchange per peer and Noise generation`() {
+        val exchanger = MeshmoLxmfExchanger()
+        assertTrue(exchanger.admit("peer-a", session(1, 1)))
+        assertFalse(exchanger.admit("peer-a", session(1, 1)))
+        assertTrue(exchanger.admit("peer-b", session(2, 1)))
+        assertTrue(exchanger.admit("peer-a", session(1, 2)))
+        exchanger.clear()
+        assertTrue(exchanger.admit("peer-a", session(1, 1)))
+    }
+
+    @Test
+    fun `exchanged addresses stay in memory unless kept, within the cap`() {
+        val keys = store()
+        val links = MeshmoLxmfLinks(keys, maxStored = 2)
+        val alice = contact(1)
+        val bob = contact(2)
+        val carol = contact(3)
+        val other = "0123456789abcdef0123456789abcdef"
+
+        assertEquals(MeshmoLxmfLinks.Bound.MEMORY, links.bindExchange(alice, addressHex, keep = false))
+        assertTrue(keys.links().isEmpty())
+        assertEquals(addressHex, links.address(alice))
+        assertEquals(alice, links.contact(addressHex))
+        // Taken in memory is taken: nobody else, not even a scanned conversation, gets it.
+        assertEquals(MeshmoLxmfLinks.Bound.REFUSED, links.bindExchange(bob, addressHex, keep = true))
+        assertFalse(links.bindScanned(addressHex))
+        // A conversation now exists: the link is written.
+        assertTrue(links.persist(alice))
+        assertEquals(mapOf(alice to addressHex), keys.links())
+        assertFalse(links.inMemory(alice))
+
+        assertEquals(MeshmoLxmfLinks.Bound.STORED, links.bindExchange(bob, other, keep = true))
+        // The cap is reached: a third kept contact stays in memory.
+        val third = "fedcba9876543210fedcba9876543210"
+        assertEquals(MeshmoLxmfLinks.Bound.MEMORY, links.bindExchange(carol, third, keep = true))
+        assertFalse(links.persist(carol))
+        assertEquals(setOf(alice, bob), keys.links().keys)
+        // A contact already stored is updated whatever the cap.
+        val newer = "00000000000000000000000000000001"
+        assertEquals(MeshmoLxmfLinks.Bound.STORED, links.bindExchange(alice, newer, keep = false))
+        assertEquals(newer, keys.address(alice))
+
+        links.forgetMemory()
+        assertNull(links.address(carol))
     }
 
     @Test
@@ -139,6 +233,16 @@ class MeshmoLxmfExchangeTest {
             ""
         ).forEach { assertNull(it, MeshmoLxmfAddressCodec.parseQr(it)) }
     }
+
+    private class FakeSigner : MeshmoLxmfExchanger.Signer {
+        val remotes = mutableListOf<ByteArray>()
+        override fun payload(remoteStaticKey: ByteArray): ByteArray {
+            remotes += remoteStaticKey
+            return ByteArray(MeshmoLxmfAddressCodec.SIZE)
+        }
+    }
+
+    private fun contact(seed: Int) = ContactIdentityResolver.contactConversationIdForNoiseKey(ByteArray(32) { seed.toByte() })
 
     private class FakeLink(private val accept: Boolean = true) : MeshmoLxmfExchanger.Link {
         val sessions = mutableMapOf<String, AuthenticatedNoiseSession>()

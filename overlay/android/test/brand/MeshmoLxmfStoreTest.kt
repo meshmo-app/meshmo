@@ -145,6 +145,22 @@ class MeshmoLxmfStoreTest {
     }
 
     @Test
+    fun `LXMF addresses can be blocked and the list is wiped with the store`() {
+        val keys = store()
+        assertFalse(keys.blockAddress("not-an-address"))
+        assertTrue(keys.blockAddress(address))
+        assertEquals(setOf(address), store().blockedAddresses())
+        // Blocking leaves links alone.
+        assertTrue(keys.bind("lxmf_$address", address))
+        assertEquals(address, keys.address("lxmf_$address"))
+        assertTrue(keys.unblockAddress(address))
+        assertTrue(store().blockedAddresses().isEmpty())
+        assertTrue(keys.blockAddress(other))
+        assertTrue(keys.clear())
+        assertTrue(store().blockedAddresses().isEmpty())
+    }
+
+    @Test
     fun `LXMF-only conversations are recognised`() {
         assertTrue(MeshmoLxmfLinkRules.isLxmfOnlyContact("lxmf_$address"))
         assertFalse(MeshmoLxmfLinkRules.isLxmfOnlyContact(contact))

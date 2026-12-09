@@ -25,6 +25,8 @@ def configure(root, dest, cfg, replace):
         target=dest/'app/src/main/python'/f.relative_to(python_overlay)
         target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(f,target)
+    # Pinned Python wheels for Chaquopy (versions and SHA-256), read by app/build.gradle.kts.
+    shutil.copy2(root/'overlay/android/requirements-meshmo.txt',dest/'app/requirements-meshmo.txt')
     env={**os.environ, **cfg}
     for variant in ('debug','release'):
         subprocess.run(['python3','-I',str(root/'scripts/brand_strings.py'),str(dest/'app/src/main/res'),str(dest/f'app/src/{variant}/res')],env=env,check=True)

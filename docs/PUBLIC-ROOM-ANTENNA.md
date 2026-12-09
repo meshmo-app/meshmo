@@ -32,7 +32,7 @@ L'adresse LXMF de l'auteur n'est pas transmise : elle se calcule depuis la clé 
 - Le texte est limité à 240 octets UTF-8. Au-delà, l'app refuse l'envoi et le dit, elle ne coupe pas le message.
 - Pseudo tronqué à 24 octets sans couper un caractère.
 - Texte seul : ni photo, ni fichier, ni voix dans ce salon.
-- L'antenne applique déjà la limite légale de temps d'émission (10 %). L'app n'envoie pas plus de 1 message toutes les 5 secondes dans ce salon.
+- L'antenne applique la limite légale de temps d'émission (10 %), et l'app vérifie au démarrage que l'antenne a bien accepté cette limite (voir « Radio »). En plus, l'app n'envoie pas plus de 1 message toutes les 30 secondes dans ce salon : un message plein occupe environ 3 secondes d'antenne (SF 11, 250 kHz), et 30 secondes gardent le salon sous 10 % même sans l'antenne. Pendant l'attente, l'envoi est désactivé avec un texte qui le dit.
 
 ## Réception
 
@@ -41,13 +41,21 @@ Un message est accepté seulement si :
 1. la version est `0x01` et les longueurs sont cohérentes ;
 2. la signature est valide pour la clé publique jointe ;
 3. son identifiant n'a pas déjà été vu (mémoire des 1000 derniers) ;
-4. son auteur n'est pas bloqué, et n'a pas dépassé 10 messages par minute.
+4. son horodatage n'a pas plus de 10 minutes de retard sur l'heure de réception (un message ancien rejoué est refusé, même sorti de la mémoire des identifiants) ;
+5. son auteur n'est pas bloqué, et n'a pas dépassé 10 messages par minute ;
+6. le salon entier n'a pas reçu plus de 30 messages dans la dernière minute, tous auteurs confondus (une clé neuve ne coûte rien, la limite par auteur seule se contourne).
 
 L'horodatage sert à l'affichage. Une date dans le futur est ramenée à l'heure de réception.
+
+Affichage du pseudo : les caractères invisibles ou de mise en forme (catégorie Unicode Cf, dont U+200B et les contrôles bidirectionnels comme U+202E) sont retirés. Si le pseudo ainsi nettoyé est égal, sans tenir compte de la casse, au tien ou au nom d'un de tes contacts, il est suivi des 4 premiers caractères de l'adresse de l'auteur, par exemple « Léa (fae3) ».
 
 L'identité de l'auteur est sa clé publique. Le pseudo n'est pas unique : 2 auteurs peuvent porter le même.
 
 Depuis un message, on peut écrire en privé à son auteur par antenne : sa clé publique suffit à Reticulum pour lui adresser un message LXMF (même mécanisme que le code QR, conversation `lxmf_<adresse>`).
+
+## Radio
+
+Après la configuration de l'antenne, l'app relit les limites de temps d'émission renvoyées par l'antenne : 10 % sur la durée longue et 25 % sur la durée courte. Si l'antenne ne confirme pas ces 2 valeurs, l'app la considère comme hors service et n'émet pas. Même règle pour la puissance : au plus 22 dBm.
 
 ## Limites connues
 

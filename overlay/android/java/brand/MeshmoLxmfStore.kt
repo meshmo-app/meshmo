@@ -33,6 +33,76 @@ object MeshmoLxmfLinkRules {
 }
 
 /**
+ * Links between conversations and LXMF addresses (docs/LXMF-ADDRESS-EXCHANGE.md, reception 6).
+ * Addresses received by exchange stay in memory; only those [MeshmoLxmfRetention] keeps are
+ * written to [store], and at most [maxStored] contact links in all. Scanned addresses (QR code
+ * or room message) are always written: the person chose them.
+ */
+class MeshmoLxmfLinks(
+    private val store: MeshmoLxmfStore,
+    private val maxStored: Int = MAX_STORED,
+    private val maxMemory: Int = MAX_MEMORY,
+) {
+    companion object {
+        const val MAX_STORED = 200
+        const val MAX_MEMORY = 1000
+    }
+
+    enum class Bound { STORED, MEMORY, REFUSED }
+
+    /** Contact to address, for links received in this process and not stored. */
+    private val memory = LinkedHashMap<String, String>()
+
+    @Synchronized
+    fun all(): Map<String, String> = memory + store.links()
+
+    @Synchronized
+    fun address(contact: String): String? = store.address(contact) ?: memory[contact]
+
+    @Synchronized
+    fun contact(address: String): String? = all().entries.firstOrNull { it.value == address }?.key
+
+    /** True when [contact]'s link exists only in memory. */
+    @Synchronized
+    fun inMemory(contact: String): Boolean = contact in memory
+
+    private fun storedContacts(): Int = store.links().keys.count { ContactIdentityResolver.isContactConversationId(it) }
+
+    /** An address proven by exchange for [contact]; [keep] says whether it may be stored. */
+    @Synchronized
+    fun bindExchange(contact: String, address: String, keep: Boolean): Bound {
+        if (!MeshmoLxmfLinkRules.canBind(contact, address, all())) return Bound.REFUSED
+        val storable = store.address(contact) != null || (keep && storedContacts() < maxStored)
+        if (storable && store.bind(contact, address, memory)) {
+            memory.remove(contact)
+            return Bound.STORED
+        }
+        memory.remove(contact)
+        memory[contact] = address
+        while (memory.size > maxMemory) memory.remove(memory.keys.first())
+        return Bound.MEMORY
+    }
+
+    /** Stores a link kept in memory once a conversation exists. False when it stays in memory. */
+    @Synchronized
+    fun persist(contact: String): Boolean {
+        val address = memory[contact] ?: return store.address(contact) != null
+        if (storedContacts() >= maxStored) return false
+        if (!store.bind(contact, address, memory)) return false
+        memory.remove(contact)
+        return true
+    }
+
+    /** Links a scanned address to its own LXMF-only conversation. */
+    @Synchronized
+    fun bindScanned(address: String): Boolean =
+        store.bind(MeshmoLxmfLinkRules.LXMF_CONTACT_PREFIX + address, address, memory)
+
+    @Synchronized
+    fun forgetMemory() = memory.clear()
+}
+
+/**
  * LXMF secrets and links, in encrypted preferences like the app's other identity keys
  * (see SecureIdentityStateManager).
  */
@@ -46,6 +116,7 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
         private const val ROUTE_PREFIX = "route."
         private const val SCANNED_PREFIX = "scanned."
         private const val ROOM_BLOCK_PREFIX = "roomblock."
+        private const val ADDRESS_BLOCK_PREFIX = "lxmfblock."
         private const val MAX_RNODE_NAME = 40
         private val bluetoothAddress = Regex("([0-9A-F]{2}:){5}[0-9A-F]{2}")
 
@@ -79,9 +150,10 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
             if (key.startsWith(LINK_PREFIX) && value is String) key.removePrefix(LINK_PREFIX) to value else null
         }.toMap()
 
+    /** Links [contact] to [address]; [known] are links held elsewhere (in memory) that also count. */
     @Synchronized
-    fun bind(contact: String, address: String): Boolean {
-        if (!MeshmoLxmfLinkRules.canBind(contact, address, links())) return false
+    fun bind(contact: String, address: String, known: Map<String, String> = emptyMap()): Boolean {
+        if (!MeshmoLxmfLinkRules.canBind(contact, address, known + links())) return false
         return prefs.edit().putString(LINK_PREFIX + contact, address).commit()
     }
 
@@ -140,6 +212,20 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
         prefs.all.mapNotNull { (key, value) ->
             if (key.startsWith(ROOM_BLOCK_PREFIX) && value is String) key.removePrefix(ROOM_BLOCK_PREFIX) to value else null
         }.toMap()
+
+    /** Blocks private LXMF messages from [address] (32 hex digits), whatever conversation it has. */
+    fun blockAddress(address: String): Boolean {
+        if (!MeshmoLxmfLinkRules.isAddress(address)) return false
+        return prefs.edit().putBoolean(ADDRESS_BLOCK_PREFIX + address, true).commit()
+    }
+
+    fun unblockAddress(address: String): Boolean =
+        prefs.edit().remove(ADDRESS_BLOCK_PREFIX + address).commit()
+
+    /** LXMF addresses whose private messages are dropped on arrival. */
+    @Synchronized
+    fun blockedAddresses(): Set<String> =
+        prefs.all.keys.filter { it.startsWith(ADDRESS_BLOCK_PREFIX) }.map { it.removePrefix(ADDRESS_BLOCK_PREFIX) }.toSet()
 
     /** Delivery routes by message id, as written by [MeshmoRoutes]. */
     @Synchronized

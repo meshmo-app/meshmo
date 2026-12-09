@@ -1,8 +1,8 @@
 # Meshmo
 
-Meshmo est un client Android et iOS du réseau [bitchat](https://github.com/permissionlesstech/bitchat) : messagerie pair à pair par Bluetooth, avec Nostr en complément pour les échanges par Internet.
+Meshmo est un client Android et iOS du réseau [bitchat](https://github.com/permissionlesstech/bitchat) : messagerie pair à pair par Bluetooth, avec Nostr en complément pour les échanges par Internet. Avec une antenne radio LoRa facultative (module [RNode](https://github.com/markqvist/RNode_Firmware), par exemple Heltec LoRa32 V4), les messages portent à plusieurs kilomètres par le réseau [Reticulum](https://reticulum.network/) et LXMF.
 
-Ce dépôt ne contient pas de fork. Il contient une surcouche (thème, textes, identité d'installation, quelques correctifs) appliquée par script sur une version précise des sources officielles. Le réseau, les trames, la cryptographie et les formats QR restent ceux de bitchat, et les scripts refusent toute modification hors de ce périmètre.
+Ce dépôt ne contient pas de fork. Il contient une surcouche (thème, textes, identité d'installation, transport Reticulum, quelques correctifs) appliquée par script sur une version précise des sources officielles. Le réseau Bluetooth, les trames, la cryptographie et les formats QR de bitchat restent intacts, et les scripts refusent toute modification hors de ce périmètre. Les rares points d'accroche dans le code réseau de bitchat sont contrôlés par empreinte (voir « Vérifier »).
 
 | Plateforme | Base upstream | Commit |
 |---|---|---|
@@ -13,15 +13,19 @@ Version Meshmo : `1.0.0` (build 6, modifications locales en revue).
 
 ## État
 
-Le build 6 retire le bouton d'activation des salons Internet et ajoute le retour latéral aux écrans Android avec flèche. La variante `fr.passmot.review5`, toujours nommée « Meshmo Test 5 », permet de tester ces modifications sans remplacer les autres apps. Le travail reste non commité. Voir [la validation du build 6](docs/VALIDATION-1.0.0-6.md).
-
-Résultats précédents du build 5, distincts de cette nouvelle validation :
-
 Projet expérimental, aucune version publiée sur un store.
 
-- Android, build 5 — APK debug universel compilé, signature vérifiée et 114 tests ciblés réussis. Essais radio sur téléphones encore nécessaires.
-- iOS, build 5 — Release/mainnet compilé, 72 tests réussis sur simulateur. La signature appareil reste bloquée par les profils de l'app et de l'extension, qui ne contiennent pas l'App Group actuel.
-- Les échanges observés avec les anciennes versions ne valident pas ce build. Résultats, limites et procédure de test dans [la validation du build 5](docs/VALIDATION-1.0.0-5.md). La matrice historique reste dans [INTEROPERABILITE.md](docs/INTEROPERABILITE.md).
+Version en cours : Bluetooth (bitchat) plus antenne (Reticulum/LXMF), sur les 2 plateformes.
+
+- Messages privés par antenne, avec le même identifiant que par Bluetooth : 1 message reste 1 bulle quand les 2 réseaux le livrent.
+- Échange automatique des adresses entre 2 Meshmo qui se croisent en Bluetooth : [docs/LXMF-ADDRESS-EXCHANGE.md](docs/LXMF-ADDRESS-EXCHANGE.md).
+- Salon public « Plus loin », à portée radio directe : [docs/PUBLIC-ROOM-ANTENNA.md](docs/PUBLIC-ROOM-ANTENNA.md).
+- Écrans « Antenne » (relier, état, code QR de l'adresse) ; textes dans [docs/ANTENNA-STRINGS.md](docs/ANTENNA-STRINGS.md).
+- Réglages radio imposés pour l'Europe : 869,525 MHz, 250 kHz, SF 11, CR 4/5, 22 dBm au plus, 10 % de temps d'émission.
+
+Vérifié le 2026-12-09 : tests Android, iOS (simulateur) et Python au vert, échanges entre pairs Python et avec le simulateur. Pas encore vérifié : vrais téléphones, vraies antennes, Bluetooth entre 2 téléphones avec ces ajouts.
+
+Validations des builds précédents (Bluetooth seul) : [build 5](docs/VALIDATION-1.0.0-5.md), [build 6](docs/VALIDATION-1.0.0-6.md), et la matrice historique [INTEROPERABILITE.md](docs/INTEROPERABILITE.md).
 
 ## Contenu
 
@@ -66,7 +70,8 @@ Si le clone SwiftPM échoue sur une connexion lente, `scripts/seed-ios-dependenc
 `scripts/verify.py` s'exécute à chaque préparation et à chaque build. Il échoue si :
 
 - un fichier upstream est modifié hors de la liste autorisée, ou supprimé ;
-- un fichier réseau, protocole ou crypto diffère du commit verrouillé (deux exceptions Android contrôlées par empreinte, voir [docs/INTEROPERABILITE.md](docs/INTEROPERABILITE.md)) ;
+- un fichier réseau, protocole ou crypto diffère du commit verrouillé, sauf les exceptions contrôlées par empreinte avant et après patch (`patches/*/*-reviewed-hashes.json`, listées dans `scripts/protocol_inventory.py`) ;
+- les versions de rns et LXMF ne sont pas celles attendues ;
 - l'identité générée ne correspond pas à `brand.env` ;
 - le projet iOS contient une autre phase de script que l'installation du runtime Python.
 
@@ -101,6 +106,6 @@ Essai du 2026-11-03 :
 
 ## Licence
 
-GPL-3.0, voir [LICENSE](LICENSE). bitchat-android est sous GPL-3.0, bitchat iOS est dans le domaine public (Unlicense). Détails dans [NOTICE.md](NOTICE.md).
+GPL-3.0, voir [LICENSE](LICENSE). bitchat-android est sous GPL-3.0, bitchat iOS est dans le domaine public (Unlicense). Reticulum et LXMF sont sous Reticulum License, avec une permission additionnelle pour le code propre à Meshmo. Détails dans [NOTICE.md](NOTICE.md).
 
-Meshmo est un projet indépendant, sans lien avec les auteurs de bitchat.
+Meshmo est un projet indépendant, sans lien avec les auteurs de bitchat ni avec ceux de Reticulum.

@@ -100,22 +100,34 @@ class MeshmoRoomTest {
     }
 
     @Test
-    fun `sending waits for the antenna, the address and 5 seconds`() {
+    fun `sending waits for the antenna, the address and 30 seconds`() {
+        assertEquals(30_000L, MeshmoRoomRules.SEND_SPACING_MS)
         val gate = MeshmoRoomRules::gate
         assertEquals(MeshmoRoomRules.Gate.OFFLINE, gate("hello", false, true, null))
         assertEquals(MeshmoRoomRules.Gate.OFFLINE, gate("hello", false, false, null))
         assertEquals(MeshmoRoomRules.Gate.PREPARING, gate("hello", true, false, null))
         assertEquals(MeshmoRoomRules.Gate.READY, gate("hello", true, true, null))
-        assertEquals(MeshmoRoomRules.Gate.WAIT, gate("hello", true, true, 4_999L))
-        assertEquals(MeshmoRoomRules.Gate.READY, gate("hello", true, true, 5_000L))
+        assertEquals(MeshmoRoomRules.Gate.WAIT, gate("hello", true, true, 29_999L))
+        assertEquals(MeshmoRoomRules.Gate.READY, gate("hello", true, true, 30_000L))
         assertEquals(MeshmoRoomRules.Gate.EMPTY, gate("   ", true, true, null))
         assertEquals(MeshmoRoomRules.Gate.COMMAND, gate("/msg @ana hi", true, true, null))
         assertTrue(MeshmoRoomRules.blocksComposer(MeshmoRoomRules.Gate.OFFLINE))
         assertTrue(MeshmoRoomRules.blocksComposer(MeshmoRoomRules.Gate.PREPARING))
         assertFalse(MeshmoRoomRules.blocksComposer(MeshmoRoomRules.Gate.READY))
-        // The spacing and commands are told after a tap, not by a disabled button.
-        assertFalse(MeshmoRoomRules.blocksComposer(MeshmoRoomRules.Gate.WAIT))
+        // During the 30 s wait sending is off; commands are told after a tap.
+        assertTrue(MeshmoRoomRules.blocksComposer(MeshmoRoomRules.Gate.WAIT))
         assertFalse(MeshmoRoomRules.blocksComposer(MeshmoRoomRules.Gate.COMMAND))
+    }
+
+    @Test
+    fun `wait counts whole seconds down to 0`() {
+        assertEquals(0, MeshmoRoomRules.waitSeconds(null))
+        assertEquals(30, MeshmoRoomRules.waitSeconds(0L))
+        assertEquals(30, MeshmoRoomRules.waitSeconds(1L))
+        assertEquals(29, MeshmoRoomRules.waitSeconds(1_000L))
+        assertEquals(1, MeshmoRoomRules.waitSeconds(29_999L))
+        assertEquals(0, MeshmoRoomRules.waitSeconds(30_000L))
+        assertEquals(0, MeshmoRoomRules.waitSeconds(3_600_000L))
     }
 
     @Test
@@ -133,6 +145,28 @@ class MeshmoRoomTest {
         assertEquals("Léa (fae3)", MeshmoRoomRules.displayName("Léa#1234", vectorAddress, "Léa"))
         assertEquals("fae3", MeshmoRoomRules.displayName(" \u0007 ", vectorAddress, "Léa"))
         assertEquals("Ana", MeshmoRoomRules.displayName("A\u0000na", vectorAddress, null))
+        // Case is ignored.
+        assertEquals("LÉA (fae3)", MeshmoRoomRules.displayName("LÉA", vectorAddress, "Léa"))
+    }
+
+    @Test
+    fun `invisible and bidirectional characters are removed from nicknames`() {
+        assertEquals("Ana", MeshmoRoomRules.cleanNickname("A\u200Bna"))
+        assertEquals("Ana", MeshmoRoomRules.cleanNickname("\u202EAna\u202C"))
+        assertEquals("Ana", MeshmoRoomRules.cleanNickname("\uFEFFAna\u2066"))
+        assertEquals("Zoé 📡", MeshmoRoomRules.cleanNickname("Zoé 📡"))
+        // A zero-width space no longer hides a copy of my name.
+        assertEquals("Léa (fae3)", MeshmoRoomRules.displayName("Lé\u200Ba", vectorAddress, "Léa"))
+        assertEquals("fae3", MeshmoRoomRules.displayName("\u200B\u200E", vectorAddress, "Léa"))
+    }
+
+    @Test
+    fun `a nickname that copies a contact gets the start of the address`() {
+        val contacts = listOf("Bob", "Zoé")
+        assertEquals("bob (fae3)", MeshmoRoomRules.displayName("bob", vectorAddress, "Léa", contacts))
+        assertEquals("Zoé (fae3)", MeshmoRoomRules.displayName("Zo\u200Bé", vectorAddress, null, contacts))
+        assertEquals("Ana", MeshmoRoomRules.displayName("Ana", vectorAddress, "Léa", contacts))
+        assertEquals("Bobby", MeshmoRoomRules.displayName("Bobby", vectorAddress, "Léa", contacts))
     }
 
     @Test

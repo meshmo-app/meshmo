@@ -29,7 +29,7 @@ Le code propre à Meshmo comprend les patchs de `patches/`, les fichiers de `ove
 ### Autres composants du runtime
 
 - iPhone : CPython 3.13 ([BeeWare Python-Apple-support](https://github.com/beeware/Python-Apple-support)), licence PSF, avec OpenSSL (Apache-2.0), libFFI, bzip2, XZ et mpdecimal ; cryptography (Apache-2.0 ou BSD-3-Clause), cffi (MIT), pycparser (BSD-3-Clause), pyserial (BSD-3-Clause). Versions et empreintes SHA-256 dans `overlay/ios-python/`. Les textes de licence sont copiés dans l'app (`python/lib`, dossiers `*.dist-info` de `python/app_packages`, `python/app/Reticulum-License.txt`).
-- Android : à compléter avec les composants du runtime Android.
+- Android : CPython 3.11 fourni par [Chaquopy](https://chaquo.com/chaquopy/) 17.2.0 (Chaquopy sous MIT, CPython sous licence PSF), avec cryptography 42.0.8 (Apache-2.0 ou BSD-3-Clause), cffi 1.17.1 (MIT), pycparser (BSD-3-Clause), libffi (MIT) et pyserial 3.5 (BSD-3-Clause). Les textes de licence sont dans les dossiers `*.dist-info` embarqués dans l'APK.
 
 ## Police
 
