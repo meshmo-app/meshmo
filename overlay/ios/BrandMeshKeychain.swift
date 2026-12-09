@@ -2,6 +2,13 @@ import CryptoKit
 import Foundation
 import Security
 
+/// A contact's LXMF address, with the Reticulum public key (hex) when it came from the
+/// address exchange or a QR code.
+struct BrandMeshContact: Codable, Equatable {
+    var address: String
+    var publicKey: String?
+}
+
 /// LXMF identity and contact addresses, stored like the history key (BrandPrivateArchive.swift):
 /// generic-password items of the app's Keychain service, on this device only, readable after
 /// the first unlock. A read error never leads to a replacement. The panic wipe removes them
@@ -37,16 +44,16 @@ final class BrandMeshKeychain {
         return key
     }
 
-    /// Noise static key (hex) of a contact → that contact's LXMF delivery address (hex).
-    func contacts() throws -> [String: String] {
+    /// Noise static key (hex) of a contact → that contact's LXMF address.
+    func contacts() throws -> [String: BrandMeshContact] {
         guard let data = try read(Self.contactsAccount) else { return [:] }
-        guard let contacts = try? JSONDecoder().decode([String: String].self, from: data) else {
+        guard let contacts = try? JSONDecoder().decode([String: BrandMeshContact].self, from: data) else {
             throw StorageError.invalidItem
         }
         return contacts
     }
 
-    func saveContacts(_ contacts: [String: String]) throws {
+    func saveContacts(_ contacts: [String: BrandMeshContact]) throws {
         let data = try JSONEncoder().encode(contacts)
         let update = SecItemUpdate(query(Self.contactsAccount) as CFDictionary,
                                    [kSecValueData as String: data] as CFDictionary)

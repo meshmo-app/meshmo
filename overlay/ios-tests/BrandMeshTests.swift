@@ -122,9 +122,11 @@ final class BrandMeshTests: XCTestCase {
         XCTAssertEqual(identity.count, 64)
         XCTAssertEqual(try BrandMeshKeychain(service: service).loadOrCreateIdentity(), identity)
 
-        try keychain.saveContacts([noiseKey.hexEncodedString(): address])
-        try keychain.saveContacts([noiseKey.hexEncodedString(): address, "aa": "bb"])
+        let contact = BrandMeshContact(address: address, publicKey: nil)
+        try keychain.saveContacts([noiseKey.hexEncodedString(): contact])
+        try keychain.saveContacts([noiseKey.hexEncodedString(): contact, "aa": BrandMeshContact(address: "bb", publicKey: "cc")])
         XCTAssertEqual(try keychain.contacts().count, 2)
+        XCTAssertEqual(try keychain.contacts()["aa"]?.publicKey, "cc")
 
         keychain.destroy()
         XCTAssertNotEqual(try keychain.loadOrCreateIdentity(), identity, "A wipe gives a new identity")
@@ -291,5 +293,87 @@ final class BrandMeshLoopbackTests: XCTestCase {
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         return condition()
+    }
+}
+
+/// Same vectors as Android's MeshmoLxmfExchangeTest.
+final class BrandLXMFExchangeTests: XCTestCase {
+    // rns 1.6.2: RNS.Identity.from_bytes(bytes(range(64))).
+    private let publicKeyHex = "8f40c5adb68f25624ae5b214ea767a6ec94d829d3d7b5e1ad1ba6f3e2138285f"
+        + "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+    private let addressHex = "fae321c442e3c9bdcd7a3e79d850e03c"
+    private var address: BrandLXMFAddress {
+        BrandLXMFAddress(destinationHash: Data(hexString: addressHex)!, publicKey: Data(hexString: publicKeyHex)!)
+    }
+
+    private final class Link: BrandLXMFExchanger.Link {
+        var generations: [PeerID: UUID] = [:]
+        var sent: [(PeerID, Data)] = []
+        func sessionGeneration(for peerID: PeerID) -> UUID? { generations[peerID] }
+        func send(_ plaintext: Data, to peerID: PeerID, sessionGeneration: UUID) { sent.append((peerID, plaintext)) }
+    }
+
+    func testDeliveryHashMatchesReticulum() {
+        XCTAssertEqual(BrandLXMFAddressCodec.deliveryHash(address.publicKey).hexEncodedString(), addressHex)
+        XCTAssertTrue(BrandLXMFAddressCodec.matches(address))
+        let wrong = BrandLXMFAddress(destinationHash: Data(repeating: 0, count: 16), publicKey: address.publicKey)
+        XCTAssertFalse(BrandLXMFAddressCodec.matches(wrong))
+    }
+
+    func testEncodeDecodeRoundTrip() {
+        let wire = BrandLXMFAddressCodec.encode(address)
+        XCTAssertEqual(wire.count, 82)
+        XCTAssertEqual(wire.first, 0xFA)
+        XCTAssertEqual(wire[wire.startIndex + 1], 0x01)
+        XCTAssertEqual(BrandLXMFAddressCodec.decode(wire), address)
+        XCTAssertEqual(BrandLXMFAddressCodec.decode(wire)?.hex, addressHex)
+        XCTAssertTrue(BrandLXMFExchange.isExchange(wire))
+    }
+
+    func testDecodeRejectsWrongLengthVersionAndType() {
+        let wire = BrandLXMFAddressCodec.encode(address)
+        XCTAssertNil(BrandLXMFAddressCodec.decode(wire.prefix(81)))
+        XCTAssertNil(BrandLXMFAddressCodec.decode(wire + Data([0])))
+        XCTAssertNil(BrandLXMFAddressCodec.decode(Data()))
+        var version = wire
+        version[1] = 0x02
+        XCTAssertNil(BrandLXMFAddressCodec.decode(version))
+        var type = wire
+        type[0] = 0x01
+        XCTAssertNil(BrandLXMFAddressCodec.decode(type))
+        XCTAssertFalse(BrandLXMFExchange.isExchange(type))
+        XCTAssertFalse(BrandLXMFExchange.isExchange(Data()))
+    }
+
+    func testAddressLeavesOncePerPeerAndNoiseGeneration() {
+        let exchanger = BrandLXMFExchanger()
+        let link = Link()
+        let peerA = PeerID(str: "aaaaaaaaaaaaaaaa")
+        let peerB = PeerID(str: "bbbbbbbbbbbbbbbb")
+        let peerC = PeerID(str: "cccccccccccccccc")
+        link.generations = [peerA: UUID(), peerB: UUID()]
+        XCTAssertFalse(exchanger.offer(link, to: peerA, own: nil), "No identity yet")
+        XCTAssertFalse(exchanger.offer(link, to: peerC, own: address), "No session")
+        XCTAssertTrue(exchanger.offer(link, to: peerA, own: address))
+        XCTAssertFalse(exchanger.offer(link, to: peerA, own: address))
+        XCTAssertTrue(exchanger.offer(link, to: peerB, own: address))
+        link.generations[peerA] = UUID()
+        XCTAssertTrue(exchanger.offer(link, to: peerA, own: address), "New Noise generation")
+        XCTAssertFalse(exchanger.offer(link, to: peerA, own: address))
+        XCTAssertEqual(link.sent.map(\.0), [peerA, peerB, peerA])
+        XCTAssertTrue(link.sent.allSatisfy { $0.1 == BrandLXMFAddressCodec.encode(address) })
+        exchanger.clear()
+        XCTAssertTrue(exchanger.offer(link, to: peerA, own: address), "A panic wipe forgets")
+    }
+
+    func testQrRoundTripAndRejections() {
+        let qr = BrandLXMFAddressCodec.qr(address)
+        XCTAssertEqual(qr, "meshmo://lxmf?d=\(addressHex)&k=\(publicKeyHex)")
+        XCTAssertEqual(BrandLXMFAddressCodec.parseQr(qr), address)
+        XCTAssertEqual(BrandLXMFAddressCodec.parseQr("meshmo://lxmf?k=\(publicKeyHex)&d=\(addressHex)"), address)
+        XCTAssertNil(BrandLXMFAddressCodec.parseQr("meshmo://lxmf?d=\(String(repeating: "0", count: 32))&k=\(publicKeyHex)"))
+        XCTAssertNil(BrandLXMFAddressCodec.parseQr("meshmo://lxmf?d=\(addressHex)"))
+        XCTAssertNil(BrandLXMFAddressCodec.parseQr("meshmo://lxmf?d=\(addressHex)&k=\(publicKeyHex)&x=1"))
+        XCTAssertNil(BrandLXMFAddressCodec.parseQr("bitchat://lxmf?d=\(addressHex)&k=\(publicKeyHex)"))
     }
 }

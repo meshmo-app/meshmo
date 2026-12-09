@@ -32,6 +32,7 @@ import brand_rnode
 
 META_KEY = "passmot.message-id.v1"
 ADDRESS_LENGTH = 32
+PUBLIC_KEY_LENGTH = 64
 PATH_TIMEOUT = 180
 ANNOUNCE_INTERVAL = 30 * 60
 PATH_CHECK_INTERVAL = 30
@@ -57,6 +58,31 @@ def received_id(message):
             except ValueError:
                 pass
     return message.hash.hex()
+
+
+def exchange_matches(destination_hash, public_key):
+    """True when destination_hash is the lxmf.delivery destination of public_key."""
+    if len(destination_hash) != ADDRESS_LENGTH // 2 or len(public_key) != PUBLIC_KEY_LENGTH:
+        return False
+    identity = RNS.Identity(create_keys=False)
+    if not identity.load_public_key(public_key):
+        return False
+    return RNS.Destination.hash(identity, "lxmf", "delivery") == destination_hash
+
+
+def remember_exchange(destination_hash, public_key):
+    """Makes an address received in a Noise session reachable before any LoRa announce.
+
+    Same as Android (meshmo_lxmf.remember_exchange). Returns False when hash and key differ.
+    """
+    if not exchange_matches(destination_hash, public_key):
+        return False
+    known = RNS.Identity.recall(destination_hash)
+    # Keep an announce already heard for this key: it carries the stamp cost.
+    if known is None or known.get_public_key() != public_key:
+        marker = RNS.Identity.full_hash(b"meshmo-lxmf-address-exchange" + destination_hash)
+        RNS.Identity.remember(marker, destination_hash, public_key)
+    return True
 
 
 def is_address(value):
@@ -118,10 +144,17 @@ class Bridge:
             return
         self.node = Node(self, storage, base64.b64decode(identity), settings)
         threading.Thread(target=self._radio_reader, daemon=True).start()
-        self.emit("ready", address=self.node.address, prepared=self.node.local.stamp is not None)
+        self.emit("ready", address=self.node.address, public_key=self.node.local.identity.get_public_key().hex(),
+                  prepared=self.node.local.stamp is not None)
 
     def on_send(self, address, text, message_id):
         self.node.send(address, text, message_id)
+
+    def on_remember(self, address, public_key):
+        if remember_exchange(bytes.fromhex(address), bytes.fromhex(public_key)):
+            self.node._check_paths({address})
+        else:
+            self.emit("error", message="Exchanged LXMF address does not match its key")
 
     def on_watch(self, addresses):
         self.node.watch(addresses)
@@ -179,6 +212,8 @@ class Node:
 
     def _radio_state(self, state, detail):
         self.bridge.emit("radio", state=state, detail=detail)
+        if state in ("online", "disconnected"):
+            self._check_watched()
         if state == "online":
             self.announce()
 
@@ -186,18 +221,25 @@ class Node:
         while True:
             if time.monotonic() - self.last_announce >= ANNOUNCE_INTERVAL:
                 self.announce()
-            with self.lock:
-                watched = set(self.watched)
-            self._check_paths(watched)
+            self._check_watched()
             time.sleep(PATH_CHECK_INTERVAL)
 
+    def _check_watched(self):
+        with self.lock:
+            watched = set(self.watched)
+        self._check_paths(watched)
+
     def _check_paths(self, addresses):
+        online = any(interface.online for interface in list(RNS.Transport.interfaces))
         for address in addresses:
             with self.lock:
                 if address not in self.watched:
                     continue
-                known = RNS.Transport.has_path(bytes.fromhex(address)) and \
-                    RNS.Identity.recall(bytes.fromhex(address)) is not None
+                destination_hash = bytes.fromhex(address)
+                # A remembered identity is enough for an opportunistic packet, as long as
+                # some interface can carry it.
+                known = RNS.Identity.recall(destination_hash) is not None and (
+                    RNS.Transport.has_path(destination_hash) or online)
                 changed = known != (address in self.known_paths)
                 if known:
                     self.known_paths.add(address)
@@ -228,6 +270,7 @@ class Node:
         deadline = time.monotonic() + timeout
         while not interface.online and time.monotonic() < deadline:
             time.sleep(0.2)
+        self._check_watched()
         self.announce()
 
     def _received(self, message):
@@ -252,15 +295,21 @@ class Node:
             self.bridge.emit("delivery", message_id=message_id, delivered=delivered)
         try:
             deadline = time.monotonic() + PATH_TIMEOUT
+            next_request = 0
+            interval = 5
             # Our announce only leaves with its stamp; before that the recipient
-            # cannot check our signature.
+            # cannot check our signature. A known identity needs no path: one
+            # opportunistic packet goes out on every interface.
             while time.monotonic() < deadline:
                 identity = RNS.Identity.recall(destination_hash)
-                if identity and RNS.Transport.has_path(destination_hash) and self.local.stamp is not None:
+                if identity and self.local.stamp is not None:
                     break
-                if not RNS.Transport.has_path(destination_hash):
+                if not identity and time.monotonic() >= next_request:
+                    # Path requests use airtime on LoRa: back off, as on Android.
                     RNS.Transport.request_path(destination_hash)
-                time.sleep(5)
+                    next_request = time.monotonic() + interval
+                    interval = min(interval * 2, 60)
+                time.sleep(0.5)
             else:
                 delivery(False)
                 return

@@ -1,6 +1,6 @@
 {
   "bitchat/ViewModels/ChatViewModelBootstrapper.swift": {
     "upstream_sha256": "140e71db70794d9f7b24a172b29f35897b1390430bd90fcc7cf545fa46064da6",
-    "patched_sha256": "c17dc91f15c27319fa130ab3de6c7a62aa27ca0b02f94506e50b19bb728e2ab7"
+    "patched_sha256": "011d1d86e0b0b77656e5abeb5d79b588abe32ceafc02b486aec12df415ec2a08"
   }
 }

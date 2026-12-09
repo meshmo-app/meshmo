@@ -187,6 +187,13 @@ final class BrandMesh: ObservableObject {
     var observer: (([String: Any]) -> Void)?
 
     private var keychain = BrandMeshKeychain()
+    private static let ownLock = NSLock()
+    nonisolated(unsafe) private static var own: BrandLXMFAddress?
+
+    /// Our address and public key once the runtime runs, for the address exchange.
+    nonisolated static var ownAddress: BrandLXMFAddress? {
+        ownLock.withLock { own }
+    }
 
     private init() {
         let runtime = BrandPythonRuntime.shared
@@ -206,7 +213,7 @@ final class BrandMesh: ObservableObject {
         guard status == .stopped else { return }
         self.keychain = keychain
         let identity: Data
-        let contacts: [String: String]
+        let contacts: [String: BrandMeshContact]
         let storage: URL
         do {
             identity = try keychain.loadOrCreateIdentity()
@@ -218,7 +225,7 @@ final class BrandMesh: ObservableObject {
             return
         }
         status = .starting
-        transport.setContacts(contacts)
+        transport.setContacts(contacts.mapValues(\.address))
         BrandPythonRuntime.shared.start { result in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -230,6 +237,9 @@ final class BrandMesh: ObservableObject {
                             "identity": identity.base64EncodedString(),
                             "settings": ["radio": radio],
                         ])
+                        for contact in contacts.values {
+                            self.remember(contact)
+                        }
                         self.antenna.start()
                     case .failure(let error):
                         self.status = .failed("\(error)")
@@ -240,31 +250,51 @@ final class BrandMesh: ObservableObject {
         }
     }
 
-    /// Links a contact (Noise static key) to their LXMF address. Refused for a malformed
-    /// address or one already linked to someone else. The exchange between phones comes later.
+    /// Links a contact (Noise static key) to their LXMF address, replacing an older one.
+    /// Refused for a malformed address or one already linked to someone else.
     @discardableResult
-    func bind(noiseKey: Data, address: String) throws -> Bool {
+    func bind(noiseKey: Data, address: String, publicKey: Data? = nil) throws -> Bool {
         let address = address.lowercased()
         let contact = noiseKey.hexEncodedString()
         guard noiseKey.count == 32, address.count == 32, address.allSatisfy(\.isHexDigit) else { return false }
         var contacts = try keychain.contacts()
-        guard !contacts.contains(where: { $0.key != contact && $0.value == address }) else { return false }
-        contacts[contact] = address
+        guard !contacts.contains(where: { $0.key != contact && $0.value.address == address }) else { return false }
+        let entry = BrandMeshContact(address: address, publicKey: publicKey?.hexEncodedString())
+        contacts[contact] = entry
         try keychain.saveContacts(contacts)
-        transport.setContacts(contacts)
+        transport.setContacts(contacts.mapValues(\.address))
+        remember(entry)
         return true
+    }
+
+    /// An address received through the exchange, already checked against its key.
+    func accept(_ address: BrandLXMFAddress, forNoiseKey noiseKey: Data) -> Bool {
+        do {
+            return try bind(noiseKey: noiseKey, address: address.hex, publicKey: address.publicKey)
+        } catch {
+            SecureLogger.error("LXMF address not saved: \(error)", category: .session)
+            return false
+        }
     }
 
     func unbind(noiseKey: Data) throws {
         var contacts = try keychain.contacts()
         contacts.removeValue(forKey: noiseKey.hexEncodedString())
         try keychain.saveContacts(contacts)
-        transport.setContacts(contacts)
+        transport.setContacts(contacts.mapValues(\.address))
+    }
+
+    /// Lets Reticulum write to a contact whose key we hold before hearing their announce.
+    private func remember(_ contact: BrandMeshContact) {
+        guard let publicKey = contact.publicKey, status != .stopped else { return }
+        BrandPythonRuntime.shared.send(["cmd": "remember", "address": contact.address, "public_key": publicKey])
     }
 
     /// Panic wipe: forget the antenna, the identity, the contacts and Reticulum's state.
     /// Python cannot restart in the same process; the next launch starts with a new identity.
     func wipe() {
+        Self.ownLock.withLock { Self.own = nil }
+        BrandLXMFExchange.shared.forget()
         antenna.forget()
         keychain.destroy()
         transport.setContacts([:])
@@ -287,6 +317,11 @@ final class BrandMesh: ObservableObject {
     private func handle(_ event: [String: Any]) {
         switch event["event"] as? String {
         case "ready":
+            if let address = event["address"] as? String,
+               let hash = Data(hexString: address),
+               let key = (event["public_key"] as? String).flatMap({ Data(hexString: $0) }) {
+                Self.ownLock.withLock { Self.own = BrandLXMFAddress(destinationHash: hash, publicKey: key) }
+            }
             if let address = event["address"] as? String {
                 status = event["prepared"] as? Bool == true ? .running(address: address) : .preparing(address: address)
             }
