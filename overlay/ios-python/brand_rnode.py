@@ -3,7 +3,9 @@
 The app owns CoreBluetooth (Nordic UART service) and passes raw bytes both ways. This module
 does the KISS framing and the RNode configuration, following the RNode protocol as used by
 Reticulum's RNodeInterface. Radio settings are fixed by the app for the European
-869.4-869.65 MHz sub-band; the transmit power is capped at 22 dBm.
+869.4-869.65 MHz sub-band; the transmit power is capped at 22 dBm. The interface goes on
+line only once the antenna has echoed every setting, both airtime limits included
+(docs/PUBLIC-ROOM-ANTENNA.md, "Radio"), and sends one packet at a time (CMD_READY).
 """
 import threading
 import time
@@ -26,6 +28,7 @@ CMD_RADIO_STATE = 0x06
 CMD_DETECT = 0x08
 CMD_ST_ALOCK = 0x0B
 CMD_LT_ALOCK = 0x0C
+CMD_READY = 0x0F
 CMD_STAT_RSSI = 0x23
 CMD_STAT_SNR = 0x24
 CMD_ERROR = 0x90
@@ -43,8 +46,15 @@ EUROPE_SETTINGS = {
     "coding_rate": 5,
     "tx_power": MAX_TX_POWER_DBM,
     "airtime_limit_long": 10.0,
+    "airtime_limit_short": 25.0,
 }
 CONFIGURE_TIMEOUT = 10.0
+# Reticulum's RNodeInterface accepts the same drift on the frequency the antenna reports.
+FREQUENCY_TOLERANCE_HZ = 100
+# Without CMD_READY for this long, the next packet goes anyway: an antenna that never
+# answers must not block the interface.
+READY_TIMEOUT = 15.0
+QUEUE_LIMIT = 32
 
 
 def radio_settings(requested=None):
@@ -103,8 +113,12 @@ class KISSDecoder:
         return frames
 
 
+def airtime_lock(percent):
+    """An airtime limit as the RNode protocol carries it: hundredths of a percent."""
+    return int(round(percent * 100))
+
+
 def configuration_frames(settings):
-    lock = int(settings["airtime_limit_long"] * 100)
     return [
         frame(CMD_DETECT, bytes([DETECT_REQ])),
         frame(CMD_FREQUENCY, settings["frequency"].to_bytes(4, "big")),
@@ -112,7 +126,8 @@ def configuration_frames(settings):
         frame(CMD_TXPOWER, bytes([settings["tx_power"]])),
         frame(CMD_SF, bytes([settings["spreading_factor"]])),
         frame(CMD_CR, bytes([settings["coding_rate"]])),
-        frame(CMD_LT_ALOCK, lock.to_bytes(2, "big")),
+        frame(CMD_ST_ALOCK, airtime_lock(settings["airtime_limit_short"]).to_bytes(2, "big")),
+        frame(CMD_LT_ALOCK, airtime_lock(settings["airtime_limit_long"]).to_bytes(2, "big")),
         frame(CMD_RADIO_STATE, bytes([RADIO_STATE_ON])),
     ]
 
@@ -140,6 +155,10 @@ class RNodeBLEInterface(Interface):
         self.r_stat_rssi = None
         self.r_stat_snr = None
         self.lock = threading.Lock()
+        self.ready = True
+        self.ready_since = 0.0
+        self.queue = []
+        threading.Thread(target=self._flow_watchdog, daemon=True).start()
 
     def link_up(self):
         with self.lock:
@@ -148,6 +167,7 @@ class RNodeBLEInterface(Interface):
             self.detected = False
             self.reported = {}
             self.decoder.reset()
+            self._reset_flow()
         self.on_state("configuring", None)
         for data in configuration_frames(self.settings):
             self.write(data)
@@ -157,7 +177,12 @@ class RNodeBLEInterface(Interface):
         with self.lock:
             self.connected = False
             self.online = False
+            self._reset_flow()
         self.on_state("disconnected", None)
+
+    def _reset_flow(self):
+        self.ready = True
+        self.queue = []
 
     def _configure_deadline(self):
         time.sleep(CONFIGURE_TIMEOUT)
@@ -182,6 +207,11 @@ class RNodeBLEInterface(Interface):
             self.reported[command] = int.from_bytes(payload, "big")
         elif command in (CMD_TXPOWER, CMD_SF, CMD_CR, CMD_RADIO_STATE) and len(payload) == 1:
             self.reported[command] = payload[0]
+        elif command in (CMD_ST_ALOCK, CMD_LT_ALOCK) and len(payload) == 2:
+            self.reported[command] = int.from_bytes(payload, "big")
+        elif command == CMD_READY:
+            self._next_packet()
+            return
         elif command == CMD_STAT_RSSI and len(payload) == 1:
             self.r_stat_rssi = payload[0] - 157
         elif command == CMD_STAT_SNR and len(payload) == 1:
@@ -193,25 +223,55 @@ class RNodeBLEInterface(Interface):
 
     def _check_configured(self):
         expected = {
-            CMD_FREQUENCY: self.settings["frequency"],
             CMD_BANDWIDTH: self.settings["bandwidth"],
             CMD_TXPOWER: self.settings["tx_power"],
             CMD_SF: self.settings["spreading_factor"],
             CMD_CR: self.settings["coding_rate"],
+            CMD_ST_ALOCK: airtime_lock(self.settings["airtime_limit_short"]),
+            CMD_LT_ALOCK: airtime_lock(self.settings["airtime_limit_long"]),
             CMD_RADIO_STATE: RADIO_STATE_ON,
         }
+        frequency = self.reported.get(CMD_FREQUENCY)
         with self.lock:
-            ready = self.connected and not self.online and self.detected and all(
-                self.reported.get(key) == value for key, value in expected.items())
+            ready = self.connected and not self.online and self.detected and frequency is not None and \
+                abs(frequency - self.settings["frequency"]) <= FREQUENCY_TOLERANCE_HZ and all(
+                    self.reported.get(key) == value for key, value in expected.items())
             if ready:
                 self.online = True
         if ready:
             self.on_state("online", None)
 
     def process_outgoing(self, data):
-        if self.online:
-            self.write(frame(CMD_DATA, data))
-            self.txb += len(data)
+        with self.lock:
+            if not self.online:
+                return
+            if not self.ready and time.monotonic() - self.ready_since < READY_TIMEOUT:
+                if len(self.queue) < QUEUE_LIMIT:
+                    self.queue.append(data)
+                return
+            self._transmit(data)
+
+    def _flow_watchdog(self):
+        while True:
+            time.sleep(1)
+            with self.lock:
+                stalled = self.online and not self.ready and time.monotonic() - self.ready_since >= READY_TIMEOUT
+            if stalled:
+                self._next_packet()
+
+    def _next_packet(self):
+        with self.lock:
+            if self.online and self.queue:
+                self._transmit(self.queue.pop(0))
+            else:
+                self.ready = True
+
+    def _transmit(self, data):
+        # Called with the lock held: the antenna takes the next packet after CMD_READY.
+        self.ready = False
+        self.ready_since = time.monotonic()
+        self.write(frame(CMD_DATA, data))
+        self.txb += len(data)
 
     def detach(self):
         if self.connected:

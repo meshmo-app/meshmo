@@ -42,7 +42,7 @@ REVIEWS = {
     ],
     'ios': [
         ('0030-reviewed-hashes.json', IOS_ROUTER_FILES, 'Add the LXMF transport to the message router, after Bluetooth and before Nostr, and start it with the LXMF address exchange. Bluetooth, Noise, Nostr and storage code unchanged.'),
-        ('0031-reviewed-hashes.json', IOS_EXCHANGE_FILES, 'LXMF address exchange: Noise plaintext type 0xFA handled before NoisePayloadType decoding, and sent with the existing session encryption, only while the expected session generation is live. Noise crypto, handshake and wire format unchanged.'),
+        ('0031-reviewed-hashes.json', IOS_EXCHANGE_FILES, 'LXMF address exchange v2: Noise plaintext type 0xFA handled before NoisePayloadType decoding with the generation of the session that decrypted it; read-only access to that session\'s remote static key and to our static public key, for the signed binding; sent with the existing session encryption, only while the expected session generation is live. Noise crypto, handshake and wire format unchanged.'),
     ],
 }
 

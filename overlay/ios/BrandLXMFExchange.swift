@@ -12,28 +12,86 @@ struct BrandLXMFAddress: Equatable {
     var hex: String { destinationHash.hexEncodedString() }
 }
 
-/// Wire format v1 and QR form of the address exchange (docs/LXMF-ADDRESS-EXCHANGE.md),
-/// identical to Android's MeshmoLxmfAddressCodec.
+/// Reticulum identity operations with CryptoKit. A 64-byte private identity is the X25519
+/// private key then the Ed25519 seed, as RNS.Identity.from_bytes reads it.
+enum BrandRNSIdentity {
+    static func publicKey(_ identity: Data) throws -> Data {
+        let bytes = [UInt8](identity)
+        let agreement = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: bytes[0..<32])
+        let signing = try Curve25519.Signing.PrivateKey(rawRepresentation: bytes[32..<64])
+        return agreement.publicKey.rawRepresentation + signing.publicKey.rawRepresentation
+    }
+
+    /// CryptoKit adds randomness to Ed25519: the signature differs from Reticulum's for the
+    /// same input, and both verify.
+    static func sign(_ data: Data, identity: Data) throws -> Data {
+        try Curve25519.Signing.PrivateKey(rawRepresentation: identity.suffix(32)).signature(for: data)
+    }
+
+    static func verify(_ signature: Data, for data: Data, publicKey: Data) -> Bool {
+        guard publicKey.count == 64,
+              let signer = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey.suffix(32)) else { return false }
+        return signer.isValidSignature(signature, for: data)
+    }
+}
+
+/// Wire format v2 and QR form of the address exchange (docs/LXMF-ADDRESS-EXCHANGE.md),
+/// identical to Android's MeshmoLxmfAddressCodec. The RNS identity signs its address
+/// together with both Noise static keys of the session, so the address cannot be claimed
+/// by someone else nor replayed in another session. Version 1 is ignored.
 enum BrandLXMFAddressCodec {
     /// Noise payload type, unknown to BitChat clients, which drop it.
     static let type: UInt8 = 0xFA
-    static let version: UInt8 = 0x01
+    static let version: UInt8 = 0x02
     static let hashSize = 16
     static let keySize = 64
-    static let size = 2 + hashSize + keySize
+    static let signatureSize = 64
+    static let noiseKeySize = 32
+    static let size = 2 + hashSize + keySize + signatureSize
+    private static let bindContext = Data("meshmo-lxmf-bind-v2".utf8)
     private static let qrPrefix = "meshmo://lxmf?"
     private static let deliveryNameHash = Data(SHA256.hash(data: Data("lxmf.delivery".utf8))).prefix(10)
 
-    static func encode(_ address: BrandLXMFAddress) -> Data {
-        Data([type, version]) + address.destinationHash + address.publicKey
+    /// The bytes the identity signs.
+    static func bindingData(sender: Data, recipient: Data, destinationHash: Data) -> Data {
+        bindContext + sender + recipient + destinationHash
     }
 
-    /// Format checks only; `matches` binds the hash to the key.
-    static func decode(_ plaintext: Data) -> BrandLXMFAddress? {
+    /// Our signed address for the session whose Noise static keys are `sender` (ours) and
+    /// `recipient`; nil for keys of the wrong size.
+    static func encode(identity: Data, sender: Data, recipient: Data) throws -> Data? {
+        guard identity.count == 64, sender.count == noiseKeySize, recipient.count == noiseKeySize else { return nil }
+        let publicKey = try BrandRNSIdentity.publicKey(identity)
+        let hash = deliveryHash(publicKey)
+        let signature = try BrandRNSIdentity.sign(bindingData(sender: sender, recipient: recipient, destinationHash: hash),
+                                                  identity: identity)
+        return Data([type, version]) + hash + publicKey + signature
+    }
+
+    /// Format checks only: exact size, type and version.
+    static func isWellFormed(_ plaintext: Data) -> Bool {
+        plaintext.count == size && plaintext.first == type && plaintext.dropFirst().first == version
+    }
+
+    /// The address when the packet is well formed, the hash is the key's delivery hash and
+    /// the signature binds it to this session: `sender` is the static key of the session that
+    /// decrypted the packet, `recipient` ours.
+    static func decode(_ plaintext: Data, sender: Data, recipient: Data) -> BrandLXMFAddress? {
+        guard isWellFormed(plaintext), sender.count == noiseKeySize, recipient.count == noiseKeySize else { return nil }
         let bytes = [UInt8](plaintext)
-        guard bytes.count == size, bytes[0] == type, bytes[1] == version else { return nil }
-        return BrandLXMFAddress(destinationHash: Data(bytes[2..<(2 + hashSize)]),
-                                publicKey: Data(bytes[(2 + hashSize)...]))
+        let address = BrandLXMFAddress(destinationHash: Data(bytes[2..<(2 + hashSize)]),
+                                       publicKey: Data(bytes[(2 + hashSize)..<(2 + hashSize + keySize)]))
+        let signature = Data(bytes[(2 + hashSize + keySize)...])
+        guard matches(address),
+              BrandRNSIdentity.verify(signature, for: bindingData(sender: sender, recipient: recipient,
+                                                                   destinationHash: address.destinationHash),
+                                      publicKey: address.publicKey) else { return nil }
+        return address
+    }
+
+    /// The signature of a valid packet, for Python to check again.
+    static func signature(_ plaintext: Data) -> Data {
+        plaintext.suffix(signatureSize)
     }
 
     /// Reticulum's lxmf.delivery destination hash for a 64-byte public key.
@@ -66,48 +124,97 @@ enum BrandLXMFAddressCodec {
     }
 }
 
-/// Sends our address at most once per Noise session generation and per peer. A received
-/// exchange is answered through the same rule.
+/// Sends our address at most once per Noise session generation and per peer, and handles
+/// at most one received exchange per peer and generation.
 final class BrandLXMFExchanger: @unchecked Sendable {
+    /// An established Noise session: its generation and the peer's static key.
+    struct Session: Equatable {
+        let generation: UUID
+        let remoteStaticKey: Data
+    }
+
     /// The Noise transport, narrowed for tests.
     protocol Link: AnyObject {
-        func sessionGeneration(for peerID: PeerID) -> UUID?
+        func session(for peerID: PeerID) -> Session?
+        /// Our Noise static public key.
+        var localStaticKey: Data { get }
         func send(_ plaintext: Data, to peerID: PeerID, sessionGeneration: UUID)
     }
 
-    private let capacity: Int
-    private let lock = NSLock()
-    private var sent: [String] = []
-    private var sentSet: Set<String> = []
-
-    init(capacity: Int = 512) {
-        self.capacity = capacity
+    /// An address that verified, with the Noise static key it is bound to and the proof.
+    struct Received: Equatable {
+        let address: BrandLXMFAddress
+        let remoteStaticKey: Data
+        let localStaticKey: Data
+        let signature: Data
     }
 
-    /// True when the address left for `peerID` now.
+    private let sent: Claims
+    private let received: Claims
+
+    init(capacity: Int = 512) {
+        sent = Claims(capacity: capacity)
+        received = Claims(capacity: capacity)
+    }
+
+    /// True when our address, signed by `identity`, left for `peerID` now.
     @discardableResult
-    func offer(_ link: Link, to peerID: PeerID, own: BrandLXMFAddress?) -> Bool {
-        guard let own, let generation = link.sessionGeneration(for: peerID), claim(peerID, generation) else {
-            return false
-        }
-        link.send(BrandLXMFAddressCodec.encode(own), to: peerID, sessionGeneration: generation)
+    func offer(_ link: Link, to peerID: PeerID, identity: Data?) -> Bool {
+        guard let identity, let session = link.session(for: peerID),
+              sent.claim(Self.key(peerID, session.generation)),
+              let packet = try? BrandLXMFAddressCodec.encode(identity: identity, sender: link.localStaticKey,
+                                                             recipient: session.remoteStaticKey) else { return false }
+        link.send(packet, to: peerID, sessionGeneration: session.generation)
         return true
     }
 
-    func clear() {
-        lock.withLock {
-            sent.removeAll()
-            sentSet.removeAll()
+    /// An exchange decrypted by the session of `generation`. Only the first well-formed one
+    /// per peer and generation is looked at; nil unless it verifies against that session.
+    func receive(_ link: Link, _ plaintext: Data, from peerID: PeerID, generation: UUID) -> Received? {
+        guard BrandLXMFAddressCodec.isWellFormed(plaintext), received.claim(Self.key(peerID, generation)),
+              let session = link.session(for: peerID), session.generation == generation else { return nil }
+        let local = link.localStaticKey
+        guard let address = BrandLXMFAddressCodec.decode(plaintext, sender: session.remoteStaticKey, recipient: local) else {
+            return nil
         }
+        return Received(address: address, remoteStaticKey: session.remoteStaticKey, localStaticKey: local,
+                        signature: BrandLXMFAddressCodec.signature(plaintext))
     }
 
-    private func claim(_ peerID: PeerID, _ generation: UUID) -> Bool {
-        let key = peerID.toShort().id + ":" + generation.uuidString
-        return lock.withLock {
-            guard sentSet.insert(key).inserted else { return false }
-            sent.append(key)
-            if sent.count > capacity { sentSet.remove(sent.removeFirst()) }
-            return true
+    func clear() {
+        sent.clear()
+        received.clear()
+    }
+
+    private static func key(_ peerID: PeerID, _ generation: UUID) -> String {
+        peerID.toShort().id + ":" + generation.uuidString
+    }
+
+    /// Keys seen once, the oldest forgotten past `capacity`.
+    private final class Claims: @unchecked Sendable {
+        private let capacity: Int
+        private let lock = NSLock()
+        private var order: [String] = []
+        private var keys: Set<String> = []
+
+        init(capacity: Int) {
+            self.capacity = capacity
+        }
+
+        func claim(_ key: String) -> Bool {
+            lock.withLock {
+                guard keys.insert(key).inserted else { return false }
+                order.append(key)
+                if order.count > capacity { keys.remove(order.removeFirst()) }
+                return true
+            }
+        }
+
+        func clear() {
+            lock.withLock {
+                order.removeAll()
+                keys.removeAll()
+            }
         }
     }
 }
@@ -124,13 +231,17 @@ final class BrandLXMFExchange: @unchecked Sendable {
     private final class BLELink: BrandLXMFExchanger.Link {
         let mesh: BLEService
         init(_ mesh: BLEService) { self.mesh = mesh }
-        func sessionGeneration(for peerID: PeerID) -> UUID? { mesh.brandNoiseSessionGeneration(for: peerID) }
+        func session(for peerID: PeerID) -> BrandLXMFExchanger.Session? {
+            mesh.brandNoiseSession(for: peerID).map { .init(generation: $0.generation, remoteStaticKey: $0.remoteStaticKey) }
+        }
+        var localStaticKey: Data { mesh.brandNoiseStaticPublicKey() }
         func send(_ plaintext: Data, to peerID: PeerID, sessionGeneration: UUID) {
             mesh.brandSendNoisePlaintext(plaintext, to: peerID, sessionGeneration: sessionGeneration)
         }
     }
 
     /// Called by BLENoisePacketHandler on decrypted plaintext, before NoisePayloadType decoding.
+    /// Every version of the brand type stops here; only v2 is read.
     static func isExchange(_ plaintext: Data) -> Bool {
         plaintext.first == BrandLXMFAddressCodec.type
     }
@@ -149,27 +260,28 @@ final class BrandLXMFExchange: @unchecked Sendable {
     }
 
     private func offerToAll() {
-        guard let mesh, let own = BrandMesh.ownAddress else { return }
+        guard let mesh, let identity = BrandMesh.ownIdentity else { return }
         let link = BLELink(mesh)
         for peerID in mesh.getPeerNicknames().keys {
-            exchanger.offer(link, to: peerID, own: own)
+            exchanger.offer(link, to: peerID, identity: identity)
         }
     }
 
-    /// A peer's address, authenticated by the Noise session that decrypted it: bound to the
-    /// peer's Noise static key, then answered once for the current generation.
-    func received(_ plaintext: Data, from peerID: PeerID) {
-        guard let address = BrandLXMFAddressCodec.decode(plaintext), BrandLXMFAddressCodec.matches(address) else {
-            SecureLogger.warning("Dropping malformed LXMF address from \(peerID.id.prefix(8))…", category: .session)
-            return
-        }
+    /// A peer's address, decrypted by the session of `sessionGeneration`: checked against
+    /// that session's keys, bound to the peer's Noise static key, then answered once.
+    func received(_ plaintext: Data, from peerID: PeerID, sessionGeneration: UUID) {
         queue.async { [self] in
-            guard let mesh, let noiseKey = mesh.noiseSessionPublicKeyData(for: peerID) else { return }
+            guard let mesh else { return }
+            let link = BLELink(mesh)
+            guard let exchange = exchanger.receive(link, plaintext, from: peerID, generation: sessionGeneration) else {
+                SecureLogger.warning("Dropping LXMF address from \(peerID.id.prefix(8))…", category: .session)
+                return
+            }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard BrandMesh.shared.accept(address, forNoiseKey: noiseKey) else { return }
+                    guard BrandMesh.shared.accept(exchange) else { return }
                     self.queue.async {
-                        self.exchanger.offer(BLELink(mesh), to: peerID, own: BrandMesh.ownAddress)
+                        self.exchanger.offer(link, to: peerID, identity: BrandMesh.ownIdentity)
                     }
                 }
             }

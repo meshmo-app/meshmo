@@ -1,5 +1,4 @@
 import Combine
-import CryptoKit
 import Foundation
 
 /// One message of the public antenna room "Plus loin".
@@ -39,10 +38,7 @@ enum BrandRoomCodec {
 
     /// Our RNS public key: X25519 then Ed25519, from the 64-byte private identity.
     static func publicKey(identity: Data) throws -> Data {
-        let bytes = [UInt8](identity)
-        let agreement = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: bytes[0..<32])
-        let signing = try Curve25519.Signing.PrivateKey(rawRepresentation: bytes[32..<64])
-        return agreement.publicKey.rawRepresentation + signing.publicKey.rawRepresentation
+        try BrandRNSIdentity.publicKey(identity)
     }
 
     /// The nickname cut to 24 bytes without splitting a character.
@@ -75,8 +71,7 @@ enum BrandRoomCodec {
         guard identity.count == 64,
               let body = body(publicKey: try publicKey(identity: identity), id: id, timestamp: timestamp,
                               nickname: nickname, text: text) else { return nil }
-        let signing = try Curve25519.Signing.PrivateKey(rawRepresentation: identity.suffix(32))
-        return body + (try signing.signature(for: context + body))
+        return body + (try BrandRNSIdentity.sign(context + body, identity: identity))
     }
 
     /// Checks the version, every length and the author's signature.
@@ -90,8 +85,7 @@ enum BrandRoomCodec {
         guard nickLength <= maxNickname, (1...maxText).contains(textEnd - textStart) else { return nil }
         let body = Data(bytes[0..<textEnd])
         let publicKey = Data(bytes[25..<(25 + keySize)])
-        guard let signer = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey.suffix(32)),
-              signer.isValidSignature(Data(bytes[textEnd...]), for: context + body),
+        guard BrandRNSIdentity.verify(Data(bytes[textEnd...]), for: context + body, publicKey: publicKey),
               let nickname = String(bytes: bytes[headerSize..<textStart], encoding: .utf8),
               let text = String(bytes: bytes[textStart..<textEnd], encoding: .utf8) else { return nil }
         let id = UUID(uuid: (bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8],
@@ -108,9 +102,14 @@ enum BrandRoomCodec {
 final class BrandRoom: ObservableObject {
     static let shared = BrandRoom()
 
-    static let sendInterval: TimeInterval = 5
+    /// A full message takes about 3 s of airtime (SF 11, 250 kHz): one every 30 s keeps the
+    /// room under 10 % even without the antenna's own limit.
+    static let sendInterval: TimeInterval = 30
     static let authorLimit = 10
-    static let authorWindow: TimeInterval = 60
+    static let roomLimit = 30
+    static let rateWindow: TimeInterval = 60
+    /// An older message is refused, even once its id has left the memory of seen ids.
+    static let maxDelay: TimeInterval = 10 * 60
     static let seenCapacity = 1000
     static let shownCapacity = 500
     static let noticeDuration: TimeInterval = 5
@@ -125,6 +124,8 @@ final class BrandRoom: ObservableObject {
     @Published private(set) var blocked: Set<Data> = []
     @Published private(set) var notice: Notice?
     @Published private(set) var sending = false
+    /// When the antenna took our last message, for the 30 s spacing.
+    @Published private(set) var lastSent: Date?
 
     /// Our private identity, once the mesh runtime has loaded it.
     var identity: Data?
@@ -133,7 +134,7 @@ final class BrandRoom: ObservableObject {
     private var seen: [String] = []
     private var seenSet: Set<String> = []
     private var authorTimes: [Data: [Date]] = [:]
-    private var lastSent: Date?
+    private var roomTimes: [Date] = []
     private var pending: BrandRoomMessage?
 
     init(sendPacket: @escaping (Data) -> Void = { BrandPythonRuntime.shared.send(["cmd": "room_send", "data": $0.hexEncodedString()]) }) {
@@ -152,25 +153,44 @@ final class BrandRoom: ObservableObject {
         return .ready
     }
 
-    /// The states the composer shows before any attempt to send.
+    /// The states the composer shows before any attempt to send: sending stays off during
+    /// the 30 s wait, with a line that says so.
     static func blocksComposer(_ gate: Gate) -> Bool {
-        gate == .offline || gate == .preparing || gate == .tooLong
+        gate == .offline || gate == .preparing || gate == .tooLong || gate == .wait
     }
 
-    /// Name shown for a received message. Nicknames are not unique: one that would read as
-    /// ours gets the start of the author's address, and an empty one is replaced by it.
-    static func displayName(_ nickname: String, address: String, ownNickname: String?) -> String {
-        let scalars = nickname.unicodeScalars.filter { !($0.value < 0x20 || (0x7F...0x9F).contains($0.value)) }
+    /// Name shown for a received message. Control and format characters (Unicode Cc and Cf,
+    /// such as U+200B or U+202E) go. Nicknames are not unique: one equal, ignoring case, to
+    /// ours or to a name in `contactNames` gets the start of the author's address, and an
+    /// empty one is replaced by it.
+    static func displayName(_ nickname: String, address: String, ownNickname: String?, contactNames: [String] = []) -> String {
+        let scalars = nickname.unicodeScalars.filter {
+            ![Unicode.GeneralCategory.control, .format].contains($0.properties.generalCategory)
+        }
         let clean = String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
         let short = String(address.prefix(shortAddress))
         if clean.isEmpty { return short }
-        if let own = ownNickname, !own.isEmpty, clean == own || clean.hasPrefix(own + "#") { return "\(clean) (\(short))" }
+        let lowered = clean.lowercased()
+        let taken = ([ownNickname ?? ""] + contactNames).map { $0.lowercased() }.filter { !$0.isEmpty }
+        if taken.contains(where: { lowered == $0 || lowered.hasPrefix($0 + "#") }) { return "\(clean) (\(short))" }
         return clean
     }
 
     /// Name shown for any message of the room: ours, or its author's under the rules above.
-    static func author(of message: BrandRoomMessage, ownNickname: String) -> String {
-        message.isMine ? ownNickname : displayName(message.nickname, address: message.address.hex, ownNickname: ownNickname)
+    static func author(of message: BrandRoomMessage, ownNickname: String, contactNames: [String] = []) -> String {
+        message.isMine ? ownNickname
+            : displayName(message.nickname, address: message.address.hex, ownNickname: ownNickname, contactNames: contactNames)
+    }
+
+    /// Names a room nickname must not pass for: our favorites and the people in Bluetooth range.
+    static func contactNames() -> [String] {
+        let nearby = (BrandMesh.shared.transport.eventDelegate as? ChatViewModel)?.meshService.getPeerNicknames().values
+        return FavoritesPersistenceService.shared.favorites.values.map(\.peerNickname) + (nearby.map(Array.init) ?? [])
+    }
+
+    /// LXMF addresses of the blocked authors: their private messages by antenna are dropped too.
+    var blockedAddresses: Set<String> {
+        Set(blocked.map { BrandLXMFAddressCodec.deliveryHash($0).hexEncodedString() })
     }
 
     func attach(_ keychain: BrandMeshKeychain) {
@@ -178,20 +198,24 @@ final class BrandRoom: ObservableObject {
         blocked = Set(((try? keychain.roomBlocked()) ?? []).compactMap { Data(hexString: $0) })
     }
 
-    /// Applies the reception rules; true when the message is shown.
+    /// Applies the reception rules in the order of docs/PUBLIC-ROOM-ANTENNA.md; true when
+    /// the message is shown. Only a shown message counts against the limits.
     @discardableResult
     func receive(_ data: Data, now: Date = Date()) -> Bool {
         guard let decoded = BrandRoomCodec.decode(data) else { return false }
         let id = decoded.id.uuidString
-        guard remember(id), !blocked.contains(decoded.publicKey) else { return false }
-        var times = (authorTimes[decoded.publicKey] ?? []).filter { now.timeIntervalSince($0) < Self.authorWindow }
-        guard times.count < Self.authorLimit else { return false }
-        times.append(now)
-        authorTimes[decoded.publicKey] = times
         let text = decoded.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return false }
-        // A date in the future is brought back to the time of reception.
         let sent = Date(timeIntervalSince1970: TimeInterval(decoded.timestamp) / 1000)
+        guard !text.isEmpty, !seenSet.contains(id), now.timeIntervalSince(sent) <= Self.maxDelay,
+              !blocked.contains(decoded.publicKey) else { return false }
+        forgetOldTimes(now)
+        guard (authorTimes[decoded.publicKey]?.count ?? 0) < Self.authorLimit, roomTimes.count < Self.roomLimit else {
+            return false
+        }
+        remember(id)
+        authorTimes[decoded.publicKey, default: []].append(now)
+        roomTimes.append(now)
+        // A date in the future is brought back to the time of reception.
         show(BrandRoomMessage(id: id, timestamp: min(sent, now), publicKey: decoded.publicKey,
                               nickname: decoded.nickname, text: text, isMine: false))
         return true
@@ -246,7 +270,7 @@ final class BrandRoom: ObservableObject {
         notice = nil
     }
 
-    /// Hides this author's messages, now and later.
+    /// Hides this author's messages, now and later, in the room and by antenna in private.
     func block(_ publicKey: Data) {
         blocked.insert(publicKey)
         messages.removeAll { $0.publicKey == publicKey }
@@ -260,11 +284,21 @@ final class BrandRoom: ObservableObject {
         seen.removeAll()
         seenSet.removeAll()
         authorTimes.removeAll()
+        roomTimes.removeAll()
         lastSent = nil
         pending = nil
         sending = false
         notice = nil
         identity = nil
+    }
+
+    private func forgetOldTimes(_ now: Date) {
+        let recent = { (date: Date) in now.timeIntervalSince(date) < Self.rateWindow }
+        roomTimes = roomTimes.filter(recent)
+        authorTimes = authorTimes.compactMapValues { times in
+            let kept = times.filter(recent)
+            return kept.isEmpty ? nil : kept
+        }
     }
 
     @discardableResult

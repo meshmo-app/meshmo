@@ -1,15 +1,16 @@
 diff --git a/bitchat/Services/BLE/BLENoisePacketHandler.swift b/bitchat/Services/BLE/BLENoisePacketHandler.swift
-index 9314f66..9430014 100644
+index 9314f66..1f1eef6 100644
 --- a/bitchat/Services/BLE/BLENoisePacketHandler.swift
 +++ b/bitchat/Services/BLE/BLENoisePacketHandler.swift
-@@ -218,6 +218,13 @@ final class BLENoisePacketHandler {
+@@ -218,6 +218,14 @@ final class BLENoisePacketHandler {
              let decrypted = decryption.plaintext
              guard decrypted.count > 0 else { return }
  
 +            // Meshmo LXMF address exchange (Brand/BrandLXMFExchange.swift): a brand type
-+            // unknown to NoisePayloadType, never delivery-acked.
++            // unknown to NoisePayloadType, never delivery-acked. The generation names the
++            // session whose keys the signed address must match.
 +            if BrandLXMFExchange.isExchange(decrypted) {
-+                BrandLXMFExchange.shared.received(decrypted, from: peerID)
++                BrandLXMFExchange.shared.received(decrypted, from: peerID, sessionGeneration: decryption.sessionGeneration)
 +                return
 +            }
 +
@@ -17,19 +18,28 @@ index 9314f66..9430014 100644
              let payloadType = decrypted[0]
              let payloadData = decrypted.dropFirst()
 diff --git a/bitchat/Services/BLE/BLEService.swift b/bitchat/Services/BLE/BLEService.swift
-index a07e5d3..9118549 100644
+index a07e5d3..b4207d9 100644
 --- a/bitchat/Services/BLE/BLEService.swift
 +++ b/bitchat/Services/BLE/BLEService.swift
-@@ -1404,6 +1404,35 @@ final class BLEService: NSObject {
+@@ -1404,6 +1404,44 @@ final class BLEService: NSObject {
          noiseService.getPeerPublicKeyData(peerID)
      }
  
 +    /// Meshmo LXMF address exchange (Brand/BrandLXMFExchange.swift): the established
-+    /// Noise session generation with the peer, if any.
-+    func brandNoiseSessionGeneration(for peerID: PeerID) -> UUID? {
++    /// Noise session with the peer, if any, and the peer's static key in that session.
++    /// The generation is read before and after the key, so both belong to one session.
++    func brandNoiseSession(for peerID: PeerID) -> (generation: UUID, remoteStaticKey: Data)? {
 +        let normalizedPeerID = peerID.toShort()
-+        guard noiseService.hasEstablishedSession(with: normalizedPeerID) else { return nil }
-+        return noiseService.sessionGeneration(for: normalizedPeerID)
++        guard noiseService.hasEstablishedSession(with: normalizedPeerID),
++              let generation = noiseService.sessionGeneration(for: normalizedPeerID),
++              let key = noiseService.getPeerPublicKeyData(normalizedPeerID),
++              noiseService.sessionGeneration(for: normalizedPeerID) == generation else { return nil }
++        return (generation, key)
++    }
++
++    /// Meshmo LXMF address exchange: our Noise static public key.
++    func brandNoiseStaticPublicKey() -> Data {
++        noiseService.getStaticPublicKeyData()
 +    }
 +
 +    /// Meshmo LXMF address exchange: encrypts already-encoded Noise plaintext ([type][data])

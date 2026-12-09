@@ -24,6 +24,20 @@ private final class EventSink: TransportEventDelegate {
     }
 }
 
+/// A sink that says whether the conversation took the message, as ChatViewModel does.
+@MainActor
+private final class AcceptingSink: SynchronousMessageTransportEventDelegate {
+    var accepts = true
+    var messages: [BitchatMessage] = []
+
+    func didReceiveTransportEvent(_ event: TransportEvent) {}
+
+    func didReceiveTransportMessageSynchronously(_ message: BitchatMessage) -> Bool {
+        messages.append(message)
+        return accepts
+    }
+}
+
 @MainActor
 final class BrandMeshTests: XCTestCase {
     private let noiseKey = Data(repeating: 0xAB, count: 32)
@@ -56,6 +70,39 @@ final class BrandMeshTests: XCTestCase {
         XCTAssertTrue(message.isPrivate)
         XCTAssertEqual(message.senderPeerID, contact)
         XCTAssertEqual(message.sender, "Alice")
+    }
+
+    func testRouteLabelOnlyForAcceptedMessagesAndNoFutureDates() {
+        let (transport, _) = makeTransport()
+        let sink = AcceptingSink()
+        transport.eventDelegate = sink
+        sink.accepts = false
+        let duplicate = UUID().uuidString
+        transport.handle(["event": "received", "source": address, "message_id": duplicate, "text": "déjà reçu",
+                          "timestamp": 1_800_000_000.0])
+        XCTAssertEqual(sink.messages.count, 1)
+        XCTAssertNil(BrandRoutes.shared.records[duplicate], "Already delivered over Bluetooth: no antenna label")
+
+        sink.accepts = true
+        let fresh = UUID().uuidString
+        let before = Date()
+        transport.handle(["event": "received", "source": address, "message_id": fresh, "text": "salut",
+                          "timestamp": Date().timeIntervalSince1970 + 3600])
+        XCTAssertNotNil(BrandRoutes.shared.records[fresh])
+        let timestamp = try? XCTUnwrap(sink.messages.last?.timestamp)
+        XCTAssertLessThanOrEqual(timestamp ?? .distantFuture, Date())
+        XCTAssertGreaterThanOrEqual(timestamp ?? .distantPast, before.addingTimeInterval(-1), "Brought back to now")
+    }
+
+    func testRoomBlockAlsoDropsPrivateMessagesByAntenna() {
+        let transport = BrandLXMFTransport(sendCommand: { _ in }, nickname: { _ in nil }, isBlocked: { [address] in $0 == address })
+        let sink = EventSink()
+        transport.eventDelegate = sink
+        transport.setContacts([noiseKey.hexEncodedString(): address])
+        transport.handle(["event": "ready", "address": String(repeating: "f", count: 32)])
+        transport.handle(["event": "received", "source": address, "message_id": UUID().uuidString, "text": "salut",
+                          "timestamp": 1_800_000_000.0])
+        XCTAssertTrue(sink.messages.isEmpty)
     }
 
     func testReachabilityNeedsRuntimeContactAndPath() {
@@ -190,6 +237,17 @@ final class BrandMeshRuntimeTests: XCTestCase {
         return frames
     }
 
+    func testAddressOfABluetoothContactIsReportedNotOpened() async throws {
+        _ = try await Self.startRuntime()
+        let mesh = BrandMesh.shared
+        let key = Data(repeating: 0x5A, count: 32)
+        let publicKey = try BrandRNSIdentity.publicKey(Data((0..<64).map { UInt8($0) }))
+        let address = BrandLXMFAddress(destinationHash: BrandLXMFAddressCodec.deliveryHash(publicKey), publicKey: publicKey)
+        XCTAssertTrue(try mesh.bind(noiseKey: key, address: address.hex, publicKey: publicKey))
+        defer { try? mesh.unbind(noiseKey: key) }
+        guard case .linked = try mesh.openScanned(address) else { return XCTFail("Never opened silently") }
+    }
+
     func testAntennaReceivesEuropeanSettingsAndComesOnline() async throws {
         let address = try await Self.startRuntime()
         XCTAssertEqual(address.count, 32)
@@ -222,19 +280,27 @@ final class BrandMeshRuntimeTests: XCTestCase {
         XCTAssertEqual(settings[0x03], Data([22]), "power capped at 22 dBm")
         XCTAssertEqual(settings[0x04], Data([11]), "SF 11")
         XCTAssertEqual(settings[0x05], Data([5]), "CR 4/5")
+        XCTAssertEqual(settings[0x0B], Data([0x09, 0xC4]), "short-term airtime limit 25 %")
         XCTAssertEqual(settings[0x0C], Data([0x03, 0xE8]), "long-term airtime limit 10 %")
         XCTAssertEqual(settings[0x06], Data([0x01]), "radio on")
 
-        // The antenna confirms each setting, here in 3-byte chunks.
-        var reply = Data([0xC0, 0x08, 0x46, 0xC0])
-        for command: UInt8 in [0x01, 0x02, 0x03, 0x04, 0x05, 0x06] {
-            reply.append(contentsOf: [0xC0, command])
-            reply.append(settings[command] ?? Data())
-            reply.append(0xC0)
+        // The antenna confirms each setting, here in 3-byte chunks. Without both airtime
+        // limits the radio stays off line.
+        func confirm(_ commands: [UInt8]) {
+            var reply = Data([0xC0, 0x08, 0x46, 0xC0])
+            for command in commands {
+                reply.append(contentsOf: [0xC0, command])
+                reply.append(settings[command] ?? Data())
+                reply.append(0xC0)
+            }
+            stride(from: 0, to: reply.count, by: 3).forEach {
+                runtime.radioReceived(reply.subdata(in: $0..<min($0 + 3, reply.count)))
+            }
         }
-        stride(from: 0, to: reply.count, by: 3).forEach {
-            runtime.radioReceived(reply.subdata(in: $0..<min($0 + 3, reply.count)))
-        }
+        confirm([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0C])
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertFalse(states.contains("online"), "The short-term limit is not confirmed")
+        confirm([0x0B])
         for _ in 0..<100 where !states.contains("online") {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
@@ -331,64 +397,119 @@ final class BrandLXMFExchangeTests: XCTestCase {
         BrandLXMFAddress(destinationHash: Data(hexString: addressHex)!, publicKey: Data(hexString: publicKeyHex)!)
     }
 
+    // docs/LXMF-ADDRESS-EXCHANGE.md, "Vecteur de test (v2)": the same packet as Android's.
+    private let identity = Data((0..<64).map { UInt8($0) })
+    private let senderKey = Data((0x40..<0x60).map { UInt8($0) })
+    private let recipientKey = Data((0x60..<0x80).map { UInt8($0) })
+    private let vectorHex = "fa02fae321c442e3c9bdcd7a3e79d850e03c"
+        + "8f40c5adb68f25624ae5b214ea767a6ec94d829d3d7b5e1ad1ba6f3e2138285f"
+        + "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+        + "4270f5382eb79127559ca217473dbb4e271470a42e02c9faceb0bfb594712af4"
+        + "00db84ecc432f5a148a4fb87717992951336331e3117bf7658d02c39e7e31008"
+    private var vector: Data { Data(hexString: vectorHex)! }
+
     private final class Link: BrandLXMFExchanger.Link {
-        var generations: [PeerID: UUID] = [:]
+        var sessions: [PeerID: BrandLXMFExchanger.Session] = [:]
+        var localStaticKey: Data
         var sent: [(PeerID, Data)] = []
-        func sessionGeneration(for peerID: PeerID) -> UUID? { generations[peerID] }
+        init(localStaticKey: Data) { self.localStaticKey = localStaticKey }
+        func session(for peerID: PeerID) -> BrandLXMFExchanger.Session? { sessions[peerID] }
         func send(_ plaintext: Data, to peerID: PeerID, sessionGeneration: UUID) { sent.append((peerID, plaintext)) }
     }
 
-    func testDeliveryHashMatchesReticulum() {
+    func testDeliveryHashMatchesReticulum() throws {
         XCTAssertEqual(BrandLXMFAddressCodec.deliveryHash(address.publicKey).hexEncodedString(), addressHex)
+        XCTAssertEqual(try BrandRNSIdentity.publicKey(identity).hexEncodedString(), publicKeyHex)
         XCTAssertTrue(BrandLXMFAddressCodec.matches(address))
         let wrong = BrandLXMFAddress(destinationHash: Data(repeating: 0, count: 16), publicKey: address.publicKey)
         XCTAssertFalse(BrandLXMFAddressCodec.matches(wrong))
     }
 
-    func testEncodeDecodeRoundTrip() {
-        let wire = BrandLXMFAddressCodec.encode(address)
-        XCTAssertEqual(wire.count, 82)
-        XCTAssertEqual(wire.first, 0xFA)
-        XCTAssertEqual(wire[wire.startIndex + 1], 0x01)
-        XCTAssertEqual(BrandLXMFAddressCodec.decode(wire), address)
-        XCTAssertEqual(BrandLXMFAddressCodec.decode(wire)?.hex, addressHex)
-        XCTAssertTrue(BrandLXMFExchange.isExchange(wire))
+    func testReferenceVectorV2() throws {
+        XCTAssertEqual(vector.count, 146)
+        XCTAssertTrue(BrandLXMFExchange.isExchange(vector))
+        XCTAssertEqual(BrandLXMFAddressCodec.decode(vector, sender: senderKey, recipient: recipientKey), address)
+        // CryptoKit's signature differs from Reticulum's but carries the same binding.
+        let ours = try XCTUnwrap(BrandLXMFAddressCodec.encode(identity: identity, sender: senderKey, recipient: recipientKey))
+        XCTAssertEqual(ours.count, 146)
+        XCTAssertEqual(ours.prefix(82), vector.prefix(82))
+        XCTAssertEqual(BrandLXMFAddressCodec.decode(ours, sender: senderKey, recipient: recipientKey), address)
     }
 
-    func testDecodeRejectsWrongLengthVersionAndType() {
-        let wire = BrandLXMFAddressCodec.encode(address)
-        XCTAssertNil(BrandLXMFAddressCodec.decode(wire.prefix(81)))
-        XCTAssertNil(BrandLXMFAddressCodec.decode(wire + Data([0])))
-        XCTAssertNil(BrandLXMFAddressCodec.decode(Data()))
-        var version = wire
-        version[1] = 0x02
-        XCTAssertNil(BrandLXMFAddressCodec.decode(version))
-        var type = wire
+    func testExchangeIsBoundToTheSessionKeys() {
+        let other = Data(repeating: 0x11, count: 32)
+        XCTAssertNil(BrandLXMFAddressCodec.decode(vector, sender: other, recipient: recipientKey),
+                     "Replayed by a phone with another static key")
+        XCTAssertNil(BrandLXMFAddressCodec.decode(vector, sender: senderKey, recipient: other), "Meant for someone else")
+        XCTAssertNil(BrandLXMFAddressCodec.decode(vector, sender: recipientKey, recipient: senderKey))
+        var signature = vector
+        signature[145] ^= 1
+        XCTAssertNil(BrandLXMFAddressCodec.decode(signature, sender: senderKey, recipient: recipientKey))
+        var hash = vector
+        hash[2] ^= 1
+        XCTAssertNil(BrandLXMFAddressCodec.decode(hash, sender: senderKey, recipient: recipientKey))
+    }
+
+    func testVersionOneAndMalformedPacketsAreIgnored() {
+        let v1 = Data([0xFA, 0x01]) + address.destinationHash + address.publicKey
+        XCTAssertTrue(BrandLXMFExchange.isExchange(v1), "Kept away from BitChat's payload decoding")
+        XCTAssertFalse(BrandLXMFAddressCodec.isWellFormed(v1))
+        XCTAssertNil(BrandLXMFAddressCodec.decode(v1, sender: senderKey, recipient: recipientKey))
+        XCTAssertNil(BrandLXMFAddressCodec.decode(vector.prefix(145), sender: senderKey, recipient: recipientKey))
+        XCTAssertNil(BrandLXMFAddressCodec.decode(vector + Data([0]), sender: senderKey, recipient: recipientKey))
+        var type = vector
         type[0] = 0x01
-        XCTAssertNil(BrandLXMFAddressCodec.decode(type))
+        XCTAssertNil(BrandLXMFAddressCodec.decode(type, sender: senderKey, recipient: recipientKey))
         XCTAssertFalse(BrandLXMFExchange.isExchange(type))
         XCTAssertFalse(BrandLXMFExchange.isExchange(Data()))
     }
 
-    func testAddressLeavesOncePerPeerAndNoiseGeneration() {
+    func testAddressLeavesOncePerPeerAndNoiseGeneration() throws {
         let exchanger = BrandLXMFExchanger()
-        let link = Link()
+        let link = Link(localStaticKey: senderKey)
         let peerA = PeerID(str: "aaaaaaaaaaaaaaaa")
         let peerB = PeerID(str: "bbbbbbbbbbbbbbbb")
         let peerC = PeerID(str: "cccccccccccccccc")
-        link.generations = [peerA: UUID(), peerB: UUID()]
-        XCTAssertFalse(exchanger.offer(link, to: peerA, own: nil), "No identity yet")
-        XCTAssertFalse(exchanger.offer(link, to: peerC, own: address), "No session")
-        XCTAssertTrue(exchanger.offer(link, to: peerA, own: address))
-        XCTAssertFalse(exchanger.offer(link, to: peerA, own: address))
-        XCTAssertTrue(exchanger.offer(link, to: peerB, own: address))
-        link.generations[peerA] = UUID()
-        XCTAssertTrue(exchanger.offer(link, to: peerA, own: address), "New Noise generation")
-        XCTAssertFalse(exchanger.offer(link, to: peerA, own: address))
+        link.sessions = [peerA: .init(generation: UUID(), remoteStaticKey: recipientKey),
+                         peerB: .init(generation: UUID(), remoteStaticKey: Data(repeating: 2, count: 32))]
+        XCTAssertFalse(exchanger.offer(link, to: peerA, identity: nil), "No identity yet")
+        XCTAssertFalse(exchanger.offer(link, to: peerC, identity: identity), "No session")
+        XCTAssertTrue(exchanger.offer(link, to: peerA, identity: identity))
+        XCTAssertFalse(exchanger.offer(link, to: peerA, identity: identity))
+        XCTAssertTrue(exchanger.offer(link, to: peerB, identity: identity))
+        link.sessions[peerA] = .init(generation: UUID(), remoteStaticKey: recipientKey)
+        XCTAssertTrue(exchanger.offer(link, to: peerA, identity: identity), "New Noise generation")
+        XCTAssertFalse(exchanger.offer(link, to: peerA, identity: identity))
         XCTAssertEqual(link.sent.map(\.0), [peerA, peerB, peerA])
-        XCTAssertTrue(link.sent.allSatisfy { $0.1 == BrandLXMFAddressCodec.encode(address) })
+        XCTAssertEqual(BrandLXMFAddressCodec.decode(link.sent[0].1, sender: senderKey, recipient: recipientKey), address)
+        XCTAssertNil(BrandLXMFAddressCodec.decode(link.sent[1].1, sender: senderKey, recipient: recipientKey),
+                     "Each peer gets its own binding")
         exchanger.clear()
-        XCTAssertTrue(exchanger.offer(link, to: peerA, own: address), "A panic wipe forgets")
+        XCTAssertTrue(exchanger.offer(link, to: peerA, identity: identity), "A panic wipe forgets")
+    }
+
+    func testOneReceivedExchangePerPeerAndGeneration() throws {
+        let exchanger = BrandLXMFExchanger()
+        let link = Link(localStaticKey: recipientKey)
+        let peer = PeerID(str: "aaaaaaaaaaaaaaaa")
+        let generation = UUID()
+        link.sessions[peer] = .init(generation: generation, remoteStaticKey: Data(repeating: 0x11, count: 32))
+        XCTAssertNil(exchanger.receive(link, vector, from: peer, generation: generation),
+                     "The session's remote key differs from the signed one")
+        link.sessions[peer] = .init(generation: generation, remoteStaticKey: senderKey)
+        XCTAssertNil(exchanger.receive(link, vector, from: peer, generation: generation), "One try per generation")
+
+        let next = UUID()
+        XCTAssertNil(exchanger.receive(link, vector, from: peer, generation: next), "Not the live session")
+        link.sessions[peer] = .init(generation: UUID(), remoteStaticKey: senderKey)
+        let live = try XCTUnwrap(link.sessions[peer]?.generation)
+        XCTAssertNil(exchanger.receive(link, vector.prefix(10), from: peer, generation: live))
+        let received = try XCTUnwrap(exchanger.receive(link, vector, from: peer, generation: live),
+                                     "A malformed packet does not use up the generation")
+        XCTAssertEqual(received.address, address)
+        XCTAssertEqual(received.remoteStaticKey, senderKey)
+        XCTAssertEqual(received.localStaticKey, recipientKey)
+        XCTAssertNil(exchanger.receive(link, vector, from: peer, generation: live))
     }
 
     func testQrRoundTripAndRejections() {
@@ -561,21 +682,46 @@ final class BrandRoomTests: XCTestCase {
 
     func testReceptionRules() throws {
         let room = BrandRoom(sendPacket: { _ in })
-        let now = Date(timeIntervalSince1970: 1_900_000_000)
+        let now = Date(timeIntervalSince1970: 1_796_817_660)
+        let nowMs = UInt64(now.timeIntervalSince1970 * 1000)
         XCTAssertTrue(room.receive(vector, now: now))
         XCTAssertFalse(room.receive(vector, now: now), "Already seen")
-        let future = try message("plus tard", author: identity, timestamp: 2_000_000_000_000)
+        let future = try message("plus tard", author: identity, timestamp: nowMs + 3_600_000)
         XCTAssertTrue(room.receive(future, now: now))
         XCTAssertEqual(room.messages.last?.timestamp, now, "A future date becomes the time of reception")
 
+        let late = Data((0..<64).map { UInt8(100 + $0) })
+        XCTAssertFalse(room.receive(try message("ancien", author: late, timestamp: nowMs - 601_000), now: now),
+                       "More than 10 minutes late")
+        XCTAssertTrue(room.receive(try message("récent", author: late, timestamp: nowMs - 599_000), now: now))
+
         let chatty = Data((0..<64).map { UInt8(255 - $0) })
-        for index in 0..<10 { XCTAssertTrue(room.receive(try message("m\(index)", author: chatty), now: now)) }
-        XCTAssertFalse(room.receive(try message("eleventh", author: chatty), now: now), "10 per minute")
-        XCTAssertTrue(room.receive(try message("later", author: chatty), now: now.addingTimeInterval(61)))
+        for index in 0..<10 {
+            XCTAssertTrue(room.receive(try message("m\(index)", author: chatty, timestamp: nowMs), now: now))
+        }
+        XCTAssertFalse(room.receive(try message("eleventh", author: chatty, timestamp: nowMs), now: now), "10 per minute")
+        XCTAssertTrue(room.receive(try message("later", author: chatty, timestamp: nowMs + 61_000), now: now.addingTimeInterval(61)))
 
         room.block(try BrandRoomCodec.publicKey(identity: chatty))
+        XCTAssertEqual(room.blockedAddresses,
+                       [BrandLXMFAddressCodec.deliveryHash(try BrandRoomCodec.publicKey(identity: chatty)).hexEncodedString()])
         XCTAssertFalse(room.messages.contains { !$0.isMine && $0.text.hasPrefix("m") }, "Blocked messages disappear")
-        XCTAssertFalse(room.receive(try message("again", author: chatty), now: now.addingTimeInterval(200)))
+        XCTAssertFalse(room.receive(try message("again", author: chatty, timestamp: nowMs + 200_000),
+                                    now: now.addingTimeInterval(200)))
+    }
+
+    func testWholeRoomLimit() throws {
+        let room = BrandRoom(sendPacket: { _ in })
+        let now = Date(timeIntervalSince1970: 1_796_817_660)
+        let nowMs = UInt64(now.timeIntervalSince1970 * 1000)
+        // A new key costs nothing: past 30 messages a minute, even new authors wait.
+        let authors = (0..<32).map { index in Data((0..<64).map { UInt8((index * 7 + $0) & 0xFF) }) }
+        for author in authors.prefix(30) {
+            XCTAssertTrue(room.receive(try message("salut", author: author, timestamp: nowMs), now: now))
+        }
+        XCTAssertFalse(room.receive(try message("salut", author: authors[30], timestamp: nowMs), now: now), "30 per minute")
+        XCTAssertTrue(room.receive(try message("salut", author: authors[31], timestamp: nowMs + 60_000),
+                                   now: now.addingTimeInterval(60)))
     }
 
     func testSendingRules() throws {
@@ -596,10 +742,13 @@ final class BrandRoomTests: XCTestCase {
         XCTAssertNil(room.notice)
         XCTAssertTrue(room.messages.isEmpty, "Shown once the antenna has taken it")
         room.sent(true, now: now)
-        XCTAssertEqual(room.send("encore", nickname: "Léa", online: true, addressReady: true, now: now.addingTimeInterval(4)), .wait)
+        XCTAssertEqual(room.lastSent, now)
+        XCTAssertTrue(BrandRoom.blocksComposer(BrandRoom.gate("encore", online: true, addressReady: true, sinceLastSend: 29)),
+                      "Sending stays off during the wait")
+        XCTAssertEqual(room.send("encore", nickname: "Léa", online: true, addressReady: true, now: now.addingTimeInterval(29)), .wait)
         XCTAssertEqual(room.notice, .wait)
-        XCTAssertEqual(room.send("encore", nickname: "Léa", online: true, addressReady: true, now: now.addingTimeInterval(5)), .ready)
-        room.sent(false, now: now.addingTimeInterval(5))
+        XCTAssertEqual(room.send("encore", nickname: "Léa", online: true, addressReady: true, now: now.addingTimeInterval(30)), .ready)
+        room.sent(false, now: now.addingTimeInterval(30))
         XCTAssertEqual(room.notice, .failed)
         XCTAssertEqual(sent.count, 2)
         XCTAssertEqual(BrandRoomCodec.decode(sent[0])?.nickname, "Léa")
@@ -614,5 +763,12 @@ final class BrandRoomTests: XCTestCase {
         XCTAssertEqual(BrandRoom.displayName("Marius", address: address, ownNickname: "Marius"), "Marius (fae3)")
         XCTAssertEqual(BrandRoom.displayName("Marius#1", address: address, ownNickname: "Marius"), "Marius#1 (fae3)")
         XCTAssertEqual(BrandRoom.displayName("Mariuss", address: address, ownNickname: "Marius"), "Mariuss")
+        XCTAssertEqual(BrandRoom.displayName("L\u{200B}éa\u{FEFF}", address: address, ownNickname: "Marius"), "Léa",
+                       "Format characters (Cf) go")
+        XCTAssertEqual(BrandRoom.displayName("\u{202E}Marius", address: address, ownNickname: "Marius"), "Marius (fae3)")
+        XCTAssertEqual(BrandRoom.displayName("MARIUS", address: address, ownNickname: "Marius"), "MARIUS (fae3)")
+        XCTAssertEqual(BrandRoom.displayName("léa", address: address, ownNickname: "Marius", contactNames: ["Léa"]), "léa (fae3)",
+                       "A contact's name")
+        XCTAssertEqual(BrandRoom.displayName("Léo", address: address, ownNickname: "Marius", contactNames: ["Léa"]), "Léo")
     }
 }

@@ -33,11 +33,16 @@ import brand_rnode
 META_KEY = "passmot.message-id.v1"
 ADDRESS_LENGTH = 32
 PUBLIC_KEY_LENGTH = 64
+NOISE_KEY_LENGTH = 32
+BIND_CONTEXT = b"meshmo-lxmf-bind-v2"
 PATH_TIMEOUT = 180
 ANNOUNCE_INTERVAL = 30 * 60
 PATH_CHECK_INTERVAL = 30
 RESEND_ANNOUNCE_AFTER = 5 * 60
 ROOM_ASPECTS = ("meshmo", "room", "v1")
+# After a panic wipe, Reticulum and LXMF still run their own threads: their state paths
+# point under /dev/null, where no directory can be created, so nothing reaches the disk.
+WIPED_PATH = "/dev/null/meshmo-wiped"
 # Lowest announce stamp value Reticulum 1.6 accepts by default (DESTINATION_COST).
 DESTINATION_STAMP_VALUE = 23.5
 
@@ -71,12 +76,27 @@ def exchange_matches(destination_hash, public_key):
     return RNS.Destination.hash(identity, "lxmf", "delivery") == destination_hash
 
 
-def remember_exchange(destination_hash, public_key):
+def binding_valid(destination_hash, public_key, signature, sender, recipient):
+    """Checks the v2 exchange signature (docs/LXMF-ADDRESS-EXCHANGE.md) with Reticulum."""
+    if len(sender) != NOISE_KEY_LENGTH or len(recipient) != NOISE_KEY_LENGTH:
+        return False
+    identity = RNS.Identity(create_keys=False)
+    if not identity.load_public_key(public_key):
+        return False
+    return identity.validate(signature, BIND_CONTEXT + sender + recipient + destination_hash)
+
+
+def remember_exchange(destination_hash, public_key, proof=None):
     """Makes an address received in a Noise session reachable before any LoRa announce.
 
-    Same as Android (meshmo_lxmf.remember_exchange). Returns False when hash and key differ.
+    Same as Android (meshmo_lxmf.remember_exchange). Returns False when hash and key differ,
+    or when the exchange signature in `proof` does not verify. An address from a scanned
+    code or the Keychain comes without proof.
     """
     if not exchange_matches(destination_hash, public_key):
+        return False
+    if proof is not None and not binding_valid(destination_hash, public_key, bytes.fromhex(proof["signature"]),
+                                               bytes.fromhex(proof["sender"]), bytes.fromhex(proof["recipient"])):
         return False
     known = RNS.Identity.recall(destination_hash)
     # Keep an announce already heard for this key: it carries the stamp cost.
@@ -111,6 +131,7 @@ class Bridge:
         self._entry_points = (INPUT(self._command), INPUT(self._radio_input))
         self._radio_queue = queue.Queue()
         self.node = None
+        self.wiped = False
 
     def entry_points(self):
         return {name: ctypes.cast(function, ctypes.c_void_p).value
@@ -124,6 +145,8 @@ class Bridge:
         self._radio_write(bytes(data), len(data))
 
     def _command(self, pointer, length):
+        if self.wiped:
+            return
         try:
             request = json.loads(ctypes.string_at(pointer, length))
             handler = getattr(self, "on_" + request.pop("cmd"))
@@ -137,7 +160,7 @@ class Bridge:
     def _radio_reader(self):
         while True:
             data = self._radio_queue.get()
-            if self.node:
+            if self.node and not self.wiped:
                 self.node.rnode.receive(data)
 
     def on_start(self, storage, identity, settings):
@@ -151,11 +174,18 @@ class Bridge:
     def on_send(self, address, text, message_id):
         self.node.send(address, text, message_id)
 
-    def on_remember(self, address, public_key):
-        if remember_exchange(bytes.fromhex(address), bytes.fromhex(public_key)):
+    def on_remember(self, address, public_key, proof=None):
+        if remember_exchange(bytes.fromhex(address), bytes.fromhex(public_key), proof):
             self.node._check_paths({address})
         else:
-            self.emit("error", message="Exchanged LXMF address does not match its key")
+            self.emit("error", message="Exchanged LXMF address refused")
+
+    def on_wipe(self):
+        """Panic wipe: Reticulum stops for good in this process (see Node.wipe)."""
+        self.wiped = True
+        if self.node:
+            self.node.wipe()
+        self.emit("wiped")
 
     def on_watch(self, addresses):
         self.node.watch(addresses)
@@ -203,6 +233,7 @@ class Node:
         self.room_in.set_packet_callback(self._room_packet)
         self.room_out = RNS.Destination(None, RNS.Destination.OUT, RNS.Destination.PLAIN, *ROOM_ASPECTS)
         self.last_announce = 0
+        self.wiped = False
         self.aspect_filter = "lxmf.delivery"
         self.receive_path_responses = True
         RNS.Transport.register_announce_handler(self)
@@ -213,6 +244,8 @@ class Node:
         # The first announce needs a proof of work (value 23.5, about 1 to 2 minutes on one
         # core). Reticulum keeps it in the storage directory, so this happens once per identity.
         while self.local.stamp is None:
+            if self.wiped:
+                return
             time.sleep(1)
         self.bridge.emit("prepared")
 
@@ -228,7 +261,7 @@ class Node:
             self.announce()
 
     def _maintenance(self):
-        while True:
+        while not self.wiped:
             if time.monotonic() - self.last_announce >= ANNOUNCE_INTERVAL:
                 self.announce()
             self._check_watched()
@@ -240,6 +273,8 @@ class Node:
         self._check_paths(watched)
 
     def _check_paths(self, addresses):
+        if self.wiped:
+            return
         online = any(interface.online for interface in list(RNS.Transport.interfaces))
         for address in addresses:
             with self.lock:
@@ -259,8 +294,35 @@ class Node:
                 self.bridge.emit("path", address=address, known=known)
 
     def announce(self):
+        if self.wiped:
+            return
         self.last_announce = time.monotonic()
         self.router.announce(self.local.hash)
+
+    def wipe(self):
+        """Stops for good: no interface, no destination, no known identity, no disk."""
+        self.wiped = True
+        RNS.loglevel = RNS.LOG_NONE
+        for interface in list(RNS.Transport.interfaces):
+            try:
+                interface.detach()
+            except Exception:
+                pass
+            interface.online = False
+        RNS.Transport.interfaces.clear()
+        for destination in list(RNS.Transport.destinations):
+            RNS.Transport.deregister_destination(destination)
+        with self.lock:
+            self.watched.clear()
+            self.known_paths.clear()
+        RNS.Transport.path_table.clear()
+        RNS.Identity.known_destinations.clear()
+        RNS.Identity.known_ratchets.clear()
+        for name in ("storagepath", "cachepath", "resourcepath", "identitypath", "interfacepath"):
+            setattr(RNS.Reticulum, name, WIPED_PATH)
+        for name in ("storagepath", "ratchetpath", "messagepath"):
+            if hasattr(self.router, name):
+                setattr(self.router, name, WIPED_PATH)
 
     def watch(self, addresses):
         clean = {a for a in addresses if is_address(a)}
@@ -334,6 +396,8 @@ class Node:
                 delivery(False)
                 return
             destination = RNS.Destination(identity, RNS.Destination.OUT, RNS.Destination.SINGLE, "lxmf", "delivery")
+            # One packet without a link when the message fits. LXMessage.pack() itself turns
+            # a message over ENCRYPTED_PACKET_MAX_CONTENT into DIRECT, over a link.
             message = LXMF.LXMessage(destination, self.local, text, fields=fields,
                                      desired_method=LXMF.LXMessage.OPPORTUNISTIC)
             message.register_delivery_callback(lambda _: delivery(True))

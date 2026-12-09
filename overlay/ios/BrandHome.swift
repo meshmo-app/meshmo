@@ -341,7 +341,7 @@ struct BrandHomeView: View {
                     icon: roomIcon(systemName: "antenna.radiowaves.left.and.right", background: apricot, tint: ink),
                     title: String(localized: "brand.far_room.title", table: "Brand"),
                     preview: last.map {
-                        String.localizedStringWithFormat(format, BrandRoom.author(of: $0, ownNickname: mesh.transport.myNickname), $0.text)
+                        String.localizedStringWithFormat(format, BrandRoom.author(of: $0, ownNickname: mesh.transport.myNickname, contactNames: BrandRoom.contactNames()), $0.text)
                     } ?? String(localized: "brand.rooms.no_message", table: "Brand"),
                     time: last?.timestamp,
                     network: String(localized: "brand.antenna.title", table: "Brand"),
