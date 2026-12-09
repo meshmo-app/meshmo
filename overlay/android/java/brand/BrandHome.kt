@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import android.os.Build
 import android.app.ActivityManager
 import android.app.Activity
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.bitchat.android.ui.ConversationSummary
 import androidx.compose.runtime.rememberCoroutineScope
@@ -106,6 +107,8 @@ private val Apricot = Color(0xFFF3A46B)
 private val Ivory = Color(0xFFF6F3EC)
 private val InkOnPaper = Color(0xFF102C23)
 private val Rust = Color(0xFF9C4F1D)
+/** Longer than the slide that brings home over the room. */
+private const val HOME_COVERS_ROOM_MS = 600L
 
 /**
  * Passmot home: who is in range and the private conversations, drawn over the public room.
@@ -135,6 +138,12 @@ fun BrandHome(
                     .build()
             )
         }
+    }
+    // The room underneath leaves "Plus loin" once home covers it, so that messages heard
+    // by antenna meanwhile count as unread.
+    LaunchedEffect(Unit) {
+        delay(HOME_COVERS_ROOM_MS)
+        MeshmoRoomChat.close()
     }
     var pendingDelete by remember { mutableStateOf<ConversationSummary?>(null) }
     val density = LocalDensity.current
@@ -399,6 +408,10 @@ private fun PublicRoom(
     val channelMessages by viewModel.channelMessages.collectAsStateWithLifecycle()
     val current = (selected as? ChannelID.Location)?.channel
     fun lastOf(geohash: String) = channelMessages["geo:$geohash"]?.lastOrNull { it.sender != "system" }
+    val antenna by MeshmoLxmf.antenna.collectAsStateWithLifecycle()
+    val antennaRoomOnline by MeshmoLxmf.roomOnline.collectAsStateWithLifecycle()
+    val unread by viewModel.unreadChannelMessages.collectAsStateWithLifecycle()
+    val openRoom = { MeshmoRoomChat.close(); onOpenRoom() }
 
     Column {
         Text(
@@ -418,8 +431,23 @@ private fun PublicRoom(
             last = meshMessages.lastOrNull { it.sender != "system" },
             network = stringResource(R.string.brand_rooms_bluetooth, meshCount),
             networkColor = if (brandIsDark()) MaterialTheme.colorScheme.primary else Forest,
-            onClick = { viewModel.selectLocationChannel(ChannelID.Mesh); onOpenRoom() },
+            onClick = { viewModel.selectLocationChannel(ChannelID.Mesh); openRoom() },
         )
+        // "Plus loin", the public room carried by the antenna: only with an antenna linked
+        // (or, in debug builds, the local test interface).
+        if (antenna != null || antennaRoomOnline) {
+            RoomRow(
+                icon = brandAntennaIcon(),
+                iconBackground = Apricot,
+                iconTint = InkOnPaper,
+                title = stringResource(R.string.brand_far_room_title),
+                last = channelMessages[MeshmoRoomRules.CHANNEL]?.lastOrNull(),
+                network = stringResource(R.string.brand_antenna_title),
+                networkColor = if (brandIsDark()) Apricot else Rust,
+                unread = unread[MeshmoRoomRules.CHANNEL] ?: 0,
+                onClick = { MeshmoRoomChat.open(); onOpenRoom() },
+            )
+        }
         if (current != null && current.geohash !in bookmarks) {
             RoomRow(
                 icon = Icons.Outlined.Public,
@@ -429,7 +457,7 @@ private fun PublicRoom(
                 last = lastOf(current.geohash),
                 network = stringResource(R.string.brand_rooms_internet, counts[current.geohash] ?: 0),
                 networkColor = if (brandIsDark()) Apricot else Rust,
-                onClick = onOpenRoom,
+                onClick = openRoom,
             )
         }
         bookmarks.forEach { bookmark ->
@@ -442,7 +470,7 @@ private fun PublicRoom(
                 last = lastOf(bookmark),
                 network = stringResource(R.string.brand_rooms_internet, counts[bookmark] ?: 0),
                 networkColor = if (brandIsDark()) Apricot else Rust,
-                onClick = { locationManager.selectManual(GeohashChannel(level, bookmark)); onOpenRoom() },
+                onClick = { locationManager.selectManual(GeohashChannel(level, bookmark)); openRoom() },
             )
         }
     }
@@ -457,6 +485,7 @@ private fun RoomRow(
     last: BitchatMessage?,
     network: String,
     networkColor: Color = Forest,
+    unread: Int = 0,
     onClick: () -> Unit,
 ) {
     Column {
@@ -495,6 +524,7 @@ private fun RoomRow(
                     Text(text = shortTime(last.timestamp.time), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
                 Text(text = network, color = networkColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (unread > 0) UnreadBadge(unread)
             }
         }
         HorizontalDivider(
@@ -578,18 +608,7 @@ private fun ConversationRow(
                         fontWeight = if (unread > 0) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 }
-                if (unread > 0) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .heightIn(min = 22.dp)
-                            .widthIn(min = 22.dp)
-                            .background(Apricot, CircleShape)
-                            .padding(horizontal = 6.dp),
-                    ) {
-                        Text(unread.toString(), color = InkOnPaper, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
+                if (unread > 0) UnreadBadge(unread)
             }
         }
         if (showDivider) {
@@ -600,6 +619,21 @@ private fun ConversationRow(
                 modifier = Modifier.padding(start = 82.dp, end = 20.dp),
             )
         }
+    }
+}
+
+/** Count of unread messages on an apricot disc, for a conversation or a room. */
+@Composable
+private fun UnreadBadge(unread: Int) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .heightIn(min = 22.dp)
+            .widthIn(min = 22.dp)
+            .background(Apricot, CircleShape)
+            .padding(horizontal = 6.dp),
+    ) {
+        Text(unread.toString(), color = InkOnPaper, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 

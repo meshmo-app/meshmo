@@ -1,6 +1,6 @@
 # Dossier des stores
 
-Tout ce qu'il faut saisir dans App Store Connect et la Play Console pour Meshmo 1.0.0. Les textes respectent les limites de caractères de chaque champ (vérifiées par script le 2026-11-04). Rien n'est encore envoyé.
+Tout ce qu'il faut saisir dans App Store Connect et la Play Console pour Meshmo 1.0.0. Les textes respectent les limites de caractères de chaque champ (vérifiées par script le 2026-12-09, après l'ajout des antennes). Rien n'est encore envoyé.
 
 ## Liens
 
@@ -20,8 +20,8 @@ Le site et l'adresse e-mail doivent être en ligne avant l'envoi : Apple et Goog
 - **Nom** (30) : Meshmo
 - **Sous-titre** (30) : Messagerie sans réseau
 - **Catégorie** : Réseaux sociaux, secondaire Utilitaires
-- **Texte promotionnel** (170) : Festival, métro, zone blanche, coupure. Tes messages passent de téléphone en téléphone, par Bluetooth. Sans compte, sans numéro.
-- **Mots-clés** (100) : bluetooth,hors ligne,sans internet,chiffré,festival,métro,zone blanche,privé,anonyme,proximité
+- **Texte promotionnel** (170) : Festival, montagne, zone blanche, coupure. Tes messages passent de téléphone en téléphone, et bien plus loin avec une antenne. Sans compte, sans numéro.
+- **Mots-clés** (100) : bluetooth,hors ligne,sans internet,antenne,lora,chiffré,festival,zone blanche,randonnée,privé
 - **Description** :
 
 > Meshmo est une messagerie qui marche sans réseau. Tes messages passent de téléphone en téléphone, par Bluetooth, même sans Internet ni réseau mobile.
@@ -37,20 +37,23 @@ Le site et l'adresse e-mail doivent être en ligne avant l'envoi : Apple et Goog
 > LES SALONS
 > « Autour de moi » réunit les personnes à portée de Bluetooth. Par Internet, les salons du quartier, de la ville ou de la région permettent de parler aux gens de la zone sans montrer où tu es exactement.
 >
+> PLUS LOIN AVEC UNE ANTENNE
+> Relie une petite antenne radio à ton téléphone, en Bluetooth : tes messages portent alors à plusieurs kilomètres, toujours sans Internet. Les messages privés passent par l'antenne quand la personne n'est plus à portée de Bluetooth, et le salon « Plus loin » réunit toutes les antennes Meshmo à portée. L'antenne est un boîtier vendu à part, Meshmo fonctionne très bien sans.
+>
 > TOUT EFFACER EN UN GESTE
 > Trois appuis rapides sur le logo effacent tout de suite les messages, les clés et ton identité.
 >
 > COMPATIBLE BITCHAT
 > Meshmo est une version francophone de bitchat, un logiciel libre. Tu peux écrire aux personnes qui utilisent bitchat.
 >
-> Meshmo ne garantit pas qu'un message arrive : il ne voyage que s'il y a des téléphones pour le relayer. Ce n'est pas un service d'urgence.
+> Meshmo ne garantit pas qu'un message arrive : il ne voyage que s'il y a des téléphones ou des antennes pour le relayer. Ce n'est pas un service d'urgence.
 
 ## App Store, fiche en anglais
 
 - **Name** (30): Meshmo
 - **Subtitle** (30): Messages without a network
-- **Promotional text** (170): Festivals, the subway, dead zones, outages. Your messages pass from phone to phone over Bluetooth. No account, no phone number.
-- **Keywords** (100): bluetooth,offline,no internet,encrypted,mesh,festival,subway,private,anonymous,nearby,chat
+- **Promotional text** (170): Festivals, mountains, dead zones, outages. Your messages pass from phone to phone, and much further with an antenna. No account, no phone number.
+- **Keywords** (100): bluetooth,offline,no internet,mesh,lora,antenna,encrypted,festival,hiking,private,chat
 - **Description**:
 
 > Meshmo is a messenger that works without a network. Your messages pass from phone to phone over Bluetooth, even without the Internet or a mobile network.
@@ -66,20 +69,23 @@ Le site et l'adresse e-mail doivent être en ligne avant l'envoi : Apple et Goog
 > ROOMS
 > "Around me" gathers the people within Bluetooth range. Over the Internet, neighborhood, city and region rooms let you talk with people in the area without showing exactly where you are.
 >
+> FURTHER WITH AN ANTENNA
+> Link a small radio antenna to your phone over Bluetooth and your messages reach several kilometres, still without the Internet. Private messages go through the antenna when the other person is out of Bluetooth range, and the "Farther away" room gathers every Meshmo antenna in range. The antenna is a small device sold separately; Meshmo works fine without one.
+>
 > ERASE EVERYTHING IN ONE GESTURE
 > Three quick taps on the logo instantly erase messages, keys and your identity.
 >
 > WORKS WITH BITCHAT
 > Meshmo is a French-speaking take on bitchat, a free and open-source app. You can write to people who use bitchat.
 >
-> Meshmo does not guarantee that a message arrives: it only travels when there are phones to relay it. It is not an emergency service.
+> Meshmo does not guarantee that a message arrives: it only travels when there are phones or antennas to relay it. It is not an emergency service.
 
 ## Google Play, fiche
 
 | Champ | Français | Anglais |
 |---|---|---|
 | Titre (30) | Meshmo, messages sans réseau | Meshmo, offline messenger |
-| Description courte (80) | Tes messages passent de téléphone en téléphone, par Bluetooth. Sans compte. | Your messages pass from phone to phone over Bluetooth. No account. |
+| Description courte (80) | Messages sans Internet, par Bluetooth ou antenne radio. Sans compte. | Messages without the Internet, over Bluetooth or radio antenna. No account. |
 | Description complète | celle de l'App Store | celle de l'App Store |
 | Catégorie | Communication | Communication |
 
@@ -92,6 +98,8 @@ Réponse proposée : **Données non collectées.**
 Pourquoi : Meshmo n'a aucun serveur, aucune mesure d'audience et aucune publicité. Le nom, les clés et l'historique restent sur le téléphone. Les messages privés sont chiffrés de bout en bout.
 
 Point à confirmer avant l'envoi : les messages des salons par Internet partent vers des relais Nostr publics, gérés par des tiers, avec le code de la zone choisie (pas la position exacte). C'est l'utilisateur qui publie volontairement, et ni Meshmo ni un partenaire n'y accède. D'après la définition d'Apple (collecte = données accessibles au développeur ou à ses partenaires au-delà du traitement immédiat), cela reste « non collecté ». À comparer avec l'étiquette de bitchat sur l'App Store, qui fonctionne pareil (non vérifié).
+
+Antennes : les messages partent par radio vers les autres antennes, jamais vers un serveur Meshmo. Un message du salon « Plus loin » est diffusé en clair (salon public) et signé par la clé de son auteur ; un message privé par antenne est chiffré de bout en bout. Rien n'est accessible au développeur : la réponse « Données non collectées » ne change pas.
 
 ## Sécurité des données, Google Play (« Data safety »)
 
@@ -118,7 +126,7 @@ Résultat attendu : 17+ chez Apple (messagerie ouverte), une classification déc
 
 | Exigence | Dans Meshmo |
 |---|---|
-| Bloquer une personne | Oui, liste des personnes (iPhone) et actions d'un message (Android) |
+| Bloquer une personne | Oui, liste des personnes (iPhone) et actions d'un message (Android). Dans le salon « Plus loin », « Bloquer » sur chaque message, sur les 2 plateformes |
 | Signaler un contenu | Réglages, « Aide et signalement », qui ouvre la page Aide du site avec l'e-mail de contact |
 | Contact visible dans l'app | Réglages, « Écrire à l'équipe » |
 | Règles d'utilisation | Réglages, « Conditions d'utilisation » |
@@ -132,7 +140,9 @@ Résultat attendu : 17+ chez Apple (messagerie ouverte), une classification déc
 >
 > A short video showing two phones exchanging messages without Internet is linked here: [lien de la vidéo].
 >
-> Encryption: private messages use the Noise protocol (end-to-end). The app is a client of the open bitchat network (public domain).
+> Optional antenna: Meshmo can pair over Bluetooth with an optional LoRa radio (an RNode device such as a Heltec LoRa32 V4, sold separately) to reach several kilometres. This uses the open Reticulum network: private messages go end-to-end encrypted through the antenna, and the "Farther away" room is public. Every feature works without the antenna; the antenna screens can be opened from Settings > Network > Antenna. The demo video shows two phones exchanging messages through antennas with Bluetooth out of range.
+>
+> Encryption: private messages use the Noise protocol over Bluetooth and Reticulum/LXMF over the antenna (end-to-end in both cases). The app is a client of the open bitchat network (public domain).
 >
 > Users can block people, and report abuse from Settings > Help and reporting, which links to https://meshmo.app/en/help/ and contact@meshmo.app.
 
@@ -146,7 +156,10 @@ Pour les testeurs d'Apple, et pour Google (justification du service en arrière-
 4. Ouvrir « Autour de moi » et envoyer un message public, qui apparaît sur l'autre téléphone.
 5. Éteindre l'écran de l'Android, envoyer un message depuis l'iPhone : la notification arrive (service en arrière-plan).
 6. Montrer les réglages : « Aide et signalement », « Conditions d'utilisation ».
-7. Trois appuis sur le logo : tout est effacé.
+7. Relier une antenne Heltec à chaque téléphone (écran Antenne), puis éloigner les téléphones hors de portée Bluetooth (autre pièce ou autre bâtiment).
+8. Envoyer un message privé : la ligne « Remis · antenne » apparaît sous la bulle.
+9. Écrire dans le salon « Plus loin », le message apparaît sur l'autre téléphone.
+10. Trois appuis sur le logo : tout est effacé.
 
 Mettre la vidéo en ligne en « non répertoriée » (YouTube ou lien privé) et coller le lien dans les deux consoles.
 
@@ -154,7 +167,7 @@ Mettre la vidéo en ligne en « non répertoriée » (YouTube ou lien privé) et
 
 | Store | Taille | Nombre |
 |---|---|---|
-| App Store, iPhone 6,9 pouces | 1320 × 2868 | 3 à 6 |
+| App Store, iPhone 6,9 pouces | 1320 × 2868 | 3 à 10 |
 | Google Play, téléphone | 1080 × 1920 ou plus | 2 à 8 |
 
 Écrans proposés, avec de vraies conversations de test (prénoms fictifs) :
@@ -162,8 +175,9 @@ Mettre la vidéo en ligne en « non répertoriée » (YouTube ou lien privé) et
 1. Accueil « Le réseau, c’est nous. » avec trois conversations et « Autour de moi ».
 2. Une conversation privée avec bulles abricot.
 3. Le salon « Autour de moi » avec quelques messages.
-4. La page Infos, carte « Il passe de téléphone en téléphone ».
-5. Les réglages en mode sombre graphite.
+4. L'écran Antenne reliée (batterie, adresse longue portée).
+5. Une conversation privée avec « Remis · antenne » sous un message.
+6. La page Infos, carte « Il passe de téléphone en téléphone », ou les réglages en mode sombre graphite.
 
 Sur iPhone, une capture de l'iPhone 17 Pro Max a directement la bonne taille. Les mêmes captures serviront à la section « l'app en action » du site.
 
@@ -182,7 +196,7 @@ Ces autorisations viennent de bitchat (on ne touche pas au manifeste réseau). G
 
 | Démarche | Où | Délai |
 |---|---|---|
-| Déclaration de chiffrement (ANSSI), pour la France | App Store Connect, conformité à l'export | Plusieurs semaines, à lancer tôt |
+| Déclaration de chiffrement (ANSSI), pour la France | App Store Connect, conformité à l'export | Déclaration de Meshmo 1.0.0 acceptée le 2026-12-01 (dossier 35824395). Nouvelle déclaration pour Reticulum/LXMF à déposer avant l'envoi (préparée, non déposée) |
 | Statut de professionnel ou particulier (DSA) | App Store Connect et Play Console | Quelques minutes |
 | Groupe d'apps `group.app.meshmo` | developer.apple.com | Quelques minutes, débloque l'identifiant définitif |
 | Clé de signature Android et signature par Google Play | Mac, puis Play Console | Une heure |

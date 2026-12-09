@@ -1,0 +1,72 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatHeader.kt b/app/src/main/java/com/bitchat/android/ui/ChatHeader.kt
+--- a/app/src/main/java/com/bitchat/android/ui/ChatHeader.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatHeader.kt
+@@ -657,6 +657,9 @@
+     val colorScheme = MaterialTheme.colorScheme
+ 
+     when {
++        // Passmot: the public antenna room "Plus loin" (brand/BrandHeaders.kt).
++        com.bitchat.android.brand.MeshmoRoomRules.isRoom(currentChannel) ->
++            com.bitchat.android.brand.BrandFarRoomHeader(height = ChatHeaderHeight, onBack = onShowAppInfo)
+         currentChannel != null -> {
+             // Channel header
+             ChannelHeader(
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+--- a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+@@ -261,7 +261,8 @@
+ 
+     // Determine whether to show media buttons (only hide in geohash location chats)
+     val showMediaButtons = when {
+-        currentChannel != null -> true
++        // Passmot: the public antenna room is text only.
++        currentChannel != null -> !com.bitchat.android.brand.MeshmoRoomRules.isRoom(currentChannel)
+         else -> selectedLocationChannel !is com.bitchat.android.geohash.ChannelID.Location
+     }
+ 
+@@ -767,6 +768,8 @@
+                 HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
+             }
+         }
++        // Passmot: who reads the antenna room, or why a message cannot leave (brand/BrandFarRoom.kt).
++        com.bitchat.android.brand.BrandFarRoomNotice(currentChannel, messageText.text)
+         MessageInput(
+             value = messageText,
+             onValueChange = onMessageTextChange,
+@@ -939,8 +942,8 @@
+         )
+     }
+     
+-    // User action sheet
+-    if (showUserSheet) {
++    // User action sheet. Passmot: the antenna room has its own (brand/BrandFarRoom.kt).
++    if (showUserSheet && !com.bitchat.android.brand.brandFarRoomUserSheet(selectedMessageForSheet, viewModel, onUserSheetDismiss)) {
+         ChatUserSheet(
+             isPresented = showUserSheet,
+             onDismiss = onUserSheetDismiss,
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+--- a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+@@ -937,6 +937,8 @@
+             onAccepted(false)
+             return
+         }
++        // Passmot: the public antenna room sends by antenna only, never on the mesh (brand/MeshmoRoom.kt).
++        if (com.bitchat.android.brand.MeshmoRoomChat.intercept(content, onAccepted)) return
+         
+         // Check for commands
+         if (content.startsWith("/")) {
+diff --git a/app/src/main/java/com/bitchat/android/ui/InputComponents.kt b/app/src/main/java/com/bitchat/android/ui/InputComponents.kt
+--- a/app/src/main/java/com/bitchat/android/ui/InputComponents.kt
++++ b/app/src/main/java/com/bitchat/android/ui/InputComponents.kt
+@@ -586,7 +586,9 @@
+                 if (showSend) {
+                     SendButton(
+                         isAccented = latestSelectedPeer.value != null || latestChannel.value != null,
+-                        onSend = onSend
++                        onSend = onSend,
++                        // Passmot: off while the antenna room cannot take this text (brand/BrandFarRoom.kt).
++                        enabled = com.bitchat.android.brand.brandFarRoomCanSend(currentChannel, value.text)
+                     )
+                 } else {
+                     Row(verticalAlignment = Alignment.CenterVertically) {

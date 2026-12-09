@@ -45,6 +45,19 @@ object MeshmoLxmf {
 
     data class Incoming(val contact: String, val id: String, val text: String, val timeMs: Long)
 
+    /** A verified message of the public antenna room. [publicKey] is 128 hex digits. */
+    data class RoomMessage(
+        val id: String,
+        val publicKey: String,
+        val address: String,
+        val nickname: String,
+        val text: String,
+        val timeMs: Long,
+    )
+
+    /** Outcome of [postRoom], from the result codes of meshmo_room.py. */
+    enum class RoomPost { SENT, TOO_SOON, TOO_LONG, NOT_READY, FAILED }
+
     /** The linked radio: its Bluetooth address and the name it advertised. */
     data class Antenna(val address: String, val name: String?)
 
@@ -66,6 +79,8 @@ object MeshmoLxmf {
     /** This phone's address and Reticulum public key while running, for the address exchange. */
     @Volatile private var ownAddress: MeshmoLxmfAddress? = null
     private val pending = ConcurrentHashMap<String, String>()
+    /** Public keys blocked in the public antenna room; null until read from the store. */
+    @Volatile private var roomBlocked: Set<String>? = null
     private val buffered = ArrayDeque<Incoming>()
 
     private val _engine = MutableStateFlow(Engine.STOPPED)
@@ -76,6 +91,7 @@ object MeshmoLxmf {
     private val _radioStats = MutableStateFlow(RadioStats())
     private val _searchingSince = MutableStateFlow<Long?>(null)
     private val _restartNeeded = MutableStateFlow(false)
+    private val _roomOnline = MutableStateFlow(false)
     val engine: StateFlow<Engine> = _engine
     /** This phone's LXMF address (32 hex digits) while running. */
     val address: StateFlow<String?> = _address
@@ -89,11 +105,15 @@ object MeshmoLxmf {
     val searchingSince: StateFlow<Long?> = _searchingSince
     /** The chosen radio cannot be used until the app process restarts. */
     val restartNeeded: StateFlow<Boolean> = _restartNeeded
+    /** True while a message posted in the public antenna room can reach the air. */
+    val roomOnline: StateFlow<Boolean> = _roomOnline
 
     /** (contact, message id, delivered). */
     @Volatile var onDelivery: ((String, String, Boolean) -> Unit)? = null
     /** Returns false when the message could not be taken; it is then kept for later. */
     @Volatile private var receiver: ((Incoming) -> Boolean)? = null
+    /** Messages of the public antenna room, already verified and not from a blocked author. */
+    @Volatile var onRoomMessage: ((RoomMessage) -> Unit)? = null
 
     data class Options(val debugTcpPort: Int? = null, val rnodeDevice: String? = null) {
         val enabled get() = debugTcpPort != null || rnodeDevice != null
@@ -200,6 +220,7 @@ object MeshmoLxmf {
                 if (_searchingSince.value == null) _searchingSince.value = SystemClock.elapsedRealtime()
             else -> _searchingSince.value = null
         }
+        _roomOnline.value = _engine.value == Engine.RUNNING && (radio == Radio.ONLINE || debugTcp)
         publishStats()
     }
 
@@ -386,6 +407,46 @@ object MeshmoLxmf {
         return lxmfOnly
     }
 
+    /**
+     * Posts [text] in the public antenna room under [nickname]. [messageId] is a UUID.
+     * [done] runs on the transport thread.
+     */
+    fun postRoom(text: String, nickname: String, messageId: String, done: (RoomPost) -> Unit) = worker.execute {
+        val running = peer
+        val result = if (running == null || !_roomOnline.value) RoomPost.NOT_READY else runCatching {
+            when (running.callAttr("room_post", text, nickname, messageId)?.toString()) {
+                "sent" -> RoomPost.SENT
+                "too_soon" -> RoomPost.TOO_SOON
+                "too_long" -> RoomPost.TOO_LONG
+                "not_ready" -> RoomPost.NOT_READY
+                else -> RoomPost.FAILED
+            }
+        }.onFailure { Log.w(TAG, "Room post rejected: ${it.message}") }.getOrDefault(RoomPost.FAILED)
+        done(result)
+    }
+
+    /**
+     * Blocked authors of the public antenna room, read once from the store. Null while the
+     * store cannot be read. Blocking: call off the main thread.
+     */
+    private fun blockedRoomAuthors(keys: MeshmoLxmfStore?): Set<String>? =
+        roomBlocked ?: synchronized(this) {
+            roomBlocked ?: keys?.let {
+                runCatching { it.blockedRoomAuthors().keys.toSet() }
+                    .onFailure { e -> Log.e(TAG, "Cannot read the room block list", e) }
+                    .getOrNull()
+            }?.also { roomBlocked = it }
+        }
+
+    /** Blocks the author behind [publicKey] in the public antenna room. Blocking. */
+    fun blockRoomAuthor(context: Context, publicKey: String, nickname: String): Boolean {
+        val keys = store(context)
+        val known = blockedRoomAuthors(keys) ?: return false
+        if (!keys.blockRoomAuthor(publicKey, nickname)) return false
+        synchronized(this) { roomBlocked = (roomBlocked ?: known) + publicKey }
+        return true
+    }
+
     /** Sets the conversation sink and hands it any messages that arrived without one. */
     fun setReceiver(handler: ((Incoming) -> Boolean)?) {
         receiver = handler
@@ -435,6 +496,9 @@ object MeshmoLxmf {
         synchronized(buffered) { buffered.clear() }
         MeshmoLxmfExchange.forget()
         MeshmoRoutes.forget()
+        // The block list goes with the preferences below; start again from an empty one.
+        roomBlocked = emptySet()
+        MeshmoRoomChat.forget()
         withTimeoutOrNull(WIPE_TIMEOUT_MS) {
             val done = java.util.concurrent.CompletableFuture<Unit>()
             worker.execute { runCatching { shutdownOnWorker() }; done.complete(Unit) }
@@ -463,6 +527,18 @@ object MeshmoLxmf {
             // Only linked addresses reach a conversation; anything else is dropped.
             val contact = store?.contact(source) ?: return
             deliverIncoming(Incoming(contact, id, text, time))
+        }
+
+        /**
+         * A message of the public antenna room, verified by meshmo_room.py. The address is
+         * derived again here, and blocked authors stop here.
+         */
+        @Keep fun roomMessage(id: String, publicKey: String, address: String, nickname: String, text: String, time: Long) {
+            if (!MeshmoRoomRules.isPublicKey(publicKey)) return
+            if (MeshmoLxmfAddressCodec.hex(MeshmoLxmfAddressCodec.deliveryHash(hexBytes(publicKey))) != address) return
+            // Without a readable block list nothing is shown.
+            if (blockedRoomAuthors(store)?.contains(publicKey) != false) return
+            onRoomMessage?.invoke(RoomMessage(id, publicKey, address, nickname, text, time))
         }
 
         @Keep fun status(stampReady: Boolean, radio: String) {

@@ -66,6 +66,32 @@ states the mockup does not draw (pairing in progress, errors, confirmation, QR p
 | `brand_route_antenna_pending` | En route par antenne… | On its way by antenna… | Conversation, under my message | mockup |
 | `brand_dm_status_antenna` | Chiffré de bout en bout · par antenne | End-to-end encrypted · by antenna | Conversation, header subtitle | mockup |
 
+## Public room
+
+Room "Plus loin" (`docs/PUBLIC-ROOM-ANTENNA.md`). The mockup only draws its row on home: every
+other line is marked "added".
+
+| Key | French | English | Where | Source |
+|---|---|---|---|---|
+| `brand_far_room_title` | Plus loin | Farther away | Home, row in "Salons"; room header title | mockup |
+| `brand_far_room_subtitle` | Salon public · par antenne | Public room · by antenna | Room header, under the title | added |
+| `brand_far_room_reminder` | Visible par toutes les antennes Meshmo à portée. | Visible to every Meshmo antenna in range. | Room, line above the composer | added |
+| `brand_far_room_too_long` | Message trop long pour l’antenne. Raccourcis-le. | Message too long for the antenna. Shorten it. | Room, above the composer, over 240 UTF-8 bytes | added |
+| `brand_far_room_offline` | Antenne hors de portée | Antenna out of range | Room, above the composer, antenna not online | added |
+| `brand_far_room_wait` | Attends 5 secondes entre 2 messages. | Wait 5 seconds between 2 messages. | Room, above the composer, send refused by the 5 s spacing | added |
+| `brand_far_room_no_commands` | Les commandes ne marchent pas dans ce salon. | Commands do not work in this room. | Room, above the composer, text starting with "/" | added |
+| `brand_far_room_failed` | Le message n’est pas parti. Réessaie. | The message was not sent. Try again. | Room, above the composer, the antenna refused the message | added |
+| `brand_far_room_copy` | Copier le message | Copy message | Sheet of a message | added |
+| `brand_far_room_write_private` | Écrire en privé | Write privately | Sheet of a received message | added |
+| `brand_far_room_write_private_hint` | Par antenne, chiffré de bout en bout | By antenna, end-to-end encrypted | Sheet of a received message, under "Écrire en privé" | added |
+| `brand_far_room_block` | Bloquer | Block | Sheet of a received message | added |
+| `brand_far_room_block_hint` | Tu ne verras plus ses messages dans ce salon. | You will no longer see their messages in this room. | Sheet of a received message, under "Bloquer" | added |
+
+The row and the room also reuse `brand_antenna_title` (Antenne, right label of the row),
+`brand_rooms_no_message` (Pas encore de message), `brand_antenna_address_preparing`
+(Préparation de ton adresse…, above the composer while the address is not ready) and
+`brand_header_back_home`.
+
 ## Reused existing strings
 
 | Key | French | Where |

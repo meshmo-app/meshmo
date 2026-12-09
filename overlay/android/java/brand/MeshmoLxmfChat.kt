@@ -62,6 +62,7 @@ object MeshmoLxmfChat {
             }
             true
         }
+        MeshmoRoomChat.attach(vm, messageManager, state)
         MeshmoLxmf.loadAntenna(app)
         MeshmoLxmf.startIfConfigured(app)
         MeshmoLxmfExchange.start()

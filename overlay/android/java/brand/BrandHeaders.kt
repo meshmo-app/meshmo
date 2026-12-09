@@ -80,6 +80,42 @@ fun BrandRoomHeader(
 }
 
 /**
+ * Header of the public antenna room "Plus loin": back to home, the antenna mark, the room
+ * name and how it travels. The room has no selector and no people list.
+ */
+@Composable
+fun BrandFarRoomHeader(height: Dp, onBack: () -> Unit) {
+    HeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back_home), actions = {}) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(38.dp)
+                .background(Color(0xFFF3A46B), CircleShape),
+        ) {
+            Icon(brandAntennaIcon(), contentDescription = null, tint = Color(0xFF102C23), modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.brand_far_room_title),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = stringResource(R.string.brand_far_room_subtitle),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
  * Private conversation header: back, the person's note, name and connection state.
  * Tapping the note or the name opens [onShowDetails] (security verification), as on iOS.
  */

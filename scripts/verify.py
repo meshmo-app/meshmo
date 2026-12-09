@@ -36,6 +36,8 @@ ALLOWED={
     'app/src/test/kotlin/com/bitchat/android/brand/MeshmoLxmfExchangeTest.kt',
     # Antenna screens (0031): brand UI only; display hooks in files already listed below.
     'app/src/test/kotlin/com/bitchat/android/brand/MeshmoAntennaTest.kt',
+    # Public antenna room (0032): send, composer, header and sheet hooks in files already listed.
+    'app/src/test/kotlin/com/bitchat/android/brand/MeshmoRoomTest.kt',
     *[ANDROID_PACKAGE+p for p in ['ui/theme/Theme.kt','onboarding/PermissionExplanationScreen.kt',
        'util/AppConstants.kt','ui/NotificationManager.kt','ui/theme/ChatVisualTokens.kt','ui/theme/Typography.kt','ui/MessageComponents.kt','ui/media/MediaBubbleShell.kt','core/ui/component/button/BitChatBrandButton.kt','ui/ChatScreen.kt','ui/AboutSections.kt','ui/ChatHeader.kt','ui/MeshPeerListSheet.kt','ui/theme/ThemePreference.kt','ui/CommandProcessor.kt','ui/PrivateChatManager.kt','ui/GeohashViewModel.kt','ui/AboutSheet.kt','ui/LocationNotesSheetPresenter.kt','BitchatApplication.kt','ui/VerificationSheet.kt','ui/InputComponents.kt','ui/media/AudioMessageItem.kt','service/MeshForegroundService.kt','util/ApkDownloadSource.kt','util/GitHubReleaseClient.kt','ui/SecurityVerificationSheet.kt','ui/media/FileMessageItem.kt','ui/media/WaveformViews.kt','ui/media/FileSendingAnimation.kt','ui/media/RealtimeScrollingWaveform.kt','ui/VoiceInputComponents.kt']],
     ANDROID_PACKAGE+'brand/*.kt',
@@ -103,7 +105,7 @@ def verify(platform,dest,cfg):
         # Pinned Reticulum stack; Python sources stay limited to the Meshmo overlay.
         assert 'install("rns==1.6.2")' in build and 'install("lxmf==1.3.2")' in build
         python=sorted(str(f.relative_to(dest/'app/src/main/python')) for f in (dest/'app/src/main/python').rglob('*') if f.is_file())
-        assert python==['jnius/__init__.py','meshmo_lxmf.py','meshmo_rnode.py','usb4a/__init__.py','usb4a/usb.py','usbserial4a/__init__.py'], f'Unexpected Python sources: {python}'
+        assert python==['jnius/__init__.py','meshmo_lxmf.py','meshmo_rnode.py','meshmo_room.py','usb4a/__init__.py','usb4a/usb.py','usbserial4a/__init__.py'], f'Unexpected Python sources: {python}'
         for rel in ['app/src/debug/res','app/src/release/res','app/src/main/res']:
             for f in (dest/rel).glob('values*/strings.xml'):
                 ET.parse(f)

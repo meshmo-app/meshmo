@@ -45,6 +45,7 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
         private const val LINK_PREFIX = "link."
         private const val ROUTE_PREFIX = "route."
         private const val SCANNED_PREFIX = "scanned."
+        private const val ROOM_BLOCK_PREFIX = "roomblock."
         private const val MAX_RNODE_NAME = 40
         private val bluetoothAddress = Regex("([0-9A-F]{2}:){5}[0-9A-F]{2}")
 
@@ -120,6 +121,25 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
             else runCatching { address to Base64.decode(value, Base64.NO_WRAP) }.getOrNull()
         }.toMap()
     }
+
+    /**
+     * Blocks an author of the public antenna room, known by their public key (128 hex
+     * digits). [nickname] is kept for display only.
+     */
+    fun blockRoomAuthor(publicKey: String, nickname: String): Boolean {
+        if (!MeshmoRoomRules.isPublicKey(publicKey)) return false
+        return prefs.edit().putString(ROOM_BLOCK_PREFIX + publicKey, nickname).commit()
+    }
+
+    fun unblockRoomAuthor(publicKey: String): Boolean =
+        prefs.edit().remove(ROOM_BLOCK_PREFIX + publicKey).commit()
+
+    /** Blocked authors of the public antenna room: public key to the nickname seen when blocking. */
+    @Synchronized
+    fun blockedRoomAuthors(): Map<String, String> =
+        prefs.all.mapNotNull { (key, value) ->
+            if (key.startsWith(ROOM_BLOCK_PREFIX) && value is String) key.removePrefix(ROOM_BLOCK_PREFIX) to value else null
+        }.toMap()
 
     /** Delivery routes by message id, as written by [MeshmoRoutes]. */
     @Synchronized

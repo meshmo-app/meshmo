@@ -23,6 +23,7 @@ import LXMF
 import RNS
 
 import meshmo_rnode
+import meshmo_room
 
 META_KEY = "passmot.message-id.v1"
 DEBUG_TCP_HOST = "127.0.0.1"
@@ -157,6 +158,8 @@ class Peer:
         self.local = self.router.register_delivery_identity(self.identity)
         self.address = self.local.hash.hex()
         self.router.register_delivery_callback(self._receive)
+        # Public antenna room (docs/PUBLIC-ROOM-ANTENNA.md), on from the start of the transport.
+        self.room = meshmo_room.Room(self.identity, self._room_received)
         self._status = None
         self._stats = None
         threading.Thread(target=self._run, daemon=True, name="MeshmoLxmfStatus").start()
@@ -242,6 +245,20 @@ class Peer:
         text = message.content.decode("utf-8", errors="replace")
         self.callback.received(message.source_hash.hex(), received_id(message), text,
                                int(message.timestamp * 1000))
+
+    def _room_received(self, message):
+        if self.stopped.is_set():
+            return
+        # The public key crosses to Kotlin as hex.
+        self.callback.roomMessage(message.id, message.public_key.hex(), message.address,
+                                  message.nickname, message.text, message.timestamp)
+
+    def room_post(self, text, nickname, message_id):
+        """Posts in the public room; returns a meshmo_room result code."""
+        # Posting shows this phone's address, so it waits until the address can be announced.
+        if self.stopped.is_set() or not self.stamp_ready():
+            return meshmo_room.NOT_READY
+        return self.room.post(text, nickname, message_id)
 
     def send(self, address, text, message_id):
         if not valid_address(address):
