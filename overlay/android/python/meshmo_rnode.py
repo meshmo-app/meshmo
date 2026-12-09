@@ -1,0 +1,223 @@
+"""RNode interface whose byte stream is supplied by the Android app.
+
+RNS.Interfaces.Android.RNodeInterface implements the whole RNode protocol: KISS
+framing, device detection, radio setup and validation, the read loop and airtime
+limits. It talks to the device through the object it keeps in ``self.serial``.
+Its own Bluetooth paths depend on ``able`` and pyjnius, which do not run under
+Chaquopy, so ``open_port()`` is replaced here to install a stream implemented in
+Kotlin (``MeshmoRNodeLink``, Bluetooth LE). A USB transport can be added later as
+another Kotlin object with the same five methods; nothing in this file depends on
+the medium.
+
+Kotlin stream contract (all methods called from Python threads):
+    open(timeout_ms) -> bool   connect if needed, block until ready or timeout
+    isConnected() -> bool
+    read() -> byte[]           non-blocking, returns what has arrived (maybe empty)
+    write(byte[]) -> int       bytes accepted, or -1 when the write was rejected
+    close()                    drop the current connection; open() may reconnect
+
+The approach follows the one used by Columba (columba_rnode_interface.py,
+MPL-2.0); this file is an independent, smaller implementation.
+"""
+import threading
+import time
+
+import RNS
+from RNS.Interfaces.Android.RNodeInterface import RNodeInterface
+from RNS.Interfaces.Interface import Interface
+
+INTERFACE_TYPE = "MeshmoRNodeInterface"
+
+# Highest transmit power Meshmo ever asks a radio for, in dBm. The Kotlin side
+# owns the fixed European profile; this is a second, independent ceiling.
+MAX_TX_POWER_DBM = 22
+
+# Reticulum configuration keys of the radio profile, as read by RNodeInterface.
+RADIO_KEYS = ("frequency", "bandwidth", "txpower", "spreadingfactor", "codingrate",
+              "airtime_limit_long", "airtime_limit_short")
+
+RECONNECT_MIN_S = 2.5
+RECONNECT_MAX_S = 60.0
+
+_stream_lock = threading.Lock()
+_stream = None
+
+
+def attach_stream(stream):
+    """Register the Kotlin stream used by the next interface that opens its port."""
+    global _stream
+    with _stream_lock:
+        _stream = stream
+
+
+def current_stream():
+    with _stream_lock:
+        return _stream
+
+
+def check_radio(radio):
+    """Validate a radio profile dict and return it with normalised values."""
+    missing = [key for key in RADIO_KEYS if key not in radio]
+    if missing:
+        raise ValueError(f"Radio profile is missing {missing}")
+    profile = {
+        "frequency": int(radio["frequency"]),
+        "bandwidth": int(radio["bandwidth"]),
+        "txpower": int(radio["txpower"]),
+        "spreadingfactor": int(radio["spreadingfactor"]),
+        "codingrate": int(radio["codingrate"]),
+        "airtime_limit_long": float(radio["airtime_limit_long"]),
+        "airtime_limit_short": float(radio["airtime_limit_short"]),
+    }
+    if not 0 <= profile["txpower"] <= MAX_TX_POWER_DBM:
+        raise ValueError(f"Transmit power must stay within 0..{MAX_TX_POWER_DBM} dBm")
+    return profile
+
+
+def config_section(name, radio):
+    """Reticulum config lines for one Meshmo RNode interface."""
+    profile = check_radio(radio)
+    lines = [f"[[{name}]]", f"type = {INTERFACE_TYPE}", "enabled = Yes", "force_ble = Yes"]
+    lines += [f"{key} = {profile[key]}" for key in RADIO_KEYS]
+    return lines
+
+
+def install_loader(interface_dir):
+    """Reticulum loads external interfaces from <configdir>/interfaces/<type>.py."""
+    path = interface_dir / f"{INTERFACE_TYPE}.py"
+    path.write_text("from meshmo_rnode import MeshmoRNodeInterface as interface_class\n",
+                    encoding="utf-8")
+
+
+class KotlinStream:
+    """Gives a Kotlin stream the shape RNodeInterface expects of ``self.serial``."""
+
+    CONNECT_TIMEOUT = 7.0
+
+    def __init__(self, link):
+        self._link = link
+
+    @property
+    def connected(self):
+        try:
+            return bool(self._link.isConnected())
+        except Exception:
+            return False
+
+    @property
+    def is_open(self):
+        return self.connected
+
+    @property
+    def device_disappeared(self):
+        return not self.connected
+
+    @property
+    def in_waiting(self):
+        return 0
+
+    def read(self, *args, **kwargs):
+        if not self.connected:
+            raise IOError("RNode link is not connected")
+        data = self._link.read()
+        return bytes(data) if data is not None else b""
+
+    def write(self, data):
+        if not self.connected:
+            return 0
+        written = self._link.write(bytes(data))
+        # -1 keeps upstream's "written != len(data)" check failing loudly.
+        return -1 if written is None else int(written)
+
+    def close(self):
+        try:
+            self._link.close()
+        except Exception as e:
+            RNS.log(f"Closing the RNode link failed: {e}", RNS.LOG_DEBUG)
+
+    def cleanup(self):
+        self.close()
+
+
+class MeshmoRNodeInterface(RNodeInterface):
+    def __init__(self, owner, configuration):
+        c = Interface.get_config_obj(configuration)
+        check_radio({key: c[key] for key in RADIO_KEYS if key in c})
+        self._supervisor = None
+        super().__init__(owner, configuration)
+        # Upstream gives up after a configuration error (hw_errors). A radio that
+        # was switched off or out of range must come back on its own.
+        if not self.online and not self.detached:
+            self._start_supervisor()
+
+    def open_port(self):
+        link = current_stream()
+        if link is None:
+            raise IOError("No RNode link is attached")
+        stream = KotlinStream(link)
+        if not link.open(int(stream.CONNECT_TIMEOUT * 1000)):
+            raise IOError("RNode link did not connect")
+        self.serial = stream
+        self.ble = stream
+        self.port = "meshmo-link"
+
+    def validateRadioState(self):
+        # RNode firmware echoes the power it can actually produce. Accept a lower
+        # value (a weaker board), never a higher one.
+        deadline = time.time() + 2.5
+        while self.r_txpower is None and time.time() < deadline:
+            time.sleep(0.05)
+        if self.r_txpower is not None and 0 <= self.r_txpower < self.txpower:
+            RNS.log(f"{self} transmits at {self.r_txpower} dBm instead of {self.txpower} dBm",
+                    RNS.LOG_WARNING)
+            self.txpower = self.r_txpower
+        return super().validateRadioState()
+
+    def _start_supervisor(self):
+        if self._supervisor is not None and self._supervisor.is_alive():
+            return
+        self._supervisor = threading.Thread(target=self.reconnect_port, daemon=True,
+                                            name="MeshmoRNodeReconnect")
+        self._supervisor.start()
+
+    def reconnect_port(self):
+        if not self.reconnect_lock.acquire(blocking=False):
+            return
+        try:
+            wait = RECONNECT_MIN_S
+            while not self.online and not self.detached:
+                time.sleep(wait)
+                if self.detached:
+                    break
+                self.hw_errors.clear()
+                try:
+                    self.open_port()
+                    if self.serial is not None and self.serial.is_open:
+                        self.configure_device()
+                except Exception as e:
+                    RNS.log(f"{self} reconnect attempt failed: {e}", RNS.LOG_DEBUG)
+                    # Let the read loop of a half-configured attempt end.
+                    if self.serial is not None:
+                        self.serial.close()
+                wait = RECONNECT_MIN_S if self.online else min(wait * 2, RECONNECT_MAX_S)
+        finally:
+            self.reconnect_lock.release()
+
+    def detach(self):
+        try:
+            super().detach()
+        except Exception as e:
+            # Upstream assumes the port was opened at least once.
+            RNS.log(f"{self} detached before its link opened: {e}", RNS.LOG_DEBUG)
+        finally:
+            self.detached = True
+
+    def radio_status(self):
+        if self.online:
+            return "online"
+        if self.serial is not None and self.serial.is_open:
+            return "configuring"
+        return "connecting"
+
+    def __str__(self):
+        return f"MeshmoRNodeInterface[{self.name}]"

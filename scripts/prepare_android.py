@@ -18,6 +18,13 @@ def configure(root, dest, cfg, replace):
             target=dest/'app/src/main/res'/f.relative_to(root/'overlay/android/res')
             target.parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(f,target)
+    # Reticulum/LXMF peer and the placeholder modules it needs, run by Chaquopy.
+    python_overlay=root/'overlay/android/python'
+    for f in python_overlay.rglob('*.py'):
+        if '__pycache__' in f.parts: continue
+        target=dest/'app/src/main/python'/f.relative_to(python_overlay)
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(f,target)
     env={**os.environ, **cfg}
     for variant in ('debug','release'):
         subprocess.run(['python3','-I',str(root/'scripts/brand_strings.py'),str(dest/'app/src/main/res'),str(dest/f'app/src/{variant}/res')],env=env,check=True)

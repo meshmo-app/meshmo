@@ -1,0 +1,242 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index f1ee132..745ffd1 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -1,6 +1,7 @@
+ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+ 
+ plugins {
++    id("com.chaquo.python")
+     alias(libs.plugins.android.application)
+     alias(libs.plugins.kotlin.parcelize)
+     alias(libs.plugins.kotlin.compose)
+@@ -31,6 +32,8 @@ android {
+     if (releaseUiTests) testBuildType = "release"
+ 
+     defaultConfig {
++        // Chaquopy ships a Python runtime per ABI: 64-bit devices and emulators only.
++        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+         applicationId = "com.bitchat.droid"
+         minSdk = libs.versions.minSdk.get().toInt()
+         targetSdk = libs.versions.targetSdk.get().toInt()
+@@ -63,7 +66,7 @@ android {
+         debug {
+             ndk {
+                 // Include x86_64 for emulator support during development
+-                abiFilters += listOf("arm64-v8a", "x86_64", "armeabi-v7a", "x86")
++                abiFilters += listOf("arm64-v8a", "x86_64")
+             }
+         }
+         release {
+@@ -98,7 +101,7 @@ android {
+         abi {
+             isEnable = enableSplits
+             reset()
+-            include("arm64-v8a", "x86_64", "armeabi-v7a", "x86")
++            include("arm64-v8a", "x86_64")
+             isUniversalApk = true  // For F-Droid and fallback
+         }
+     }
+@@ -221,3 +224,14 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+         "https://repo.maven.apache.org/maven2"
+     )
+ }
++
++// Reticulum and LXMF for Meshmo's LoRa transport (brand/MeshmoLxmf.kt, src/main/python).
++chaquopy {
++    defaultConfig {
++        version = "3.11"
++        pip {
++            install("rns==1.6.2")
++            install("lxmf==1.3.2")
++        }
++    }
++}
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+index b7f38eb..692cb00 100644
+--- a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+@@ -430,6 +430,7 @@ class ChatViewModel(
+         ContactDirectory.initialize(getApplication()) { mesh }
+         com.bitchat.android.services.AppStateStore.canonicalizePrivateChats()
+         observeConversationDisplayNames()
++        com.bitchat.android.brand.MeshmoLxmfChat.attach(this, messageManager, privateChatManager, state, ::nicknameForPeer)
+         // Application startup performs the initial restore. Repeat it for every new UI owner
+         // because a quick reopen can reuse a process whose in-memory state was cleared during
+         // controlled shutdown.
+@@ -1009,6 +1010,7 @@ class ChatViewModel(
+                         getApplication(),
+                         mesh
+                     )
++                    if (com.bitchat.android.brand.MeshmoLxmf.dispatch(getApplication(), peerID, messageContent, messageId)) return@sendPrivateMessageDurably
+                     val route = router.sendPrivate(
+                         messageContent,
+                         peerID,
+@@ -1469,6 +1471,7 @@ class ChatViewModel(
+         // Every stage that wipes data at rest reports here. The success message is a
+         // security assurance, so it requires all of them, not just the conversation database.
+         var wipeComplete = true
++        if (!com.bitchat.android.brand.MeshmoLxmf.forgetAll(getApplication())) wipeComplete = false
+ 
+         // Clear seen message store and MessageRouter outbox
+         try {
+diff --git a/app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt b/app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt
+index 68b4c3e..d0bd7b1 100644
+--- a/app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt
++++ b/app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt
+@@ -23,6 +23,7 @@ interface NoiseSessionDelegate {
+ 
+ enum class PrivateMessageOrigin {
+     MESH,
++    LXMF,
+     NOSTR
+ }
+ 
+@@ -439,7 +440,7 @@ class PrivateChatManager(
+         if (senderPeerID != null && isPeerBlocked(senderPeerID)) return false
+         messageManager.initializePrivateChat(conversationID)
+ 
+-        val shouldPersistHere = origin == PrivateMessageOrigin.NOSTR || senderPeerID == null
++        val shouldPersistHere = origin != PrivateMessageOrigin.MESH || senderPeerID == null
+         if (shouldPersistHere) {
+             val accepted = messageManager.addPrivateMessageDurably(
+                 peerID = conversationID,
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 16bf642..eff7bf9 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -2,6 +2,7 @@ import org.gradle.api.artifacts.dsl.LockMode
+ 
+ // Top-level build file where you can add configuration options common to all sub-projects/modules.
+ plugins {
++    id("com.chaquo.python") version "17.2.0" apply false
+     alias(libs.plugins.android.application) apply false
+     alias(libs.plugins.android.library) apply false
+     alias(libs.plugins.kotlin.compose) apply false
+diff --git a/gradle/verification-metadata.xml b/gradle/verification-metadata.xml
+index 5c36ce8..b97609f 100644
+--- a/gradle/verification-metadata.xml
++++ b/gradle/verification-metadata.xml
+@@ -2550,6 +2550,71 @@
+             <sha256 value="2d3defd14992363d9ded44bc9e80c5d196045522b5b8162d8595bbd56c28fdfe" origin="Generated by Gradle"/>
+          </artifact>
+       </component>
++      <component group="com.chaquo.python" name="com.chaquo.python.gradle.plugin" version="17.2.0">
++         <artifact name="com.chaquo.python.gradle.plugin-17.2.0.pom">
++            <sha256 value="f8f8b55396a708cafaf9ae887f3f510a6507f686ae1cfd12f2fefa4cc289f068" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
++      <component group="com.chaquo.python" name="gradle" version="17.2.0">
++         <artifact name="gradle-17.2.0.jar">
++            <sha256 value="c2a057a7aaa8946400f75f9d3c7400ec92b9833c7101605c47c25af02799ed16" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="gradle-17.2.0.module">
++            <sha256 value="3e928650ecb2184bc10e2d775e9271ba391c1689da53ba3f6e88f812463cc82b" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
++      <component group="com.chaquo.python" name="target" version="3.11.17-0">
++         <artifact name="target-3.11.17-0-arm64-v8a.zip">
++            <sha256 value="399b58d04898f2c7d5f0044e141bdf3818552e538e5f36d06d7fe0bebc298582" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="target-3.11.17-0-stdlib-pyc.zip">
++            <sha256 value="5b853d5631b8f482f4f181af3d7b8162c17f440da5eafc5e1f64b23faf53f773" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="target-3.11.17-0-x86_64.zip">
++            <sha256 value="a479a9c74ca9e900f30b6089ffd23a10d74fe7a9f427d967bceddf8f3fe206f1" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="target-3.11.17-0.pom">
++            <sha256 value="6bcee8ab7395889bff669f13c95a07362d6089e0ce07a9d0b2bd6d6c218f139c" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
++      <component group="com.chaquo.python.runtime" name="bootstrap" version="17.2.0">
++         <artifact name="bootstrap-17.2.0-3.11.imy">
++            <sha256 value="8bb3c877f79953d7a894e48f590d78f345c8c073638e9074eb6effe8038f8ff5" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="bootstrap-17.2.0.pom">
++            <sha256 value="2a82d56f5746c244f6034f4f6d6eae2cd6155fa5dbeaa9525177b46597b6d874" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
++      <component group="com.chaquo.python.runtime" name="chaquopy" version="17.2.0">
++         <artifact name="chaquopy-17.2.0-3.11-arm64-v8a.so">
++            <sha256 value="6b086d12b14a295c8e6730bf6646ad21530dde23ab766ce66b61ff68a668f1af" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="chaquopy-17.2.0-3.11-x86_64.so">
++            <sha256 value="8f7c832a03f549913571ebb9878293dcb668a914cec56a9b398eb87d073e634e" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="chaquopy-17.2.0.pom">
++            <sha256 value="0195e94255ad82e7dd508246aad77f635fb1ea01a7ecb3a1605283cdc178f891" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
++      <component group="com.chaquo.python.runtime" name="chaquopy_java" version="17.2.0">
++         <artifact name="chaquopy_java-17.2.0.jar">
++            <sha256 value="9cf6f66ba74f89e334f9da3ffade49cfd3f48ed06030557299087216d7054c35" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="chaquopy_java-17.2.0.module">
++            <sha256 value="38b101fe3b63b08942db8305bd5af100be180086de7e863fc808ecf4b0b9f51b" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
++      <component group="com.chaquo.python.runtime" name="libchaquopy_java" version="17.2.0">
++         <artifact name="libchaquopy_java-17.2.0-3.11-arm64-v8a.so">
++            <sha256 value="79de059106ef396ca04f083d1cde9d6849f4371e1883fbae5eb23e8103eb77b6" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="libchaquopy_java-17.2.0-3.11-x86_64.so">
++            <sha256 value="8e80b2ab71dd080e080cb1217a06e9a397f75eb2029f8981b748cfe1b477edd5" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="libchaquopy_java-17.2.0.pom">
++            <sha256 value="914819344caaed97062bbd36f4ff1ecc73b37759f27cb6949397ed7e24c009dc" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
+       <component group="com.google.accompanist" name="accompanist-permissions" version="0.37.3">
+          <artifact name="accompanist-permissions-0.37.3.aar">
+             <sha256 value="8ec5c1a1e57c66f45dd7753dba1a647079e5d4bf3b76da3a69fafab0e19d52a2" origin="Generated by Gradle"/>
+@@ -3969,6 +4034,11 @@
+             <sha256 value="7831307285fd475bbc36b20ae38e7882f11c3153b1d5930f852d44eda8f33c17" origin="Generated by Gradle"/>
+          </artifact>
+       </component>
++      <component group="org.apache" name="apache" version="19">
++         <artifact name="apache-19.pom">
++            <sha256 value="91f7a33096ea69bac2cbaf6d01feb934cac002c48d8c8cfa9c240b40f1ec21df" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
+       <component group="org.apache" name="apache" version="21">
+          <artifact name="apache-21.pom">
+             <sha256 value="af10c108da014f17cafac7b52b2b4b5a3a1c18265fa2af97a325d9143537b380" origin="Generated by Gradle"/>
+@@ -3989,6 +4059,11 @@
+             <sha256 value="d78bd8524c5f8380a190a6525686629a95dfe512df21111383a6d8c0923a4415" origin="Generated by Gradle"/>
+          </artifact>
+       </component>
++      <component group="org.apache.commons" name="commons-compress" version="1.18">
++         <artifact name="commons-compress-1.18.pom">
++            <sha256 value="672c5fe92bd3eab43e8d53338cad5ca073b6529de4eb2b38859a3eaa6c9e8119" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
+       <component group="org.apache.commons" name="commons-compress" version="1.27.1">
+          <artifact name="commons-compress-1.27.1.jar">
+             <sha256 value="293d80f54b536b74095dcd7ea3cf0a29bbfc3402519281332495f4420d370d16" origin="Generated by Gradle"/>
+@@ -4010,6 +4085,11 @@
+             <sha256 value="3a2e69d06d641d1f3b293126dc9e2e4ea6563bf8c36c87e0ab6fa4292d04b79c" origin="Generated by Gradle"/>
+          </artifact>
+       </component>
++      <component group="org.apache.commons" name="commons-parent" version="47">
++         <artifact name="commons-parent-47.pom">
++            <sha256 value="8a8ecb570553bf9f1ffae211a8d4ca9ee630c17afe59293368fba7bd9b42fcb7" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
+       <component group="org.apache.commons" name="commons-parent" version="69">
+          <artifact name="commons-parent-69.pom">
+             <sha256 value="d50da9c39bdca823d618d1b4a03b73f196497fcb8616fd0da727c8623592a9bb" origin="Generated by Gradle"/>
+@@ -4927,6 +5007,14 @@
+             <sha256 value="73bb4c02793f87c29ef64bea4ba0258076f4d4c963fcda633d1248ef24b4b4ef" origin="Generated by Gradle"/>
+          </artifact>
+       </component>
++      <component group="org.json" name="json" version="20160810">
++         <artifact name="json-20160810.jar">
++            <sha256 value="bf51c9013128cb15201225e51476f60ad9116813729040655a238d2829aef8b8" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="json-20160810.pom">
++            <sha256 value="384b81d04f6f02ff8238eeabbf59dbae4c25e4ca6a8731368076aad5ba241c30" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
+       <component group="org.jspecify" name="jspecify" version="1.0.0">
+          <artifact name="jspecify-1.0.0.jar">
+             <sha256 value="1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab" origin="Generated by Gradle"/>

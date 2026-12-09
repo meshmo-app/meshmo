@@ -25,6 +25,12 @@ ALLOWED={
     ANDROID_PACKAGE+'mesh/BluetoothGattClientManager.kt',
     'app/src/test/kotlin/com/bitchat/android/util/ApkDownloadSourceTest.kt',
     'app/src/test/kotlin/com/bitchat/android/util/GitHubReleaseClientTest.kt',
+    # Reticulum/LXMF transport (0029): Chaquopy build wiring, Python peer, ChatViewModel hooks.
+    'build.gradle.kts','gradle/verification-metadata.xml','app/src/main/python/*',
+    ANDROID_PACKAGE+'ui/ChatViewModel.kt',
+    'app/src/test/kotlin/com/bitchat/android/services/LxmfIncomingAdmissionTest.kt',
+    'app/src/test/kotlin/com/bitchat/android/brand/MeshmoLxmfStoreTest.kt',
+    'app/src/test/kotlin/com/bitchat/android/brand/MeshmoRadioProfileTest.kt',
     *[ANDROID_PACKAGE+p for p in ['ui/theme/Theme.kt','onboarding/PermissionExplanationScreen.kt',
        'util/AppConstants.kt','ui/NotificationManager.kt','ui/theme/ChatVisualTokens.kt','ui/theme/Typography.kt','ui/MessageComponents.kt','ui/media/MediaBubbleShell.kt','core/ui/component/button/BitChatBrandButton.kt','ui/ChatScreen.kt','ui/AboutSections.kt','ui/ChatHeader.kt','ui/MeshPeerListSheet.kt','ui/theme/ThemePreference.kt','ui/CommandProcessor.kt','ui/PrivateChatManager.kt','ui/GeohashViewModel.kt','ui/AboutSheet.kt','ui/LocationNotesSheetPresenter.kt','BitchatApplication.kt','ui/VerificationSheet.kt','ui/InputComponents.kt','ui/media/AudioMessageItem.kt','service/MeshForegroundService.kt','util/ApkDownloadSource.kt','util/GitHubReleaseClient.kt','ui/SecurityVerificationSheet.kt','ui/media/FileMessageItem.kt','ui/media/WaveformViews.kt','ui/media/FileSendingAnimation.kt','ui/media/RealtimeScrollingWaveform.kt','ui/VoiceInputComponents.kt']],
     ANDROID_PACKAGE+'brand/*.kt',
@@ -86,6 +92,10 @@ def verify(platform,dest,cfg):
         assert f'applicationId = "{cfg["ANDROID_APPLICATION_ID"]}"' in build
         assert f'versionName = "{cfg["PRODUCT_VERSION"]}"' in build
         assert f'versionCode = {cfg["PRODUCT_BUILD"]}' in build
+        # Pinned Reticulum stack; Python sources stay limited to the Meshmo overlay.
+        assert 'install("rns==1.6.2")' in build and 'install("lxmf==1.3.2")' in build
+        python=sorted(str(f.relative_to(dest/'app/src/main/python')) for f in (dest/'app/src/main/python').rglob('*') if f.is_file())
+        assert python==['jnius/__init__.py','meshmo_lxmf.py','meshmo_rnode.py','usb4a/__init__.py','usb4a/usb.py','usbserial4a/__init__.py'], f'Unexpected Python sources: {python}'
         for rel in ['app/src/debug/res','app/src/release/res','app/src/main/res']:
             for f in (dest/rel).glob('values*/strings.xml'):
                 ET.parse(f)

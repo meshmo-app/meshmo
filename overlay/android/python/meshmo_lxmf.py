@@ -1,0 +1,233 @@
+"""Meshmo LXMF peer: Reticulum and LXMF behind a small API driven from Kotlin.
+
+Kotlin (MeshmoLxmf.kt) owns secrets and policy: it stores the identity key in
+encrypted preferences, chooses the storage directory and builds the options.
+This module only runs the network stack.
+
+Options (JSON object):
+    debug              true only in debug builds
+    debug_tcp_port     optional; debug builds only, TCP server on 127.0.0.1
+    rnode              optional radio profile, see meshmo_rnode.RADIO_KEYS
+    announce_interval  seconds between announces
+    send_timeout       seconds a message may wait for a path once stamps are ready
+"""
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import threading
+import time
+from uuid import UUID
+
+import LXMF
+import RNS
+
+import meshmo_rnode
+
+META_KEY = "passmot.message-id.v1"
+DEBUG_TCP_HOST = "127.0.0.1"
+STAMP_VALUE = "23.5"
+ADDRESS_LENGTH = 32
+STATUS_POLL_S = 1.0
+# A message waits at most this long for this phone's first announce stamp.
+STAMP_WAIT_S = 15 * 60
+
+
+def wire_fields(message_id):
+    return {LXMF.FIELD_CUSTOM_META: {META_KEY: str(UUID(message_id)).upper()}}
+
+
+def received_id(message):
+    meta = message.fields.get(LXMF.FIELD_CUSTOM_META) if isinstance(message.fields, dict) else None
+    if isinstance(meta, dict):
+        value = meta.get(META_KEY)
+        if isinstance(value, str) and len(value) == 36:
+            try:
+                return str(UUID(value)).upper()
+            except ValueError:
+                pass
+    return message.hash.hex()
+
+
+def valid_address(address):
+    return (isinstance(address, str) and len(address) == ADDRESS_LENGTH
+            and all(c in "0123456789abcdef" for c in address))
+
+
+def prepare_storage(root):
+    """Create the storage directory, readable by the app only."""
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(root, 0o700)
+    interfaces = root / "interfaces"
+    interfaces.mkdir(mode=0o700, exist_ok=True)
+    return interfaces
+
+
+def build_config(options):
+    lines = [
+        "[reticulum]",
+        "share_instance = No",
+        "enable_transport = No",
+        "panic_on_interface_error = No",
+        "[stamps]",
+        f"destination_value = {STAMP_VALUE}",
+        "[interfaces]",
+    ]
+    port = options.get("debug_tcp_port")
+    if port is not None:
+        if options.get("debug") is not True:
+            raise ValueError("The TCP interface exists in debug builds only")
+        port = int(port)
+        if not 1024 <= port <= 65535:
+            raise ValueError("Invalid debug TCP port")
+        lines += ["[[Meshmo debug TCP]]", "type = TCPServerInterface", "enabled = Yes",
+                  f"listen_ip = {DEBUG_TCP_HOST}", f"listen_port = {port}"]
+    radio = options.get("rnode")
+    if radio is not None:
+        lines += meshmo_rnode.config_section("Meshmo RNode", radio)
+    return "\n".join(lines) + "\n"
+
+
+def load_identity(key):
+    if key is None:
+        return RNS.Identity(), True
+    identity = RNS.Identity.from_bytes(bytes(key))
+    if identity is None:
+        raise ValueError("Stored LXMF identity is invalid")
+    return identity, False
+
+
+class Peer:
+    """One LXMF delivery identity. Reticulum allows a single instance per process."""
+
+    def __init__(self, directory, identity_key, options_json, callback, rnode_link=None):
+        options = json.loads(options_json)
+        root = Path(directory)
+        interfaces = prepare_storage(root)
+        (root / "config").write_text(build_config(options), encoding="utf-8")
+        if options.get("rnode") is not None:
+            meshmo_rnode.install_loader(interfaces)
+            meshmo_rnode.attach_stream(rnode_link)
+
+        self.identity, self.created = load_identity(identity_key)
+        self.callback = callback
+        self.announce_interval = max(30, int(options.get("announce_interval", 900)))
+        self.send_timeout = max(30, int(options.get("send_timeout", 180)))
+        self.stopped = threading.Event()
+        self.outbox = ThreadPoolExecutor(max_workers=2)
+
+        loglevel = RNS.LOG_INFO if options.get("debug") is True else RNS.LOG_ERROR
+        # Reticulum and LXMRouter install signal handlers: construct them on the
+        # thread that started Python.
+        self.rns = RNS.Reticulum(configdir=str(root), loglevel=loglevel)
+        self.router = LXMF.LXMRouter(storagepath=str(root))
+        self.local = self.router.register_delivery_identity(self.identity)
+        self.address = self.local.hash.hex()
+        self.router.register_delivery_callback(self._receive)
+        self._status = None
+        threading.Thread(target=self._run, daemon=True, name="MeshmoLxmfStatus").start()
+
+    def identity_key(self):
+        """Private key bytes, to be stored by Kotlin when the identity is new."""
+        return self.identity.get_private_key()
+
+    def stamp_ready(self):
+        return self.local.stamp is not None
+
+    def radio_status(self):
+        for interface in list(RNS.Transport.interfaces):
+            if isinstance(interface, meshmo_rnode.MeshmoRNodeInterface):
+                return interface.radio_status()
+        return "none"
+
+    def announce(self):
+        # Without a stamp, Reticulum queues the announce and computes the stamp
+        # in the background; it is persisted once found.
+        self.router.announce(self.local.hash)
+
+    def _run(self):
+        next_announce = 0
+        while not self.stopped.is_set():
+            now = time.monotonic()
+            if now >= next_announce:
+                try:
+                    self.announce()
+                except Exception as e:
+                    RNS.log(f"Announce failed: {e}", RNS.LOG_ERROR)
+                next_announce = now + self.announce_interval
+            status = (self.stamp_ready(), self.radio_status())
+            if status != self._status:
+                self._status = status
+                try:
+                    self.callback.status(status[0], status[1])
+                except Exception as e:
+                    RNS.log(f"Status callback failed: {e}", RNS.LOG_ERROR)
+            self.stopped.wait(STATUS_POLL_S)
+
+    def _receive(self, message):
+        if self.stopped.is_set():
+            return
+        if not message.signature_validated or not isinstance(message.content, bytes):
+            return
+        text = message.content.decode("utf-8", errors="replace")
+        self.callback.received(message.source_hash.hex(), received_id(message), text,
+                               int(message.timestamp * 1000))
+
+    def send(self, address, text, message_id):
+        if not valid_address(address):
+            raise ValueError("Invalid LXMF address")
+        wire_fields(message_id)  # Validates the id before anything is queued.
+        self.outbox.submit(self._resolve_and_send, bytes.fromhex(address), text, message_id)
+
+    def _resolve_and_send(self, destination_hash, text, message_id):
+        try:
+            stamp_deadline = time.monotonic() + STAMP_WAIT_S
+            while not self.stamp_ready():
+                if self.stopped.is_set() or not self.callback.pending(message_id):
+                    return
+                if time.monotonic() > stamp_deadline:
+                    self.callback.delivery(message_id, False)
+                    return
+                time.sleep(1)
+            deadline = time.monotonic() + self.send_timeout
+            next_request = 0
+            interval = 5
+            while True:
+                if self.stopped.is_set() or not self.callback.pending(message_id):
+                    return
+                identity = RNS.Identity.recall(destination_hash)
+                if identity and RNS.Transport.has_path(destination_hash):
+                    break
+                now = time.monotonic()
+                if now > deadline:
+                    self.callback.delivery(message_id, False)
+                    return
+                if now >= next_request:
+                    # Path requests use airtime on LoRa: back off.
+                    RNS.Transport.request_path(destination_hash)
+                    next_request = now + interval
+                    interval = min(interval * 2, 60)
+                time.sleep(0.5)
+            destination = RNS.Destination(identity, RNS.Destination.OUT, RNS.Destination.SINGLE,
+                                          "lxmf", "delivery")
+            message = LXMF.LXMessage(destination, self.local, text, fields=wire_fields(message_id),
+                                     desired_method=LXMF.LXMessage.DIRECT)
+            message.register_delivery_callback(lambda _: self.callback.delivery(message_id, True))
+            message.register_failed_callback(lambda _: self.callback.delivery(message_id, False))
+            # A receiver needs our signed announce to verify the first message.
+            self.announce()
+            self.router.handle_outbound(message)
+        except Exception as e:
+            RNS.log(f"LXMF send failed: {e}", RNS.LOG_ERROR)
+            self.callback.delivery(message_id, False)
+
+    def shutdown(self):
+        """Stop traffic and flush Reticulum state. Reticulum cannot restart in this process."""
+        self.stopped.set()
+        self.outbox.shutdown(wait=False, cancel_futures=True)
+        meshmo_rnode.attach_stream(None)
+        for step in (self.router.exit_handler, RNS.Reticulum.exit_handler):
+            try:
+                step()
+            except Exception as e:
+                RNS.log(f"Shutdown step failed: {e}", RNS.LOG_ERROR)

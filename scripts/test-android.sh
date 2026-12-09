@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Targeted tests: product APK policy, wire formats, crypto transcript, QR and relay.
+# Targeted tests: product APK policy, wire formats, crypto transcript, QR, relay and LXMF transport.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SOURCE="${1:?Usage: test-android.sh <prepared-source-directory>}"
@@ -20,4 +20,7 @@ cd "$SOURCE"
   --tests 'com.bitchat.android.services.VerificationServiceTest' \
   --tests 'com.bitchat.android.services.MessageRouterTest' \
   --tests 'com.bitchat.android.mesh.PacketRelayManagerTest' \
-  --tests 'com.bitchat.android.mesh.BluetoothHandleLifecycleTest'
+  --tests 'com.bitchat.android.mesh.BluetoothHandleLifecycleTest' \
+  --tests 'com.bitchat.android.services.LxmfIncomingAdmissionTest' \
+  --tests 'com.bitchat.android.brand.MeshmoLxmfStoreTest' \
+  --tests 'com.bitchat.android.brand.MeshmoRadioProfileTest'
