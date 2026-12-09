@@ -15,6 +15,11 @@ xcodebuild -project bitchat.xcodeproj -scheme 'bitchat (iOS)' \
   -disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
   -parallel-testing-enabled NO \
   -only-testing:bitchatTests_iOS/BrandReliabilityTests \
+  -only-testing:bitchatTests_iOS/BrandMeshTests \
+  -only-testing:bitchatTests_iOS/BrandMeshRuntimeTests \
+  -only-testing:bitchatTests_iOS/BrandMeshLoopbackTests \
+  -only-testing:bitchatTests_iOS/BrandLXMFExchangeTests \
+  -only-testing:bitchatTests_iOS/BrandAntennaTests \
   -only-testing:bitchatTests_iOS/PacketsTests \
   -only-testing:bitchatTests_iOS/PacketPayloadCapInteropTests \
   -only-testing:bitchatTests_iOS/NoiseProtocolTests \

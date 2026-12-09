@@ -90,3 +90,35 @@ def configure(root, dest, cfg, replace):
     resolved=dest/'bitchat.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved'
     resolved.parent.mkdir(parents=True,exist_ok=True)
     shutil.copy2(dest/'Package.resolved',resolved)
+    embed_python(root,dest,replace)
+
+PYTHON_PHASE_ID='5A1C0DE0B7A1C0DE00000001'
+PYTHON_PHASE=(f'\t\t{PYTHON_PHASE_ID} /* Install Python runtime */ = {{\n'
+    '\t\t\tisa = PBXShellScriptBuildPhase;\n'
+    '\t\t\talwaysOutOfDate = 1;\n'
+    '\t\t\tname = "Install Python runtime";\n'
+    '\t\t\tshellPath = /bin/sh;\n'
+    '\t\t\tshellScript = "/bin/sh \\"$PROJECT_DIR/../python/install_python.sh\\"\\n";\n'
+    '\t\t};\n')
+
+def embed_python(root, dest, replace):
+    """Reticulum/LXMF runtime (overlay/ios-python), outside the source tree in ../python."""
+    from fetch_ios_python import fetch
+    runtime=dest.parent/'python'
+    shutil.copytree(fetch(),runtime,symlinks=True,ignore=shutil.ignore_patterns('complete'))
+    spec=root/'overlay/ios-python'
+    (runtime/'app').mkdir()
+    for name in ('brand_lxmf.py','brand_rnode.py'):
+        shutil.copy2(spec/name,runtime/'app'/name)
+    for name in ('install_python.sh','stdlib-exclude.txt'):
+        shutil.copy2(spec/name,runtime/name)
+    # The wheels of rns and lxmf carry no license file.
+    shutil.copy2(root/'licenses/Reticulum-License.txt',runtime/'app'/'Reticulum-License.txt')
+    # The app target runs it last, after the extension is embedded and before signing.
+    pbx=dest/'bitchat.xcodeproj/project.pbxproj'
+    replace(pbx,'/* Begin PBXSourcesBuildPhase section */',
+            '/* Begin PBXShellScriptBuildPhase section */\n'+PYTHON_PHASE+'/* End PBXShellScriptBuildPhase section */\n\n/* Begin PBXSourcesBuildPhase section */')
+    replace(pbx,'\t\t\t\tB6C356449BAE4E0F650565D1 /* Embed Foundation Extensions */,\n\t\t\t);',
+            f'\t\t\t\tB6C356449BAE4E0F650565D1 /* Embed Foundation Extensions */,\n\t\t\t\t{PYTHON_PHASE_ID} /* Install Python runtime */,\n\t\t\t);')
+    xc=dest/'Configs/Release.xcconfig'
+    xc.write_text(xc.read_text()+'// The project\'s only script phase copies the Python runtime from ../python.\nENABLE_USER_SCRIPT_SANDBOXING = NO\n')

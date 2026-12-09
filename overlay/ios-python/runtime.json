@@ -1,0 +1,12 @@
+{
+  "python": {
+    "version": "3.13.11",
+    "url": "https://github.com/beeware/Python-Apple-support/releases/download/3.13-b13/Python-3.13-iOS-support.b13.tar.gz",
+    "sha256": "d1f95f95137a4b91dc0cbe9b99ddfc0a78918dde883c7fbe7147074a5e715274"
+  },
+  "platforms": {
+    "iphonesimulator": "ios_13_0_arm64_iphonesimulator",
+    "iphoneos": "ios_13_0_arm64_iphoneos"
+  },
+  "indexes": ["https://pypi.org/simple", "https://pypi.anaconda.org/beeware/simple"]
+}

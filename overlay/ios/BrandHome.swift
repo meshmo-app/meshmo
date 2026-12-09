@@ -35,6 +35,7 @@ struct BrandHomeView: View {
     @EnvironmentObject private var conversationUIModel: ConversationUIModel
     @EnvironmentObject private var locationChannelsModel: LocationChannelsModel
     @ObservedObject private var pinned = BrandPinnedChats.shared
+    @ObservedObject private var mesh = BrandMesh.shared
     @State private var openSwipeRowID: String?
     @State private var pendingDelete: PeerID?
     @State private var showInfos = false
@@ -156,6 +157,12 @@ struct BrandHomeView: View {
             .padding(20)
         }
         .sheet(isPresented: $showInfos) { BrandInfosView() }
+        // A code scanned in the antenna screens opens its conversation here.
+        .onChange(of: mesh.pendingConversation) { peerID in
+            guard let peerID else { return }
+            mesh.pendingConversation = nil
+            onOpenChat(peerID)
+        }
     }
 
     private var band: some View {

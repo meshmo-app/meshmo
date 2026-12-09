@@ -1,0 +1,72 @@
+diff --git a/bitchat/Services/BLE/BLENoisePacketHandler.swift b/bitchat/Services/BLE/BLENoisePacketHandler.swift
+index 9314f66..9430014 100644
+--- a/bitchat/Services/BLE/BLENoisePacketHandler.swift
++++ b/bitchat/Services/BLE/BLENoisePacketHandler.swift
+@@ -218,6 +218,13 @@ final class BLENoisePacketHandler {
+             let decrypted = decryption.plaintext
+             guard decrypted.count > 0 else { return }
+ 
++            // Meshmo LXMF address exchange (Brand/BrandLXMFExchange.swift): a brand type
++            // unknown to NoisePayloadType, never delivery-acked.
++            if BrandLXMFExchange.isExchange(decrypted) {
++                BrandLXMFExchange.shared.received(decrypted, from: peerID)
++                return
++            }
++
+             // First byte indicates the payload type
+             let payloadType = decrypted[0]
+             let payloadData = decrypted.dropFirst()
+diff --git a/bitchat/Services/BLE/BLEService.swift b/bitchat/Services/BLE/BLEService.swift
+index a07e5d3..9118549 100644
+--- a/bitchat/Services/BLE/BLEService.swift
++++ b/bitchat/Services/BLE/BLEService.swift
+@@ -1404,6 +1404,35 @@ final class BLEService: NSObject {
+         noiseService.getPeerPublicKeyData(peerID)
+     }
+ 
++    /// Meshmo LXMF address exchange (Brand/BrandLXMFExchange.swift): the established
++    /// Noise session generation with the peer, if any.
++    func brandNoiseSessionGeneration(for peerID: PeerID) -> UUID? {
++        let normalizedPeerID = peerID.toShort()
++        guard noiseService.hasEstablishedSession(with: normalizedPeerID) else { return nil }
++        return noiseService.sessionGeneration(for: normalizedPeerID)
++    }
++
++    /// Meshmo LXMF address exchange: encrypts already-encoded Noise plaintext ([type][data])
++    /// with the ordinary session encryption and sends it, only while `generation` is still
++    /// the peer's session.
++    func brandSendNoisePlaintext(_ plaintext: Data, to peerID: PeerID, sessionGeneration generation: UUID) {
++        messageQueue.async { [weak self] in
++            guard let self else { return }
++            let normalizedPeerID = peerID.toShort()
++            guard self.noiseService.sessionGeneration(for: normalizedPeerID) == generation,
++                  let encrypted = try? self.noiseService.encrypt(plaintext, for: normalizedPeerID) else { return }
++            self.broadcastPacket(BitchatPacket(
++                type: MessageType.noiseEncrypted.rawValue,
++                senderID: self.myPeerIDData,
++                recipientID: Data(hexString: normalizedPeerID.id),
++                timestamp: UInt64(Date().timeIntervalSince1970 * 1000),
++                payload: encrypted,
++                signature: nil,
++                ttl: self.messageTTL
++            ))
++        }
++    }
++
+     func noiseIdentityFingerprint() -> String {
+         noiseService.getIdentityFingerprint()
+     }
+diff --git a/bitchat/ViewModels/ChatViewModelBootstrapper.swift b/bitchat/ViewModels/ChatViewModelBootstrapper.swift
+index 4585861..d6787df 100644
+--- a/bitchat/ViewModels/ChatViewModelBootstrapper.swift
++++ b/bitchat/ViewModels/ChatViewModelBootstrapper.swift
+@@ -205,6 +205,9 @@ private extension ChatViewModelBootstrapper {
+             viewModel?.messageRouter.flushOutbox(for: peerID.toShort())
+         }
+         BrandMesh.shared.startIfConfigured()
++        if let bluetooth = viewModel.meshService as? BLEService {
++            BrandLXMFExchange.shared.start(mesh: bluetooth)
++        }
+ 
+         viewModel.publicMessagePipeline.delegate = viewModel.publicConversationCoordinator
+ 

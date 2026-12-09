@@ -79,6 +79,12 @@ struct BrandConversationTitle: View {
     let headerState: PrivateConversationHeaderState
     let onTap: () -> Void
     @ThemedPalette private var palette
+    @ObservedObject private var routes = BrandRoutes.shared
+
+    /// The latest exchange of this conversation went by antenna (LXMF is end-to-end encrypted).
+    private var byAntenna: Bool {
+        !headerState.isGroupConversation && routes.wentByAntenna(headerState.conversationPeerID)
+    }
 
     private var secured: Bool {
         headerState.encryptionStatus == .noiseSecured || headerState.encryptionStatus == .noiseVerified
@@ -86,6 +92,7 @@ struct BrandConversationTitle: View {
 
     private var status: String {
         if headerState.isGroupConversation { return String(localized: "brand.dm.status_group", table: "Brand") }
+        if byAntenna { return String(localized: "brand.dm.status_antenna", table: "Brand") }
         let route: BrandConnectionState.Route
         switch headerState.availability {
         case .nostrAvailable: route = .internet
@@ -107,7 +114,7 @@ struct BrandConversationTitle: View {
                         .foregroundColor(palette.primary)
                         .lineLimit(1)
                     HStack(spacing: 4) {
-                        if secured || headerState.isGroupConversation {
+                        if secured || byAntenna || headerState.isGroupConversation {
                             Image(systemName: "lock.fill")
                                 .font(.brand(size: 10))
                                 .foregroundColor(BrandColor.rust)

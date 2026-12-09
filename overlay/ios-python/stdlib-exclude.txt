@@ -1,0 +1,12 @@
+# Standard library parts the app never imports (rsync exclude patterns).
+/python3.13/test/
+/python3.13/idlelib/
+/python3.13/tkinter/
+/python3.13/turtledemo/
+/python3.13/ensurepip/
+/python3.13/pydoc_data/
+/python3.13/lib-dynload/_test*
+/python3.13/lib-dynload/_xxtestfuzz*
+/python3.13/lib-dynload/xx*
+/python3.13/lib-dynload/_ctypes_test*
+__pycache__/

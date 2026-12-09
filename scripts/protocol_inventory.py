@@ -25,21 +25,40 @@ LXMF_EXCHANGE_FILES = {
     'app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt',
 }
 
+IOS_ROUTER_FILES = {
+    'bitchat/ViewModels/ChatViewModelBootstrapper.swift',
+}
+
+IOS_EXCHANGE_FILES = {
+    'bitchat/Services/BLE/BLENoisePacketHandler.swift',
+    'bitchat/Services/BLE/BLEService.swift',
+}
+
+REVIEWS = {
+    'android': [
+        ('0008-reviewed-hashes.json', BLE_LIFECYCLE_FILES, 'Acquire Bluetooth handles at start; retain handles for stop. No wire/UUID changes.'),
+        ('0028-reviewed-hashes.json', BLE_DELIVERY_FILES, 'Retain queued mesh DMs until acknowledged by their recipient. Existing Noise packets and message IDs.'),
+        ('0030-reviewed-hashes.json', LXMF_EXCHANGE_FILES, 'Meshmo LXMF address exchange: Noise plaintext type 0xFA handed to brand code before NoisePayload decoding; raw plaintext sent for the current Noise generation. Noise, Nostr and existing payloads unchanged.'),
+    ],
+    'ios': [
+        ('0030-reviewed-hashes.json', IOS_ROUTER_FILES, 'Add the LXMF transport to the message router, after Bluetooth and before Nostr, and start it with the LXMF address exchange. Bluetooth, Noise, Nostr and storage code unchanged.'),
+        ('0031-reviewed-hashes.json', IOS_EXCHANGE_FILES, 'LXMF address exchange: Noise plaintext type 0xFA handled before NoisePayloadType decoding, and sent with the existing session encryption, only while the expected session generation is live. Noise crypto, handshake and wire format unchanged.'),
+    ],
+}
+
 def reviewed_android_changes(dest):
+    return reviewed_changes('android', dest)
+
+def reviewed_changes(platform, dest):
     """Check every reviewed protocol-area edit by its before/after SHA-256.
 
     Manifests apply in series order. A file edited by several patches forms a chain: the
     first "upstream_sha256" is the upstream file, each later one is the previous patch's
     "patched_sha256", and the last "patched_sha256" is the prepared file.
     """
-    root = Path(__file__).resolve().parent.parent/'patches/android'
-    reviews = [
-        ('0008-reviewed-hashes.json', BLE_LIFECYCLE_FILES, 'Acquire Bluetooth handles at start; retain handles for stop. No wire/UUID changes.'),
-        ('0028-reviewed-hashes.json', BLE_DELIVERY_FILES, 'Retain queued mesh DMs until acknowledged by their recipient. Existing Noise packets and message IDs.'),
-        ('0030-reviewed-hashes.json', LXMF_EXCHANGE_FILES, 'Meshmo LXMF address exchange: Noise plaintext type 0xFA handed to brand code before NoisePayload decoding; raw plaintext sent for the current Noise generation. Noise, Nostr and existing payloads unchanged.'),
-    ]
+    root = Path(__file__).resolve().parent.parent/'patches'/platform
     chains = {}
-    for manifest, scope, reason in reviews:
+    for manifest, scope, reason in REVIEWS[platform]:
         expected = json.loads((root/manifest).read_text())
         if set(expected) != scope:
             raise ValueError(f'Unexpected review scope: {manifest}')
@@ -62,7 +81,7 @@ def reviewed_android_changes(dest):
 def inventory(platform,dest):
     tracked=subprocess.check_output(['git','-C',str(dest),'ls-files','-z'],text=True).split('\0')
     rows=[]
-    reviewed = reviewed_android_changes(dest) if platform == 'android' else []
+    reviewed = reviewed_changes(platform, dest)
     exceptions = EXCEPTIONS[platform] + sorted({row['path'] for row in reviewed})
     for rel in tracked:
         if not any(rel.startswith(p) for p in PREFIXES[platform]) or rel in exceptions: continue
