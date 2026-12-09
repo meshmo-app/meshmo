@@ -37,6 +37,7 @@ PATH_TIMEOUT = 180
 ANNOUNCE_INTERVAL = 30 * 60
 PATH_CHECK_INTERVAL = 30
 RESEND_ANNOUNCE_AFTER = 5 * 60
+ROOM_ASPECTS = ("meshmo", "room", "v1")
 # Lowest announce stamp value Reticulum 1.6 accepts by default (DESTINATION_COST).
 DESTINATION_STAMP_VALUE = 23.5
 
@@ -165,6 +166,9 @@ class Bridge:
         else:
             self.node.rnode.link_down()
 
+    def on_room_send(self, data):
+        self.node.room_send(bytes.fromhex(data))
+
     def on_tcp(self, port):
         self.node.add_tcp_client(int(port))
 
@@ -192,6 +196,12 @@ class Node:
         self.lock = threading.Lock()
         self.rnode = brand_rnode.RNodeBLEInterface(bridge.radio_write, self._radio_state, settings.get("radio"))
         self.reticulum._add_interface(self.rnode)
+        # Public room "Plus loin" (docs/PUBLIC-ROOM-ANTENNA.md): a PLAIN destination, which
+        # Reticulum never relays, so it reaches the antennas in direct range only. Swift
+        # encodes, signs, checks and filters; Python only carries the packets.
+        self.room_in = RNS.Destination(None, RNS.Destination.IN, RNS.Destination.PLAIN, *ROOM_ASPECTS)
+        self.room_in.set_packet_callback(self._room_packet)
+        self.room_out = RNS.Destination(None, RNS.Destination.OUT, RNS.Destination.PLAIN, *ROOM_ASPECTS)
         self.last_announce = 0
         self.aspect_filter = "lxmf.delivery"
         self.receive_path_responses = True
@@ -272,6 +282,16 @@ class Node:
             time.sleep(0.2)
         self._check_watched()
         self.announce()
+
+    def _room_packet(self, data, packet):
+        if 0 < len(data) <= RNS.Packet.PLAIN_MDU:
+            self.bridge.emit("room_packet", data=bytes(data).hex())
+
+    def room_send(self, data):
+        sent = 0 < len(data) <= RNS.Packet.PLAIN_MDU and \
+            any(interface.online for interface in list(RNS.Transport.interfaces)) and \
+            RNS.Packet(self.room_out, data).send() is not False
+        self.bridge.emit("room_sent", sent=sent)
 
     def _received(self, message):
         if not message.signature_validated or not isinstance(message.content, bytes):

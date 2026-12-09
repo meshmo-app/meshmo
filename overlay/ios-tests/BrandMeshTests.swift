@@ -296,6 +296,31 @@ final class BrandMeshLoopbackTests: XCTestCase {
     }
 }
 
+@MainActor
+final class BrandRoomLoopbackTests: XCTestCase {
+    func testRoomRoundTripWithPythonPeer() async throws {
+        guard let port = ProcessInfo.processInfo.environment["MESHMO_ROOM_PEER"].flatMap({ Int($0) }) else {
+            throw XCTSkip("Set MESHMO_ROOM_PEER=<port> to run against room_peer.py")
+        }
+        _ = try await BrandMeshRuntimeTests.startRuntime()
+        let room = BrandRoom.shared
+        BrandMesh.shared.connectLocalTestPeer(port: port)
+
+        var challenge: BrandRoomMessage?
+        for _ in 0..<600 where challenge == nil {
+            challenge = room.messages.first { !$0.isMine && $0.text.hasPrefix("passmot-room-") }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        let received = try XCTUnwrap(challenge, "No signed message from the Python peer in the room")
+        XCTAssertEqual(received.nickname, "Python")
+        XCTAssertEqual(room.send("reply:" + received.text, nickname: "Simulator", online: true, addressReady: true), .ready)
+        for _ in 0..<50 where room.sending { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertTrue(room.messages.contains { $0.isMine && $0.text == "reply:" + received.text }, "The antenna took the message")
+        // Leaves the packet time to go out before the test process ends.
+        try await Task.sleep(nanoseconds: 3_000_000_000)
+    }
+}
+
 /// Same vectors as Android's MeshmoLxmfExchangeTest.
 final class BrandLXMFExchangeTests: XCTestCase {
     // rns 1.6.2: RNS.Identity.from_bytes(bytes(range(64))).
@@ -472,5 +497,122 @@ final class BrandAntennaTests: XCTestCase {
         transport.handle(["event": "received", "source": address, "message_id": UUID().uuidString, "text": "re",
                           "timestamp": 1_800_000_001.0])
         XCTAssertEqual(sink.messages.last?.senderPeerID, peer)
+    }
+}
+
+/// Public antenna room (docs/PUBLIC-ROOM-ANTENNA.md).
+@MainActor
+final class BrandRoomTests: XCTestCase {
+    // docs/PUBLIC-ROOM-ANTENNA.md, "Vecteur de test" (rns 1.6.2, same bytes in Android's MeshmoRoomTest).
+    private let vectorHex = "0100112233445566778899aabbccddeeff000001a25aacbe00"
+        + "8f40c5adb68f25624ae5b214ea767a6ec94d829d3d7b5e1ad1ba6f3e2138285f"
+        + "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+        + "044cc3a9615175656c7175e28099756e206de28099656e74656e64203f20f09f93a1"
+        + "fd95d67d8f1563548c7e6fa84cad45f5e5b51cf6207487120da5fa2888e20232"
+        + "b59ad012faf7e1f310ba9c82162bf6d62527aceb312484c845454a2a588aa300"
+    private let identity = Data((0..<64).map { UInt8($0) })
+    private let vectorText = "Quelqu\u{2019}un m\u{2019}entend ? \u{1F4E1}"
+    private var vector: Data { Data(hexString: vectorHex)! }
+
+    func testReferenceVector() throws {
+        XCTAssertEqual(vector.count, 187)
+        let decoded = try XCTUnwrap(BrandRoomCodec.decode(vector))
+        XCTAssertEqual(decoded.id.uuidString, "00112233-4455-6677-8899-AABBCCDDEEFF")
+        XCTAssertEqual(decoded.timestamp, 1_796_817_600_000)
+        XCTAssertEqual(decoded.nickname, "L\u{E9}a")
+        XCTAssertEqual(decoded.text, vectorText)
+        let publicKey = try BrandRoomCodec.publicKey(identity: identity)
+        XCTAssertEqual(decoded.publicKey, publicKey)
+        XCTAssertEqual(BrandLXMFAddressCodec.deliveryHash(publicKey).hexEncodedString(), "fae321c442e3c9bdcd7a3e79d850e03c")
+        let body = BrandRoomCodec.body(publicKey: publicKey, id: decoded.id, timestamp: decoded.timestamp,
+                                       nickname: "L\u{E9}a", text: vectorText)
+        XCTAssertEqual(body?.count, 123)
+        XCTAssertEqual(body, vector.dropLast(64), "Same signed bytes as Reticulum")
+        // CryptoKit adds randomness to Ed25519 signatures: ours cannot equal the vector's,
+        // but every receiver verifies them, which is what the room needs.
+        let ours = try XCTUnwrap(BrandRoomCodec.encode(identity: identity, id: decoded.id, timestamp: decoded.timestamp,
+                                                       nickname: "L\u{E9}a", text: vectorText))
+        XCTAssertEqual(ours.dropLast(64), vector.dropLast(64))
+        XCTAssertEqual(BrandRoomCodec.decode(ours), decoded)
+    }
+
+    func testMalformedMessagesAreRefused() throws {
+        var tampered = vector
+        tampered[100] ^= 1
+        XCTAssertNil(BrandRoomCodec.decode(tampered))
+        var version = vector
+        version[0] = 2
+        XCTAssertNil(BrandRoomCodec.decode(version))
+        XCTAssertNil(BrandRoomCodec.decode(vector.prefix(120)))
+        let key = try BrandRoomCodec.publicKey(identity: identity)
+        XCTAssertNil(BrandRoomCodec.body(publicKey: key, id: UUID(), timestamp: 1, nickname: "a", text: ""))
+        XCTAssertNil(BrandRoomCodec.body(publicKey: key, id: UUID(), timestamp: 1, nickname: "a", text: String(repeating: "a", count: 241)))
+        XCTAssertNotNil(BrandRoomCodec.body(publicKey: key, id: UUID(), timestamp: 1, nickname: "a", text: String(repeating: "é", count: 120)))
+        XCTAssertEqual(BrandRoomCodec.nicknameBytes(String(repeating: "é", count: 13)).count, 24, "Cut between characters")
+        let longest = try XCTUnwrap(BrandRoomCodec.encode(identity: identity, id: UUID(), timestamp: 1,
+                                                          nickname: String(repeating: "n", count: 30),
+                                                          text: String(repeating: "t", count: 240)))
+        XCTAssertLessThanOrEqual(longest.count, BrandRoomCodec.maxPacket)
+    }
+
+    private func message(_ text: String, author: Data, timestamp: UInt64 = 1_800_000_000_000) throws -> Data {
+        try XCTUnwrap(BrandRoomCodec.encode(identity: author, id: UUID(), timestamp: timestamp, nickname: "n", text: text))
+    }
+
+    func testReceptionRules() throws {
+        let room = BrandRoom(sendPacket: { _ in })
+        let now = Date(timeIntervalSince1970: 1_900_000_000)
+        XCTAssertTrue(room.receive(vector, now: now))
+        XCTAssertFalse(room.receive(vector, now: now), "Already seen")
+        let future = try message("plus tard", author: identity, timestamp: 2_000_000_000_000)
+        XCTAssertTrue(room.receive(future, now: now))
+        XCTAssertEqual(room.messages.last?.timestamp, now, "A future date becomes the time of reception")
+
+        let chatty = Data((0..<64).map { UInt8(255 - $0) })
+        for index in 0..<10 { XCTAssertTrue(room.receive(try message("m\(index)", author: chatty), now: now)) }
+        XCTAssertFalse(room.receive(try message("eleventh", author: chatty), now: now), "10 per minute")
+        XCTAssertTrue(room.receive(try message("later", author: chatty), now: now.addingTimeInterval(61)))
+
+        room.block(try BrandRoomCodec.publicKey(identity: chatty))
+        XCTAssertFalse(room.messages.contains { !$0.isMine && $0.text.hasPrefix("m") }, "Blocked messages disappear")
+        XCTAssertFalse(room.receive(try message("again", author: chatty), now: now.addingTimeInterval(200)))
+    }
+
+    func testSendingRules() throws {
+        var sent: [Data] = []
+        let room = BrandRoom(sendPacket: { sent.append($0) })
+        let now = Date()
+        XCTAssertEqual(room.send("salut", nickname: "Léa", online: true, addressReady: true, now: now), .preparing, "No identity yet")
+        room.identity = identity
+        XCTAssertEqual(room.send("salut", nickname: "Léa", online: false, addressReady: true, now: now), .offline)
+        XCTAssertEqual(room.send("salut", nickname: "Léa", online: true, addressReady: false, now: now), .preparing)
+        XCTAssertEqual(room.send("   ", nickname: "Léa", online: true, addressReady: true, now: now), .empty)
+        XCTAssertEqual(room.send(String(repeating: "é", count: 121), nickname: "Léa", online: true, addressReady: true, now: now), .tooLong)
+        XCTAssertEqual(room.send(" /msg léa", nickname: "Léa", online: true, addressReady: true, now: now), .command)
+        XCTAssertEqual(room.notice, .command)
+        XCTAssertTrue(sent.isEmpty)
+
+        XCTAssertEqual(room.send("salut", nickname: "Léa", online: true, addressReady: true, now: now), .ready)
+        XCTAssertNil(room.notice)
+        XCTAssertTrue(room.messages.isEmpty, "Shown once the antenna has taken it")
+        room.sent(true, now: now)
+        XCTAssertEqual(room.send("encore", nickname: "Léa", online: true, addressReady: true, now: now.addingTimeInterval(4)), .wait)
+        XCTAssertEqual(room.notice, .wait)
+        XCTAssertEqual(room.send("encore", nickname: "Léa", online: true, addressReady: true, now: now.addingTimeInterval(5)), .ready)
+        room.sent(false, now: now.addingTimeInterval(5))
+        XCTAssertEqual(room.notice, .failed)
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertEqual(BrandRoomCodec.decode(sent[0])?.nickname, "Léa")
+        XCTAssertEqual(room.messages.filter(\.isMine).map(\.text), ["salut"])
+        XCTAssertFalse(room.receive(sent[0]), "Our own message coming back is already known")
+    }
+
+    func testDisplayNames() {
+        let address = "fae321c442e3c9bdcd7a3e79d850e03c"
+        XCTAssertEqual(BrandRoom.displayName(" Léa\u{7}\n", address: address, ownNickname: "Marius"), "Léa")
+        XCTAssertEqual(BrandRoom.displayName(" \u{1}", address: address, ownNickname: "Marius"), "fae3")
+        XCTAssertEqual(BrandRoom.displayName("Marius", address: address, ownNickname: "Marius"), "Marius (fae3)")
+        XCTAssertEqual(BrandRoom.displayName("Marius#1", address: address, ownNickname: "Marius"), "Marius#1 (fae3)")
+        XCTAssertEqual(BrandRoom.displayName("Mariuss", address: address, ownNickname: "Marius"), "Mariuss")
     }
 }

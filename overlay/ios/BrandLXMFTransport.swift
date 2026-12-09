@@ -223,6 +223,7 @@ final class BrandMesh: ObservableObject {
 
     private init() {
         BrandRoutes.shared.attach(keychain)
+        BrandRoom.shared.attach(keychain)
         let runtime = BrandPythonRuntime.shared
         runtime.onEvent = { [weak self] event in self?.handle(event) }
         runtime.onRadioWrite = { [antenna] data in antenna.write(data) }
@@ -290,6 +291,7 @@ final class BrandMesh: ObservableObject {
             return
         }
         status = .starting
+        BrandRoom.shared.identity = identity
         transport.setContacts(contacts.mapValues(\.address))
         BrandPythonRuntime.shared.start { result in
             DispatchQueue.main.async {
@@ -361,6 +363,7 @@ final class BrandMesh: ObservableObject {
         Self.ownLock.withLock { Self.own = nil }
         BrandLXMFExchange.shared.forget()
         BrandRoutes.shared.forget()
+        BrandRoom.shared.forget()
         antenna.forget()
         keychain.destroy()
         transport.setContacts([:])
@@ -398,6 +401,10 @@ final class BrandMesh: ObservableObject {
             if state != "online", radioState == "online" { searchingSince = Date() }
             radioState = state
             SecureLogger.info("Antenna: \(radioState) \(event["detail"] as? String ?? "")", category: .session)
+        case "room_packet":
+            if let data = (event["data"] as? String).flatMap({ Data(hexString: $0) }) { BrandRoom.shared.receive(data) }
+        case "room_sent":
+            BrandRoom.shared.sent(event["sent"] as? Bool == true)
         case "error":
             SecureLogger.error("LXMF: \(event["message"] as? String ?? "")", category: .session)
         case "log":

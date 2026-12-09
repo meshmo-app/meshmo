@@ -275,3 +275,18 @@
 "brand.route.antenna" = "Remis · antenne";
 "brand.route.antenna_pending" = "En route par antenne…";
 "brand.dm.status_antenna" = "Chiffré de bout en bout · par antenne";
+
+/* Public antenna room (docs/ANTENNA-STRINGS.md, "Public room") */
+"brand.far_room.title" = "Plus loin";
+"brand.far_room.subtitle" = "Salon public · par antenne";
+"brand.far_room.reminder" = "Visible par toutes les antennes Meshmo à portée.";
+"brand.far_room.too_long" = "Message trop long pour l’antenne. Raccourcis-le.";
+"brand.far_room.offline" = "Antenne hors de portée";
+"brand.far_room.wait" = "Attends 5 secondes entre 2 messages.";
+"brand.far_room.no_commands" = "Les commandes ne marchent pas dans ce salon.";
+"brand.far_room.failed" = "Le message n’est pas parti. Réessaie.";
+"brand.far_room.copy" = "Copier le message";
+"brand.far_room.write_private" = "Écrire en privé";
+"brand.far_room.write_private_hint" = "Par antenne, chiffré de bout en bout";
+"brand.far_room.block" = "Bloquer";
+"brand.far_room.block_hint" = "Tu ne verras plus ses messages dans ce salon.";

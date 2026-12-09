@@ -275,3 +275,18 @@
 "brand.route.antenna" = "Delivered · antenna";
 "brand.route.antenna_pending" = "On its way by antenna…";
 "brand.dm.status_antenna" = "End-to-end encrypted · by antenna";
+
+/* Public antenna room (docs/ANTENNA-STRINGS.md, "Public room") */
+"brand.far_room.title" = "Farther away";
+"brand.far_room.subtitle" = "Public room · by antenna";
+"brand.far_room.reminder" = "Visible to every Meshmo antenna in range.";
+"brand.far_room.too_long" = "Message too long for the antenna. Shorten it.";
+"brand.far_room.offline" = "Antenna out of range";
+"brand.far_room.wait" = "Wait 5 seconds between 2 messages.";
+"brand.far_room.no_commands" = "Commands do not work in this room.";
+"brand.far_room.failed" = "The message was not sent. Try again.";
+"brand.far_room.copy" = "Copy message";
+"brand.far_room.write_private" = "Write privately";
+"brand.far_room.write_private_hint" = "By antenna, end-to-end encrypted";
+"brand.far_room.block" = "Block";
+"brand.far_room.block_hint" = "You will no longer see their messages in this room.";
