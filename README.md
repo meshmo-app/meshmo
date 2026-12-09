@@ -80,6 +80,8 @@ python3 -B scripts/verify.py android build/android-xxxx/source
 
 Échange LXMF entre le simulateur et un pair Python local (TCP, sans antenne) : lancer `python3 scripts/lxmf_loopback.py --port 47820`, puis relancer les tests avec `TEST_RUNNER_MESHMO_LXMF_PEER=<adresse affichée>@47820` dans l'environnement. Sans cette variable, `BrandMeshLoopbackTests` est ignoré. À la première exécution, l'identité de test calcule sa preuve de travail (1 à 2 minutes), ce qui peut dépasser les 120 secondes du pair Python : il suffit alors de relancer, la preuve reste enregistrée.
 
+Salon public par antenne entre le simulateur et un pair Python local : lancer `python3 scripts/room_peer.py --port 47830`, puis relancer les tests avec `TEST_RUNNER_MESHMO_ROOM_PEER=47830`. Le pair publie un message signé toutes les 3 secondes et attend 5 minutes la réponse du simulateur : le lancer une fois les tests compilés. Sans cette variable, `BrandRoomLoopbackTests` est ignoré.
+
 ## Suivre bitchat
 
 Essai du 2026-11-03 :

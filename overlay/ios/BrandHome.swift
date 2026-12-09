@@ -36,6 +36,8 @@ struct BrandHomeView: View {
     @EnvironmentObject private var locationChannelsModel: LocationChannelsModel
     @ObservedObject private var pinned = BrandPinnedChats.shared
     @ObservedObject private var mesh = BrandMesh.shared
+    @ObservedObject private var antennaRoom = BrandRoom.shared
+    @State private var showAntennaRoom = false
     @State private var openSwipeRowID: String?
     @State private var pendingDelete: PeerID?
     @State private var showInfos = false
@@ -157,6 +159,12 @@ struct BrandHomeView: View {
             .padding(20)
         }
         .sheet(isPresented: $showInfos) { BrandInfosView() }
+        .fullScreenCover(isPresented: $showAntennaRoom) {
+            BrandRoomView(onClose: { showAntennaRoom = false }) { peerID in
+                showAntennaRoom = false
+                onOpenChat(peerID)
+            }
+        }
         // A code scanned in the antenna screens opens its conversation here.
         .onChange(of: mesh.pendingConversation) { peerID in
             guard let peerID else { return }
@@ -324,6 +332,23 @@ struct BrandHomeView: View {
                 networkColor: BrandColor.accent,
                 open: { locationChannelsModel.select(.mesh) }
             )
+            // "Plus loin": the public room carried by the antenna, while one is linked.
+            if mesh.antenna.rememberedAntenna != nil {
+                divider
+                let last = antennaRoom.messages.last
+                let format = String(localized: "brand.rooms.preview", table: "Brand")
+                roomRow(
+                    icon: roomIcon(systemName: "antenna.radiowaves.left.and.right", background: apricot, tint: ink),
+                    title: String(localized: "brand.far_room.title", table: "Brand"),
+                    preview: last.map {
+                        String.localizedStringWithFormat(format, BrandRoom.author(of: $0, ownNickname: mesh.transport.myNickname), $0.text)
+                    } ?? String(localized: "brand.rooms.no_message", table: "Brand"),
+                    time: last?.timestamp,
+                    network: String(localized: "brand.antenna.title", table: "Brand"),
+                    networkColor: rust,
+                    action: { showAntennaRoom = true }
+                )
+            }
             if let current, !favorites.contains(current.geohash) {
                 divider
                 publicRoomRow(
@@ -365,10 +390,16 @@ struct BrandHomeView: View {
         let last = peerListModel.brandPublicMessages(for: channel).last { $0.sender != "system" }
         let preview = last.map { String.localizedStringWithFormat(String(localized: "brand.rooms.preview", table: "Brand"), $0.sender, self.preview(of: $0)) }
             ?? String(localized: "brand.rooms.no_message", table: "Brand")
-        return Button {
+        return roomRow(icon: icon, title: title, preview: preview, time: last?.timestamp, network: network,
+                       networkColor: networkColor) {
             open()
             onOpenRoom()
-        } label: {
+        }
+    }
+
+    private func roomRow(icon: some View, title: String, preview: String, time: Date?, network: String,
+                         networkColor: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 12) {
                 icon
                 VStack(alignment: .leading, spacing: 2) {
@@ -383,8 +414,8 @@ struct BrandHomeView: View {
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 4) {
-                    if let last {
-                        Text(last.timestamp, style: Calendar.current.isDateInToday(last.timestamp) ? .time : .date)
+                    if let time {
+                        Text(time, style: Calendar.current.isDateInToday(time) ? .time : .date)
                             .font(.brand(size: 12))
                             .foregroundColor(BrandColor.faint)
                     }
