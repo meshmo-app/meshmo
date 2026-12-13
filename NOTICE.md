@@ -6,7 +6,7 @@ Meshmo est distribué sous GPL-3.0 (fichier `LICENSE`).
 
 Les scripts de ce dépôt téléchargent et modifient :
 
-- [bitchat-android](https://github.com/permissionlesstech/bitchat-android), GPL-3.0. Les patchs de `patches/android/` et les fichiers de `overlay/android/` sont des modifications de ce projet et suivent la même licence.
+- [bitchat-android](https://github.com/permissionlesstech/bitchat-android), sous licence MIT depuis le commit `3a474c78` du 2026-12-13 (retour de la GPL-3.0 à la MIT). Les patchs de `patches/android/` et les fichiers de `overlay/android/` sont du code propre à Meshmo, sous GPL-3.0.
 - [bitchat](https://github.com/permissionlesstech/bitchat) (iOS), dans le domaine public (Unlicense).
 
 Les licences et notices des dépendances (Arti, swift-secp256k1, Swift Crypto et autres) restent intactes dans chaque checkout préparé.
@@ -24,7 +24,7 @@ Le titulaire des droits sur le code propre à Meshmo accorde la permission suiva
 Le code propre à Meshmo comprend les patchs de `patches/`, les fichiers de `overlay/`, les scripts et les tests de ce dépôt.
 
 - iPhone : bitchat iOS est dans le domaine public, la permission couvre donc toute l'app.
-- Android : la permission ne couvre que le code propre à Meshmo. Le code de bitchat-android reste sous GPL-3.0, sans permission de ce type de la part de ses auteurs à ce jour.
+- Android : bitchat-android est sous licence MIT, la permission couvre donc toute l'app.
 
 ### Autres composants du runtime
 

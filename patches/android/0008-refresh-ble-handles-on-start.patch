@@ -1,6 +1,65 @@
+diff --git a/app/src/main/java/com/bitchat/android/mesh/BluetoothGattClientManager.kt b/app/src/main/java/com/bitchat/android/mesh/BluetoothGattClientManager.kt
+index d0532022..f85804b8 100644
+--- a/app/src/main/java/com/bitchat/android/mesh/BluetoothGattClientManager.kt
++++ b/app/src/main/java/com/bitchat/android/mesh/BluetoothGattClientManager.kt
+@@ -44,7 +44,7 @@ class BluetoothGattClientManager(
+     private val bluetoothManager: BluetoothManager = 
+         context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+     private val bluetoothAdapter: BluetoothAdapter? = bluetoothManager.adapter
+-    private val bleScanner: BluetoothLeScanner? = bluetoothAdapter?.bluetoothLeScanner
++    private var bleScanner: BluetoothLeScanner? = null
+ 
+     private fun isBleTransportEnabled(): Boolean {
+         return try {
+@@ -122,6 +122,8 @@ class BluetoothGattClientManager(
+             return false
+         }
+         
++        // Bluetooth may become available after construction and permission onboarding.
++        bleScanner = bluetoothAdapter?.bluetoothLeScanner
+         if (bleScanner == null) {
+             Log.e(TAG, "BLE scanner not available")
+             return false
+@@ -186,7 +188,8 @@ class BluetoothGattClientManager(
+     private fun startScanning() {
+         // Respect debug setting
+         val enabled = isClientRoleEnabled()
+-        if (!permissionManager.hasBluetoothPermissions() || bleScanner == null || !isActive || !enabled) return
++        if (!permissionManager.hasBluetoothPermissions() || !isActive || !enabled) return
++        val scanner = bleScanner ?: return
+         
+         // Rate limit scan starts to prevent "scanning too frequently" errors
+         val currentTime = System.currentTimeMillis()
+@@ -270,7 +273,7 @@ class BluetoothGattClientManager(
+             lastScanStartTime = currentTime
+             isCurrentlyScanning = true
+             
+-            bleScanner.startScan(scanFilters, powerManager.getScanSettings(), scanCallback)
++            scanner.startScan(scanFilters, powerManager.getScanSettings(), scanCallback)
+             Log.i(TAG, "BLE scan started")
+         } catch (e: Exception) {
+             Log.e(TAG, "Exception starting scan: ${e.message}")
+@@ -283,12 +286,13 @@ class BluetoothGattClientManager(
+      */
+     @Suppress("DEPRECATION")
+     private fun stopScanning(force: Boolean = false) {
+-        if (!permissionManager.hasBluetoothPermissions() || bleScanner == null) return
++        if (!permissionManager.hasBluetoothPermissions()) return
++        val scanner = bleScanner ?: return
+         
+         if (isCurrentlyScanning || force) {
+             try {
+                 scanCallback?.let {
+-                    bleScanner.stopScan(it)
++                    scanner.stopScan(it)
+                     Log.i(TAG, "BLE scan stopped")
+                 }
+             } catch (e: Exception) {
+diff --git a/app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt b/app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt
+index ee35b163..9aee6cd7 100644
 --- a/app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt
 +++ b/app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt
-@@ -40,7 +40,7 @@
+@@ -41,7 +41,7 @@ class BluetoothGattServerManager(
      private val bluetoothManager: BluetoothManager = 
          context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
      private val bluetoothAdapter: BluetoothAdapter? = bluetoothManager.adapter
@@ -9,7 +68,7 @@
      
      // GATT server for peripheral mode
      private var gattServer: BluetoothGattServer? = null
-@@ -99,6 +99,8 @@
+@@ -100,6 +100,8 @@ class BluetoothGattServerManager(
              return false
          }
          
@@ -18,7 +77,7 @@
          if (bleAdvertiser == null) {
              Log.e(TAG, "BLE advertiser not available")
              return false
-@@ -375,7 +377,8 @@
+@@ -376,7 +378,8 @@ class BluetoothGattServerManager(
              Log.d(TAG, "Not starting advertising: GATT Server disabled via debug settings")
              return
          }
@@ -28,7 +87,7 @@
              Log.w(TAG, "Not starting advertising: BLE advertiser not available on this device")
              return
          }
-@@ -437,7 +440,7 @@
+@@ -438,7 +441,7 @@ class BluetoothGattServerManager(
          }
          
          try {
@@ -37,7 +96,7 @@
          } catch (se: SecurityException) {
              Log.e(TAG, "SecurityException starting advertising (missing permission?): ${se.message}")
          } catch (e: Exception) {
-@@ -450,9 +453,10 @@
+@@ -451,9 +454,10 @@ class BluetoothGattServerManager(
       */
      @Suppress("DEPRECATION")
      private fun stopAdvertising() {
@@ -50,58 +109,3 @@
          } catch (e: Exception) {
              Log.w(TAG, "Error stopping advertising: ${e.message}")
          }
---- a/app/src/main/java/com/bitchat/android/mesh/BluetoothGattClientManager.kt
-+++ b/app/src/main/java/com/bitchat/android/mesh/BluetoothGattClientManager.kt
-@@ -43,7 +43,7 @@
-     private val bluetoothManager: BluetoothManager = 
-         context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
-     private val bluetoothAdapter: BluetoothAdapter? = bluetoothManager.adapter
--    private val bleScanner: BluetoothLeScanner? = bluetoothAdapter?.bluetoothLeScanner
-+    private var bleScanner: BluetoothLeScanner? = null
- 
-     private fun isBleTransportEnabled(): Boolean {
-         return try {
-@@ -121,6 +121,8 @@
-             return false
-         }
-         
-+        // Bluetooth may become available after construction and permission onboarding.
-+        bleScanner = bluetoothAdapter?.bluetoothLeScanner
-         if (bleScanner == null) {
-             Log.e(TAG, "BLE scanner not available")
-             return false
-@@ -185,7 +187,8 @@
-     private fun startScanning() {
-         // Respect debug setting
-         val enabled = isClientRoleEnabled()
--        if (!permissionManager.hasBluetoothPermissions() || bleScanner == null || !isActive || !enabled) return
-+        if (!permissionManager.hasBluetoothPermissions() || !isActive || !enabled) return
-+        val scanner = bleScanner ?: return
-         
-         // Rate limit scan starts to prevent "scanning too frequently" errors
-         val currentTime = System.currentTimeMillis()
-@@ -265,7 +268,7 @@
-             lastScanStartTime = currentTime
-             isCurrentlyScanning = true
-             
--            bleScanner.startScan(scanFilters, powerManager.getScanSettings(), scanCallback)
-+            scanner.startScan(scanFilters, powerManager.getScanSettings(), scanCallback)
-             Log.i(TAG, "BLE scan started")
-         } catch (e: Exception) {
-             Log.e(TAG, "Exception starting scan: ${e.message}")
-@@ -278,12 +281,13 @@
-      */
-     @Suppress("DEPRECATION")
-     private fun stopScanning() {
--        if (!permissionManager.hasBluetoothPermissions() || bleScanner == null) return
-+        if (!permissionManager.hasBluetoothPermissions()) return
-+        val scanner = bleScanner ?: return
-         
-         if (isCurrentlyScanning) {
-             try {
-                 scanCallback?.let {
--                    bleScanner.stopScan(it)
-+                    scanner.stopScan(it)
-                     Log.i(TAG, "BLE scan stopped")
-                 }
-             } catch (e: Exception) {

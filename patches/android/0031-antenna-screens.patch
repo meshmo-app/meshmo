@@ -1,18 +1,20 @@
 diff --git a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+index 1258e59a..04cbe4d9 100644
 --- a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
-@@ -1017,6 +1017,7 @@
-                         recipientNicknameParam,
-                         messageId
-                     )
-+                    com.bitchat.android.brand.MeshmoRoutes.routed(messageId, route.name)
-                     if (route == com.bitchat.android.services.MessageRouter.RouteResult.NOSTR) {
-                         messageManager.updateMessageDeliveryStatus(
-                             messageId,
+@@ -1111,6 +1111,7 @@ class ChatViewModel(
+                     recipientNicknameParam,
+                     messageId
+                 )
++                com.bitchat.android.brand.MeshmoRoutes.routed(messageId, route.name)
+                 if (route == com.bitchat.android.services.MessageRouter.RouteResult.NOSTR) {
+                     messageManager.updateMessageDeliveryStatus(
+                         messageId,
 diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+index a67a7e69..fa56845c 100644
 --- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
-@@ -1900,6 +1900,7 @@
+@@ -1919,6 +1919,7 @@ fun PrivateChatSheet(
                          sessionState = sessionState,
                          isConnected = isConnected,
                          overInternet = isNostrPeer || isNostrReachableFavorite,
@@ -21,9 +23,10 @@ diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app
                          onBack = { headerDismiss?.invoke() ?: onDismiss() },
                          // Passmot: the name area opens security verification, as on iOS.
 diff --git a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+index 378e062f..36bd6a88 100644
 --- a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
-@@ -515,6 +515,9 @@
+@@ -515,6 +515,9 @@ fun MessageItem(
              }
          }
  
@@ -34,9 +37,10 @@ diff --git a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt b/app
  
          if (spamVerdict != null) {
 diff --git a/app/src/main/java/com/bitchat/android/ui/VerificationSheet.kt b/app/src/main/java/com/bitchat/android/ui/VerificationSheet.kt
+index adf9a31d..d0ea876b 100644
 --- a/app/src/main/java/com/bitchat/android/ui/VerificationSheet.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/VerificationSheet.kt
-@@ -406,7 +406,7 @@
+@@ -406,7 +406,7 @@ private fun ScanTabContent(
  }
  
  @Composable
@@ -45,7 +49,7 @@ diff --git a/app/src/main/java/com/bitchat/android/ui/VerificationSheet.kt b/app
      onScan: (String) -> Unit
  ) {
      val context = LocalContext.current
-@@ -477,7 +477,7 @@
+@@ -477,7 +477,7 @@ private fun ScannerView(
  }
  
  @Composable

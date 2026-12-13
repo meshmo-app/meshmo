@@ -1,8 +1,8 @@
 {
   "android": {
     "repo": "https://github.com/permissionlesstech/bitchat-android.git",
-    "tag": "v2.2.0",
-    "sha": "20501fdfe0d56c7705c377d4a263b01d8f38eeeb"
+    "tag": "meshmo-mit-3a474c78",
+    "sha": "3a474c784df1f156839f91a592b8db377bdcbcee"
   },
   "ios": {
     "repo": "https://github.com/permissionlesstech/bitchat.git",
