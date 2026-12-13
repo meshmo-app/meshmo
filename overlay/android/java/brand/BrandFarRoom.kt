@@ -242,7 +242,7 @@ fun brandFarRoomUserSheet(message: BitchatMessage?, viewModel: ChatViewModel, on
 }
 
 @Composable
-private fun FarRoomAction(
+internal fun FarRoomAction(
     icon: ImageVector,
     title: String,
     dark: Boolean,

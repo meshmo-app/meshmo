@@ -1,0 +1,61 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+--- a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+@@ -136,6 +136,8 @@
+ 
+     // Specialized managers
+     private val dataManager = DataManager(application.applicationContext)
++    /** Passmot: the blocked people screen reads and lifts blocks here (brand/BrandBlocked.kt). */
++    internal val brandBlockLists: DataManager get() = dataManager
+     private val identityManager by lazy { SecureIdentityStateManager(getApplication()) }
+     private val seenMessageStore by lazy {
+         com.bitchat.android.services.SeenMessageStore.getInstance(getApplication())
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -1754,6 +1754,8 @@
+ 
+     val conversationID = contactResolution.conversationID
+     val messages = privateChats[conversationID] ?: privateChats[peerID] ?: emptyList()
++    // Passmot: block state of an antenna-only conversation, null for any other (brand/BrandAntennaChatBlock.kt).
++    val brandAntennaChat = com.bitchat.android.brand.rememberBrandAntennaChat(peerID)
+     val sessionState = resolveConversationSessionState(
+         conversationID = peerID,
+         activeMeshPeerID = activeMeshPeerID,
+@@ -1845,7 +1847,7 @@
+                         forceScrollToBottom = forceScrollToBottom,
+                         onScrolledUpChanged = { isUp -> isScrolledUp = isUp },
+                         onNicknameClick = { /* handle mention */ },
+-                        onMessageLongPress = { /* handle long press */ },
++                        onMessageLongPress = { message -> brandAntennaChat?.select(message) },
+                         onCancelTransfer = { msg -> viewModel.cancelMediaSend(msg.id) },
+                         onImageClick = { _, _, _ -> /* handle image click */ }
+                     )
+@@ -1860,7 +1862,10 @@
+                         )
+                     }
+ 
+-                    ChatInputSection(
++                    // Passmot: a blocked antenna conversation shows who is blocked instead of the composer.
++                    if (brandAntennaChat?.blocked == true) {
++                        com.bitchat.android.brand.BrandAntennaBlockedBar(brandAntennaChat, viewModel, titleText)
++                    } else ChatInputSection(
+                         messageText = messageText,
+                         onMessageTextChange = { newText ->
+                             messageText = newText
+@@ -1920,6 +1925,7 @@
+                         isConnected = isConnected,
+                         overInternet = isNostrPeer || isNostrReachableFavorite,
+                         byAntenna = com.bitchat.android.brand.brandLastDeliveryByAntenna(messages, nickname),
++                        blocked = brandAntennaChat?.blocked == true,
+                         height = ChatHeaderHeight,
+                         onBack = { headerDismiss?.invoke() ?: onDismiss() },
+                         // Passmot: the name area opens security verification, as on iOS.
+@@ -1990,5 +1996,7 @@
+                 }
+             }
+         }
++        // Passmot: copy or block on a long-pressed antenna message (brand/BrandAntennaChatBlock.kt).
++        com.bitchat.android.brand.BrandAntennaMessageSheet(brandAntennaChat, viewModel, titleText)
+     }
+ }

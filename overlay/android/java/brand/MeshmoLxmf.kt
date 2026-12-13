@@ -22,6 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -116,6 +117,7 @@ object MeshmoLxmf {
     private val _searchingSince = MutableStateFlow<Long?>(null)
     private val _restartNeeded = MutableStateFlow(false)
     private val _roomOnline = MutableStateFlow(false)
+    private val _blockGeneration = MutableStateFlow(0)
     val engine: StateFlow<Engine> = _engine
     /** This phone's LXMF address (32 hex digits) while running. */
     val address: StateFlow<String?> = _address
@@ -131,6 +133,8 @@ object MeshmoLxmf {
     val restartNeeded: StateFlow<Boolean> = _restartNeeded
     /** True while a message posted in the public antenna room can reach the air. */
     val roomOnline: StateFlow<Boolean> = _roomOnline
+    /** Changes each time an LXMF or room block is added or removed, so screens read them again. */
+    val blockGeneration: StateFlow<Int> = _blockGeneration
 
     /** (contact, message id, delivered). */
     @Volatile var onDelivery: ((String, String, Boolean) -> Unit)? = null
@@ -548,8 +552,7 @@ object MeshmoLxmf {
         val known = blockedRoomAuthors(keys) ?: return false
         if (!keys.blockRoomAuthor(publicKey, nickname)) return false
         synchronized(this) { roomBlocked = (roomBlocked ?: known) + publicKey }
-        val address = MeshmoLxmfAddressCodec.hex(MeshmoLxmfAddressCodec.deliveryHash(hexBytes(publicKey)))
-        return blockAddress(context, address)
+        return blockAddress(context, roomAuthorAddress(publicKey))
     }
 
     /** Drops private LXMF messages from [address] from now on, in any conversation. Blocking. */
@@ -558,8 +561,40 @@ object MeshmoLxmf {
         val known = blockedAddresses(keys) ?: return false
         if (!keys.blockAddress(address)) return false
         synchronized(this) { blockedAddresses = (blockedAddresses ?: known) + address }
+        _blockGeneration.update { it + 1 }
         return true
     }
+
+    /**
+     * Undoes [blockRoomAuthor]: the author's room messages and their private LXMF messages
+     * (the address derived from the same key) come through again. Blocking.
+     */
+    fun unblockRoomAuthor(context: Context, publicKey: String): Boolean {
+        val keys = store(context)
+        val known = blockedRoomAuthors(keys) ?: return false
+        if (!keys.unblockRoomAuthor(publicKey)) return false
+        synchronized(this) { roomBlocked = (roomBlocked ?: known) - publicKey }
+        if (!MeshmoRoomRules.isPublicKey(publicKey)) return true
+        return unblockAddress(context, roomAuthorAddress(publicKey))
+    }
+
+    /** Undoes [blockAddress]. Blocking. */
+    fun unblockAddress(context: Context, address: String): Boolean {
+        val keys = store(context)
+        val known = blockedAddresses(keys) ?: return false
+        if (!keys.unblockAddress(address)) return false
+        synchronized(this) { blockedAddresses = (blockedAddresses ?: known) - address }
+        _blockGeneration.update { it + 1 }
+        return true
+    }
+
+    /** True when private messages from [address] are blocked; false while the list cannot be read. Blocking. */
+    fun isBlocked(context: Context, address: String): Boolean =
+        runCatching { blockedAddresses(store(context))?.contains(address) == true }.getOrDefault(false)
+
+    /** The LXMF address derived from a room author's [publicKey] (128 hex digits). */
+    fun roomAuthorAddress(publicKey: String): String =
+        MeshmoLxmfAddressCodec.hex(MeshmoLxmfAddressCodec.deliveryHash(hexBytes(publicKey)))
 
     private fun blockedAddresses(keys: MeshmoLxmfStore?): Set<String>? =
         blockedAddresses ?: synchronized(this) {
@@ -630,6 +665,7 @@ object MeshmoLxmf {
         // The block lists go with the preferences below; start again from empty ones.
         roomBlocked = emptySet()
         blockedAddresses = emptySet()
+        _blockGeneration.update { it + 1 }
         MeshmoRoomChat.forget()
         // First pass now, in case the stop below never returns.
         eraseStorage(app)
@@ -699,9 +735,11 @@ object MeshmoLxmf {
          */
         @Keep fun roomMessage(id: String, publicKey: String, address: String, nickname: String, text: String, time: Long) {
             if (!MeshmoRoomRules.isPublicKey(publicKey)) return
-            if (MeshmoLxmfAddressCodec.hex(MeshmoLxmfAddressCodec.deliveryHash(hexBytes(publicKey))) != address) return
+            if (roomAuthorAddress(publicKey) != address) return
             // Without a readable block list nothing is shown.
             if (blockedRoomAuthors(store)?.contains(publicKey) != false) return
+            // An address blocked from its antenna conversation, before its key was known.
+            if (isAddressBlocked(address)) return
             onRoomMessage?.invoke(RoomMessage(id, publicKey, address, nickname, text, time))
         }
 

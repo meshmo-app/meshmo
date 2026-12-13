@@ -341,4 +341,23 @@
     <string name="brand_far_room_block_hint">Tu ne verras plus ses messages, ni dans ce salon ni en privé par antenne.</string>
     <string name="brand_far_room_wait_countdown">Prochain message possible dans %1$d s.</string>
     <string name="brand_lxmf_address_linked">Cette adresse est liée à %1$s.</string>
+    <!-- Blocked people (settings) and blocking in antenna conversations -->
+    <string name="brand_blocked_title">Personnes bloquées</string>
+    <string name="brand_blocked_hint">Tu ne vois plus leurs messages.</string>
+    <string name="brand_blocked_intro">Tu ne vois plus leurs messages, et elles ne peuvent plus t’écrire en privé.</string>
+    <string name="brand_blocked_section_nearby">Bluetooth et salons</string>
+    <string name="brand_blocked_section_antenna">Par antenne</string>
+    <string name="brand_blocked_room">Plus loin · salon public</string>
+    <string name="brand_blocked_antenna">Conversation par antenne</string>
+    <string name="brand_blocked_no_name">Sans nom</string>
+    <string name="brand_blocked_no_name_address">Sans nom · %1$s</string>
+    <string name="brand_blocked_unblock">Débloquer</string>
+    <string name="brand_blocked_unblock_cd">Débloquer %1$s</string>
+    <string name="brand_blocked_unblocked">%1$s est débloqué</string>
+    <string name="brand_blocked_failed">Ça n’a pas marché. Réessaie.</string>
+    <string name="brand_blocked_empty">Personne n’est bloqué.</string>
+    <string name="brand_antenna_chat_block">Bloquer %1$s</string>
+    <string name="brand_antenna_chat_block_hint">Tu ne verras plus ses messages, ni par antenne ni dans le salon Plus loin.</string>
+    <string name="brand_antenna_chat_blocked">Bloqué</string>
+    <string name="brand_antenna_chat_blocked_bar">Tu as bloqué %1$s. Tu ne reçois plus ses messages.</string>
 </resources>

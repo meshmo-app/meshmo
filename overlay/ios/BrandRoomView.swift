@@ -64,7 +64,8 @@ struct BrandRoomView: View {
                                  }
                              },
                              onBlock: {
-                                 room.block(message.publicKey)
+                                 room.block(message.publicKey, note: BrandAntennaBlockNote(
+                                     name: BrandAntennaBlock.noteName(message.nickname), fromConversation: false))
                                  selected = nil
                              })
         }
@@ -277,8 +278,22 @@ private struct BrandRoomActions: View {
 
     private func action(icon: String, title: LocalizedStringKey, hint: LocalizedStringKey? = nil,
                         danger: Bool = false, action: @escaping () -> Void) -> some View {
+        BrandSheetAction(icon: icon, title: Text(title, tableName: "Brand"), hint: hint.map { Text($0, tableName: "Brand") },
+                         danger: danger, action: action)
+    }
+}
+
+/// One row of an action sheet: icon, title and an optional hint; red when it is destructive.
+struct BrandSheetAction: View {
+    let icon: String
+    let title: Text
+    var hint: Text? = nil
+    var danger = false
+    let action: () -> Void
+
+    var body: some View {
         let ink = danger ? BrandColor.danger : BrandColor.text
-        return Button(action: action) {
+        Button(action: action) {
             HStack(spacing: 16) {
                 Image(systemName: icon)
                     .font(.brand(size: 20))
@@ -286,11 +301,11 @@ private struct BrandRoomActions: View {
                     .frame(width: 24)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title, tableName: "Brand")
+                    title
                         .font(.brand(size: 16, weight: .semibold))
                         .foregroundColor(ink)
                     if let hint {
-                        Text(hint, tableName: "Brand")
+                        hint
                             .font(.brand(size: 13))
                             .foregroundColor(BrandColor.muted)
                             .fixedSize(horizontal: false, vertical: true)

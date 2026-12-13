@@ -80,6 +80,7 @@ struct BrandConversationTitle: View {
     let onTap: () -> Void
     @ThemedPalette private var palette
     @ObservedObject private var routes = BrandRoutes.shared
+    @ObservedObject private var room = BrandRoom.shared
 
     /// The latest exchange of this conversation went by antenna (LXMF is end-to-end encrypted).
     private var byAntenna: Bool {
@@ -92,6 +93,9 @@ struct BrandConversationTitle: View {
 
     private var status: String {
         if headerState.isGroupConversation { return String(localized: "brand.dm.status_group", table: "Brand") }
+        if BrandAntennaBlock.blockedKey(for: headerState.conversationPeerID, room: room) != nil {
+            return String(localized: "brand.blocked.status", table: "Brand")
+        }
         if byAntenna { return String(localized: "brand.dm.status_antenna", table: "Brand") }
         let route: BrandConnectionState.Route
         switch headerState.availability {

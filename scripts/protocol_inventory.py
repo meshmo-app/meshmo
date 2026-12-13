@@ -34,6 +34,11 @@ IOS_EXCHANGE_FILES = {
     'bitchat/Services/BLE/BLEService.swift',
 }
 
+# Identity store, outside the protocol prefixes but pinned by hash all the same.
+IOS_IDENTITY_FILES = {
+    'bitchat/Identity/SecureIdentityStateManager.swift',
+}
+
 REVIEWS = {
     'android': [
         ('0008-reviewed-hashes.json', BLE_LIFECYCLE_FILES, 'Acquire Bluetooth handles at start; retain handles for stop. No wire/UUID changes.'),
@@ -43,6 +48,7 @@ REVIEWS = {
     'ios': [
         ('0030-reviewed-hashes.json', IOS_ROUTER_FILES, 'Add the LXMF transport to the message router, after Bluetooth and before Nostr, and start it with the LXMF address exchange. Bluetooth, Noise, Nostr and storage code unchanged.'),
         ('0031-reviewed-hashes.json', IOS_EXCHANGE_FILES, 'LXMF address exchange v2: Noise plaintext type 0xFA handled before NoisePayloadType decoding with the generation of the session that decrypted it; read-only access to that session\'s remote static key and to our static public key, for the signed binding; sent with the existing session encryption, only while the expected session generation is live. Noise crypto, handshake and wire format unchanged.'),
+        ('0033-reviewed-hashes.json', IOS_IDENTITY_FILES, 'Blocked people screen: one read-only getter listing the social identities marked blocked, read under the store\'s queue. Block semantics, persistence, Keychain use and encryption unchanged.'),
     ],
 }
 

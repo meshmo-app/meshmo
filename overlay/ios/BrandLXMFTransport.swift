@@ -322,6 +322,16 @@ final class BrandMesh: ObservableObject {
         return .conversation(PeerID(str: key))
     }
 
+    /// The Reticulum public key kept for an antenna-only conversation (`lxmf_<address>`), when
+    /// it matches the address: what blocking that conversation needs.
+    func scannedPublicKey(_ peerID: PeerID) -> Data? {
+        guard peerID.id.hasPrefix(BrandLXMFTransport.scannedPrefix),
+              let contact = (try? keychain.contacts())?[peerID.id],
+              let key = contact.publicKey.flatMap({ Data(hexString: $0) }),
+              BrandLXMFAddressCodec.deliveryHash(key).hexEncodedString() == contact.address else { return nil }
+        return key
+    }
+
     /// Starts once an antenna has been chosen: without one, LXMF has nothing to carry.
     func startIfConfigured() {
         if antenna.rememberedAntenna != nil { start() }

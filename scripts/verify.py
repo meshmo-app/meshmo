@@ -38,6 +38,8 @@ ALLOWED={
     'app/src/test/kotlin/com/bitchat/android/brand/MeshmoAntennaTest.kt',
     # Public antenna room (0032): send, composer, header and sheet hooks in files already listed.
     'app/src/test/kotlin/com/bitchat/android/brand/MeshmoRoomTest.kt',
+    # Blocked people (0033): settings page and antenna conversation hooks in files already listed.
+    'app/src/test/kotlin/com/bitchat/android/brand/BrandBlockedTest.kt',
     *[ANDROID_PACKAGE+p for p in ['ui/theme/Theme.kt','onboarding/PermissionExplanationScreen.kt',
        'util/AppConstants.kt','ui/NotificationManager.kt','ui/theme/ChatVisualTokens.kt','ui/theme/Typography.kt','ui/MessageComponents.kt','ui/media/MediaBubbleShell.kt','core/ui/component/button/BitChatBrandButton.kt','ui/ChatScreen.kt','ui/AboutSections.kt','ui/ChatHeader.kt','ui/MeshPeerListSheet.kt','ui/theme/ThemePreference.kt','ui/CommandProcessor.kt','ui/PrivateChatManager.kt','ui/GeohashViewModel.kt','ui/AboutSheet.kt','ui/LocationNotesSheetPresenter.kt','BitchatApplication.kt','ui/VerificationSheet.kt','ui/InputComponents.kt','ui/media/AudioMessageItem.kt','service/MeshForegroundService.kt','util/ApkDownloadSource.kt','util/GitHubReleaseClient.kt','ui/SecurityVerificationSheet.kt','ui/media/FileMessageItem.kt','ui/media/WaveformViews.kt','ui/media/FileSendingAnimation.kt','ui/media/RealtimeScrollingWaveform.kt','ui/VoiceInputComponents.kt']],
     ANDROID_PACKAGE+'brand/*.kt',
@@ -52,6 +54,8 @@ ALLOWED={
     'bitchat/ViewModels/ChatViewModelBootstrapper.swift',
     'bitchat/Services/BLE/BLENoisePacketHandler.swift','bitchat/Services/BLE/BLEService.swift',
     'bitchat/ViewModels/ChatPrivateConversationCoordinator.swift',
+    # Blocked people screen (0033): read-only list of blocked identities, reviewed by hash.
+    'bitchat/Identity/SecureIdentityStateManager.swift','bitchatTests/BrandBlockedTests.swift',
     *['bitchat/'+p for p in ['Views/BridgePeopleList.swift','Views/Components/ConnectivityStatusBanner.swift','Views/Components/DeliveryStatusView.swift','Views/Components/PanicWipeBlockedBanner.swift','Views/FingerprintView.swift','Views/GeohashPeopleList.swift','Views/GroupChatList.swift','Views/Image Viewers/ImagePreviewView.swift','Views/Media/LiveVoiceBadge.swift','Views/Media/VoiceNoteView.swift','Views/RecentChatList.swift']],
     'bitchatShareExtension/ShareViewController.swift',
     'bitchat/Localizable.xcstrings','bitchatShareExtension/Localization/Localizable.xcstrings',

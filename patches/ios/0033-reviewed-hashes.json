@@ -1,0 +1,6 @@
+{
+  "bitchat/Identity/SecureIdentityStateManager.swift": {
+    "upstream_sha256": "747ac2db45404f48477f9f7b949b176be2dd3e62afaf43d783b43cb707ffa145",
+    "patched_sha256": "53795b71e2d757fc2f29747108f3751ec022a8088a2b6cd5dca77cf681f4502f"
+  }
+}

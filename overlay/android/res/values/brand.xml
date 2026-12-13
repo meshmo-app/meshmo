@@ -341,4 +341,23 @@
     <string name="brand_far_room_block_hint">You will no longer see their messages, in this room or privately by antenna.</string>
     <string name="brand_far_room_wait_countdown">Next message possible in %1$d s.</string>
     <string name="brand_lxmf_address_linked">This address is linked to %1$s.</string>
+    <!-- Blocked people (settings) and blocking in antenna conversations -->
+    <string name="brand_blocked_title">Blocked people</string>
+    <string name="brand_blocked_hint">You no longer see their messages.</string>
+    <string name="brand_blocked_intro">You no longer see their messages, and they can no longer write to you privately.</string>
+    <string name="brand_blocked_section_nearby">Bluetooth and rooms</string>
+    <string name="brand_blocked_section_antenna">By antenna</string>
+    <string name="brand_blocked_room">Farther away · public room</string>
+    <string name="brand_blocked_antenna">Antenna conversation</string>
+    <string name="brand_blocked_no_name">No name</string>
+    <string name="brand_blocked_no_name_address">No name · %1$s</string>
+    <string name="brand_blocked_unblock">Unblock</string>
+    <string name="brand_blocked_unblock_cd">Unblock %1$s</string>
+    <string name="brand_blocked_unblocked">%1$s is unblocked</string>
+    <string name="brand_blocked_failed">That did not work. Try again.</string>
+    <string name="brand_blocked_empty">Nobody is blocked.</string>
+    <string name="brand_antenna_chat_block">Block %1$s</string>
+    <string name="brand_antenna_chat_block_hint">You will no longer see their messages, by antenna or in the Farther away room.</string>
+    <string name="brand_antenna_chat_blocked">Blocked</string>
+    <string name="brand_antenna_chat_blocked_bar">You blocked %1$s. You no longer receive their messages.</string>
 </resources>

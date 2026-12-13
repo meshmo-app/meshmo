@@ -17,6 +17,15 @@ struct BrandRoomMessage: Identifiable, Equatable {
     }
 }
 
+/// What the blocked people screen shows for an antenna block (BrandBlocked.swift). Kept
+/// next to the blocked keys, on this device only.
+struct BrandAntennaBlockNote: Codable, Equatable {
+    /// The name shown when the block was made, nil when there was none.
+    var name: String?
+    /// Blocked from a private conversation by antenna rather than from the room.
+    var fromConversation: Bool
+}
+
 /// Wire format v1 of the public antenna room (docs/PUBLIC-ROOM-ANTENNA.md), identical on Android.
 enum BrandRoomCodec {
     static let version: UInt8 = 0x01
@@ -122,6 +131,8 @@ final class BrandRoom: ObservableObject {
 
     @Published private(set) var messages: [BrandRoomMessage] = []
     @Published private(set) var blocked: Set<Data> = []
+    /// Name and origin of each block made since notes exist; older blocks have none.
+    @Published private(set) var blockedNotes: [Data: BrandAntennaBlockNote] = [:]
     @Published private(set) var notice: Notice?
     @Published private(set) var sending = false
     /// When the antenna took our last message, for the 30 s spacing.
@@ -196,6 +207,17 @@ final class BrandRoom: ObservableObject {
     func attach(_ keychain: BrandMeshKeychain) {
         self.keychain = keychain
         blocked = Set(((try? keychain.roomBlocked()) ?? []).compactMap { Data(hexString: $0) })
+        var notes: [Data: BrandAntennaBlockNote] = [:]
+        for (hex, note) in (try? keychain.roomBlockedNotes()) ?? [:] {
+            if let key = Data(hexString: hex), blocked.contains(key) { notes[key] = note }
+        }
+        blockedNotes = notes
+    }
+
+    /// The blocked key behind an LXMF address, if its owner is blocked.
+    func blockedKey(forAddress address: String) -> Data? {
+        let address = address.lowercased()
+        return blocked.first { BrandLXMFAddressCodec.deliveryHash($0).hexEncodedString() == address }
     }
 
     /// Applies the reception rules in the order of docs/PUBLIC-ROOM-ANTENNA.md; true when
@@ -271,16 +293,31 @@ final class BrandRoom: ObservableObject {
     }
 
     /// Hides this author's messages, now and later, in the room and by antenna in private.
-    func block(_ publicKey: Data) {
+    /// The note keeps the name shown at that moment for the blocked people screen.
+    func block(_ publicKey: Data, note: BrandAntennaBlockNote? = nil) {
         blocked.insert(publicKey)
+        if let note { blockedNotes[publicKey] = note }
         messages.removeAll { $0.publicKey == publicKey }
+        saveBlocked()
+    }
+
+    /// Shows this author's messages again from now on; the ones hidden while blocked stay gone.
+    func unblock(_ publicKey: Data) {
+        guard blocked.remove(publicKey) != nil else { return }
+        blockedNotes.removeValue(forKey: publicKey)
+        saveBlocked()
+    }
+
+    private func saveBlocked() {
         try? keychain?.saveRoomBlocked(blocked.map { $0.hexEncodedString() }.sorted())
+        try? keychain?.saveRoomBlockedNotes(Dictionary(uniqueKeysWithValues: blockedNotes.map { ($0.key.hexEncodedString(), $0.value) }))
     }
 
     /// Panic wipe: the blocked keys go with the other Keychain items.
     func forget() {
         messages.removeAll()
         blocked.removeAll()
+        blockedNotes.removeAll()
         seen.removeAll()
         seenSet.removeAll()
         authorTimes.removeAll()

@@ -15,6 +15,7 @@ struct BrandSettingsView: View {
     @AppStorage(AppLanguageSettings.overrideKey) private var languageOverride = ""
     @State private var showLanguageRestartNote = false
     @State private var showPanicConfirmation = false
+    @StateObject private var blockedPeople = BrandBlockedPeople.live()
 
     var body: some View {
         NavigationStack {
@@ -52,6 +53,15 @@ struct BrandSettingsView: View {
                                 set: { hideMessagePreviews = $0; NotificationPrivacySettings.hideMessagePreviews = $0 }
                             )
                         )
+                        BrandSettingsDivider()
+                        NavigationLink {
+                            BrandBlockedPeopleView(people: blockedPeople)
+                        } label: {
+                            BrandSettingsLink(title: "brand.blocked.title", hint: "brand.blocked.settings_hint",
+                                              value: "\(blockedPeople.entries.count)")
+                        }
+                        .buttonStyle(.plain)
+                        .onAppear { blockedPeople.reload() }
                     }
 
                     BrandSettingsSection("brand.settings.network") {
@@ -553,6 +563,8 @@ struct BrandSettingsToggle<Extra: View>: View {
 struct BrandSettingsLink: View {
     let title: LocalizedStringKey
     let hint: LocalizedStringKey
+    /// A short value before the chevron, such as a count.
+    var value: String? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -564,6 +576,11 @@ struct BrandSettingsLink: View {
                 BrandSettingsNote(hint)
             }
             Spacer()
+            if let value {
+                Text(verbatim: value)
+                    .font(.brand(size: 15))
+                    .foregroundColor(BrandSettingsStyle.muted)
+            }
             Image(systemName: "chevron.right")
                 .font(.brand(size: 14, weight: .semibold))
                 .foregroundColor(BrandSettingsStyle.muted)

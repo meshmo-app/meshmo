@@ -114,3 +114,34 @@ Texts added by `docs/SECURITY-FIXES-2026-12-10.md`. `brand_far_room_wait` above 
 |---|---|---|---|---|
 | `brand_far_room_wait_countdown` | Prochain message possible dans %1$d s. | Next message possible in %1$d s. | Room, above the composer, while sending is off during the 30 s wait (counts down) | added |
 | `brand_lxmf_address_linked` | Cette adresse est liée à %1$s. | This address is linked to %1$s. | Antenna, "Scanner un code", and sheet of a room message after "Écrire en privé", when a Bluetooth contact already has the address | added |
+
+## Blocked people (2026-12-13)
+
+Settings page listing every block (Bluetooth, location rooms, antenna) with an unblock button, and
+a long-press sheet in antenna-only conversations. Android keys first, then iOS keys
+(`overlay/ios/*.lproj/Brand.strings`, where `%1$s` is written `%1$@`).
+
+| Android key | iOS key | French | English |
+|---|---|---|---|
+| `brand_blocked_title` | `brand.blocked.title` | Personnes bloquées | Blocked people |
+| `brand_blocked_hint` | `brand.blocked.settings_hint` | Tu ne vois plus leurs messages. | You no longer see their messages. |
+| `brand_blocked_intro` | `brand.blocked.intro` | Tu ne vois plus leurs messages, et elles ne peuvent plus t’écrire en privé. | You no longer see their messages, and they can no longer write to you privately. |
+| `brand_blocked_section_nearby` | `brand.blocked.section_nearby` | Bluetooth et salons | Bluetooth and rooms |
+| `brand_blocked_section_antenna` | `brand.blocked.section_antenna` | Par antenne | By antenna |
+| `brand_blocked_room` | `brand.blocked.detail_room` | Plus loin · salon public | Farther away · public room |
+| `brand_blocked_antenna` | `brand.blocked.detail_conversation` | Conversation par antenne | Antenna conversation |
+| `brand_blocked_no_name` | `brand.blocked.no_name` | Sans nom | No name |
+| `brand_blocked_no_name_address` | | Sans nom · %1$s | No name · %1$s |
+| `brand_blocked_unblock` | `brand.blocked.unblock` | Débloquer | Unblock |
+| `brand_blocked_unblock_cd` | `brand.blocked.unblock_named` | Débloquer %1$s | Unblock %1$s |
+| `brand_blocked_unblocked` | `brand.blocked.unblocked` | %1$s est débloqué | %1$s is unblocked |
+| upstream `undo` | `brand.blocked.undo` | Annuler | Undo |
+| `brand_blocked_failed` | | Ça n’a pas marché. Réessaie. | That did not work. Try again. |
+| `brand_blocked_empty` | `brand.blocked.empty` | Personne n’est bloqué. | Nobody is blocked. |
+| `brand_antenna_chat_block` | `brand.blocked.block_named` | Bloquer %1$s | Block %1$s |
+| `brand_antenna_chat_block_hint` | `brand.blocked.block_hint` | Tu ne verras plus ses messages, ni par antenne ni dans le salon Plus loin. | You will no longer see their messages, by antenna or in the Farther away room. |
+| `brand_antenna_chat_blocked` | `brand.blocked.status` | Bloqué | Blocked |
+| `brand_antenna_chat_blocked_bar` | `brand.blocked.composer` | Tu as bloqué %1$s. Tu ne reçois plus ses messages. | You blocked %1$s. You no longer receive their messages. |
+| | `brand.blocked.message_actions` | Actions sur le message | Message actions |
+
+The sheet's copy action reuses `brand_far_room_copy` / `brand.far_room.copy`.

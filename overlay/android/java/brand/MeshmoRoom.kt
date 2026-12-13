@@ -317,16 +317,32 @@ object MeshmoRoomChat {
                 .getOrDefault(false)
         }
         if (!stored) return false
+        removeAuthor(target, address.hex)
+        return true
+    }
+
+    /** Public key (hex) of the room author at [address], while it is still known. */
+    fun publicKeyOf(address: String): String? = synchronized(authors) { authors[address] }
+
+    /**
+     * Takes the messages of the author at [address] out of the timeline, after they were
+     * blocked elsewhere (an antenna conversation). Main thread.
+     */
+    fun removeAuthor(address: String) {
+        val target = attached ?: return
+        removeAuthor(target, address)
+    }
+
+    private fun removeAuthor(target: Attached, address: String) {
         // Upstream remembers the ids it has shown, so the messages kept get a new local id.
         generation += 1
         val kept = MeshmoRoomRules.withoutAuthor(
-            target.state.getChannelMessagesValue()[MeshmoRoomRules.CHANNEL].orEmpty(), address.hex, generation
+            target.state.getChannelMessagesValue()[MeshmoRoomRules.CHANNEL].orEmpty(), address, generation
         )
         val viewing = MeshmoRoomRules.isRoom(target.state.getCurrentChannelValue())
         target.messageManager.clearChannelMessages(MeshmoRoomRules.CHANNEL)
         kept.forEach { target.messageManager.addChannelMessage(MeshmoRoomRules.CHANNEL, it) }
         if (viewing) target.messageManager.clearChannelUnreadCount(MeshmoRoomRules.CHANNEL)
-        synchronized(authors) { authors.remove(address.hex) }
-        return true
+        synchronized(authors) { authors.remove(address) }
     }
 }

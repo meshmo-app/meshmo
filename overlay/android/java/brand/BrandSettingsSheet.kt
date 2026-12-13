@@ -47,6 +47,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -59,6 +61,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,7 +117,7 @@ private val SettingsFaint: Color @Composable @ReadOnlyComposable get() = if (bra
 internal val SettingsDanger: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFFFF8A80) else Color(0xFFB3261E)
 internal val SettingsLine: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else SettingsBand.copy(alpha = 0.1f)
 
-private enum class SettingsPage { Main, Advanced }
+private enum class SettingsPage { Main, Advanced, Blocked }
 
 /**
  * Passmot's settings, replacing bitchat's About sheet. The preferences are bitchat's own (same
@@ -133,11 +136,13 @@ fun BrandSettingsSheet(
 
     val density = LocalDensity.current
     var bandHeight by remember { mutableStateOf(0.dp) }
+    val snackbar = remember { SnackbarHostState() }
+    val sheetScope = rememberCoroutineScope()
 
     BitchatBottomSheet(onDismissRequest = onDismiss) {
         BackHandler(enabled = page != SettingsPage.Main) { page = SettingsPage.Main }
         Box(Modifier.fillMaxWidth()
-            .brandEdgeSwipeBack(enabled = page == SettingsPage.Advanced) { page = SettingsPage.Main }
+            .brandEdgeSwipeBack(enabled = page != SettingsPage.Main) { page = SettingsPage.Main }
             .background(if (dark) SettingsNight else SettingsIvory)) {
             Column(
                 Modifier
@@ -148,6 +153,7 @@ fun BrandSettingsSheet(
                 when (page) {
                     SettingsPage.Main -> MainSettings(viewModel, dark, onDismiss, onOpen = { page = it }, onOpenAntenna = { showAntenna = true })
                     SettingsPage.Advanced -> AdvancedSettings(dark, onShowDebug)
+                    SettingsPage.Blocked -> BlockedPeopleSettings(viewModel, dark, snackbar, sheetScope)
                 }
             }
             // The band stays put; pages scroll under its torn edge.
@@ -155,8 +161,10 @@ fun BrandSettingsSheet(
                 when (page) {
                     SettingsPage.Main -> SettingsBand(stringResource(R.string.brand_settings_title), dark, onClose = onDismiss)
                     SettingsPage.Advanced -> SettingsBand(stringResource(R.string.brand_settings_advanced), dark, onBack = { page = SettingsPage.Main })
+                    SettingsPage.Blocked -> SettingsBand(stringResource(R.string.brand_blocked_title), dark, onBack = { page = SettingsPage.Main })
                 }
             }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
         }
     }
     if (showAntenna) BrandAntennaSheet(viewModel, onDismiss = { showAntenna = false })
@@ -215,6 +223,8 @@ private fun MainSettings(
                 LiveVoicePreferences.setEnabled(context, it)
             },
         )
+        SettingsDivider()
+        BlockedPeopleRow(viewModel, dark, onClick = { onOpen(SettingsPage.Blocked) })
     }
 
     SettingsSection(stringResource(R.string.brand_settings_network), dark) {

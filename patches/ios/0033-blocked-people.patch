@@ -1,0 +1,52 @@
+diff --git a/bitchat/Identity/SecureIdentityStateManager.swift b/bitchat/Identity/SecureIdentityStateManager.swift
+--- a/bitchat/Identity/SecureIdentityStateManager.swift
++++ b/bitchat/Identity/SecureIdentityStateManager.swift
+@@ -868,5 +868,13 @@
+ 
+     func debugLastInteraction(for fingerprint: String) -> Date? {
+         queue.sync { cache.lastInteractions[fingerprint] }
++    }
++}
++
++// Meshmo: read-only list of the blocked identities, for the "Blocked people" settings screen
++// (Brand/BrandBlocked.swift). Reads under the same queue as the other getters; writes nothing.
++extension SecureIdentityStateManager {
++    func blockedSocialIdentities() -> [SocialIdentity] {
++        queue.sync { cache.socialIdentities.values.filter(\.isBlocked) }
+     }
+ }
+diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetViews.swift
+--- a/bitchat/Views/ContentSheetViews.swift
++++ b/bitchat/Views/ContentSheetViews.swift
+@@ -576,6 +576,9 @@
+                 Divider()
+             }
+ 
++            // Passmot: a blocked antenna contact gets a bar instead of the composer (Brand/BrandBlocked.swift).
++            BrandBlockedComposerGate(peerID: privateConversationModel.selectedPeerID,
++                                     headerName: privateConversationModel.selectedHeaderState?.displayName) {
+             privacyCaption
+ 
+             #if os(iOS)
+@@ -598,6 +601,7 @@
+                 showMacImagePicker: $showMacImagePicker
+             )
+             #endif
++            }
+         }
+         .themedSheetBackground()
+         .foregroundColor(palette.primary)
+diff --git a/bitchat/Views/MessageListView.swift b/bitchat/Views/MessageListView.swift
+--- a/bitchat/Views/MessageListView.swift
++++ b/bitchat/Views/MessageListView.swift
+@@ -183,7 +183,9 @@
+                                 }
+                             }
+                             .contentShape(Rectangle())
+-                            .contextMenu {
++                            // Passmot: in an antenna-only conversation a received message opens its
++                            // own actions on long press (Brand/BrandBlocked.swift); elsewhere this menu.
++                            .brandMessageMenu(message, privatePeer: privatePeer, isMine: conversationUIModel.isSentByCurrentUser(message)) {
+                                 let showsUserActions = message.sender != "system" && !conversationUIModel.isSentByCurrentUser(message)
+                                 if showsUserActions {
+                                     // Mention and DM are redundant inside a 1:1 conversation:

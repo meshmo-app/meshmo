@@ -26,4 +26,5 @@ cd "$SOURCE"
   --tests 'com.bitchat.android.brand.MeshmoRadioProfileTest' \
   --tests 'com.bitchat.android.brand.MeshmoLxmfExchangeTest' \
   --tests 'com.bitchat.android.brand.MeshmoAntennaTest' \
-  --tests 'com.bitchat.android.brand.MeshmoRoomTest'
+  --tests 'com.bitchat.android.brand.MeshmoRoomTest' \
+  --tests 'com.bitchat.android.brand.BrandBlockedTest'

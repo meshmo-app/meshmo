@@ -130,9 +130,11 @@ fun BrandConversationHeader(
     onShowDetails: (() -> Unit)? = null,
     /** The latest delivery of this conversation went by antenna (LXMF, end-to-end encrypted). */
     byAntenna: Boolean = false,
+    /** The person of this antenna conversation is blocked. */
+    blocked: Boolean = false,
     actions: @Composable RowScope.() -> Unit,
 ) {
-    val status = if (byAntenna) stringResource(R.string.brand_dm_status_antenna) else stringResource(when (brandPrivateStatus(sessionState, isConnected, overInternet)) {
+    val status = if (blocked) stringResource(R.string.brand_antenna_chat_blocked) else if (byAntenna) stringResource(R.string.brand_dm_status_antenna) else stringResource(when (brandPrivateStatus(sessionState, isConnected, overInternet)) {
         BrandPrivateStatus.INTERNET -> R.string.brand_dm_status_internet
         BrandPrivateStatus.SECURED -> R.string.brand_dm_status_encrypted_in_range
         BrandPrivateStatus.ENCRYPTED_OFFLINE -> R.string.brand_dm_status_encrypted_offline
@@ -167,7 +169,7 @@ fun BrandConversationHeader(
                     modifier = Modifier.semantics { heading() },
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (sessionState == "established" || byAntenna) {
+                    if (!blocked && (sessionState == "established" || byAntenna)) {
                         Icon(Icons.Filled.Lock, contentDescription = null, tint = Color(0xFF9C4F1D), modifier = Modifier.size(12.dp))
                     }
                     Text(

@@ -18,6 +18,7 @@ final class BrandMeshKeychain {
     private static let contactsAccount = "passmot.lxmf-contacts.v1"
     private static let routesAccount = "passmot.lxmf-routes.v1"
     private static let roomBlockedAccount = "passmot.room-blocked.v1"
+    private static let roomBlockedNotesAccount = "passmot.room-blocked-notes.v1"
 
     enum StorageError: Error {
         case keychain(OSStatus)
@@ -74,8 +75,18 @@ final class BrandMeshKeychain {
         try write(Self.roomBlockedAccount, JSONEncoder().encode(keys))
     }
 
+    /// Public key (hex) → name and origin of an antenna block, for the blocked people screen.
+    func roomBlockedNotes() throws -> [String: BrandAntennaBlockNote] {
+        try decoded(Self.roomBlockedNotesAccount) ?? [:]
+    }
+
+    func saveRoomBlockedNotes(_ notes: [String: BrandAntennaBlockNote]) throws {
+        try write(Self.roomBlockedNotesAccount, JSONEncoder().encode(notes))
+    }
+
     func destroy() {
-        for account in [Self.identityAccount, Self.contactsAccount, Self.routesAccount, Self.roomBlockedAccount] {
+        for account in [Self.identityAccount, Self.contactsAccount, Self.routesAccount, Self.roomBlockedAccount,
+                        Self.roomBlockedNotesAccount] {
             SecItemDelete(query(account) as CFDictionary)
         }
     }
