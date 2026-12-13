@@ -128,6 +128,8 @@ struct BrandConversationTitle: View {
                             .font(.brand(size: 12))
                             .foregroundColor(palette.secondary)
                             .lineLimit(1)
+                            // "Chiffré de bout en bout · par antenne" beside the favorite button.
+                            .minimumScaleFactor(0.8)
                     }
                 }
                 Spacer(minLength: 0)

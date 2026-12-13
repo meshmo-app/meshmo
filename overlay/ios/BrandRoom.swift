@@ -346,6 +346,13 @@ final class BrandRoom: ObservableObject {
         return true
     }
 
+    #if DEBUG
+    /// Demo mode (BrandDemo.swift): fictional messages, shown as received.
+    func showDemo(_ messages: [BrandRoomMessage]) {
+        self.messages = messages
+    }
+    #endif
+
     private func show(_ message: BrandRoomMessage) {
         messages.append(message)
         if messages.count > Self.shownCapacity { messages.removeFirst(messages.count - Self.shownCapacity) }

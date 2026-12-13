@@ -240,6 +240,8 @@ final class BrandMesh: ObservableObject {
     let antenna = BrandRNodeLink()
     @Published private(set) var status = Status.stopped
     @Published private(set) var radioState = "disconnected"
+    /// Battery and airtime as the antenna reports them; empty while it is not on line.
+    @Published private(set) var radioStats = BrandRadioStats()
     /// Bluetooth state seen by the antenna link, nil before its first report.
     @Published private(set) var bluetoothState: CBManagerState?
     /// Since when the radio has been off line, for the "out of range" state.
@@ -271,8 +273,16 @@ final class BrandMesh: ObservableObject {
     }
 
     private init() {
-        BrandRoutes.shared.attach(keychain)
-        BrandRoom.shared.attach(keychain)
+        #if DEBUG
+        // Demo mode (BrandDemo.swift): routes and room blocks stay in memory.
+        let demo = BrandDemoLaunch.isEnabled
+        #else
+        let demo = false
+        #endif
+        if !demo {
+            BrandRoutes.shared.attach(keychain)
+            BrandRoom.shared.attach(keychain)
+        }
         let runtime = BrandPythonRuntime.shared
         runtime.onEvent = { [weak self] event in self?.handle(event) }
         runtime.onRadioWrite = { [antenna] data in antenna.write(data) }
@@ -334,8 +344,22 @@ final class BrandMesh: ObservableObject {
 
     /// Starts once an antenna has been chosen: without one, LXMF has nothing to carry.
     func startIfConfigured() {
+        #if DEBUG
+        if BrandDemoLaunch.isEnabled { return }
+        #endif
         if antenna.rememberedAntenna != nil { start() }
     }
+
+    #if DEBUG
+    /// Demo mode (BrandDemo.swift): a linked antenna and a ready address, without Python,
+    /// Bluetooth or radio.
+    func showDemo(antennaName: String, battery: Int, airtime: Double) {
+        antenna.demoAntenna = (UUID(uuidString: "7F3A0000-0000-4000-8000-00000000D3E0")!, antennaName)
+        status = .running(address: String(repeating: "d3e0", count: 8))
+        radioState = "online"
+        radioStats = BrandRadioStats(battery: battery, airtime: airtime)
+    }
+    #endif
 
     /// Loads the identity (created on first use), then starts Python and the antenna link.
     func start(keychain: BrandMeshKeychain = BrandMeshKeychain(), radio: [String: Any] = [:]) {
@@ -555,6 +579,11 @@ final class BrandMesh: ObservableObject {
             let state = event["state"] as? String ?? radioState
             if state != "online", radioState == "online" { searchingSince = Date() }
             radioState = state
+            if state != "online" { radioStats = BrandRadioStats() }
+        case "radio_stats":
+            guard radioState == "online" else { break }
+            radioStats = BrandRadioStats(battery: BrandAntennaRules.battery((event["battery"] as? NSNumber)?.intValue ?? -1),
+                                         airtime: BrandAntennaRules.airtime((event["airtime"] as? NSNumber)?.doubleValue ?? -1))
             SecureLogger.info("Antenna: \(radioState) \(event["detail"] as? String ?? "")", category: .session)
         case "room_packet":
             if let data = (event["data"] as? String).flatMap({ Data(hexString: $0) }) { BrandRoom.shared.receive(data) }

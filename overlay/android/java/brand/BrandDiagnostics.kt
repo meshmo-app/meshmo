@@ -51,6 +51,8 @@ private data class BrandRadioSnapshot(
 )
 
 private fun readBrandRadio(context: Context): BrandRadioSnapshot {
+    // Debug demo: radios shown as ready, without reading or starting anything.
+    if (BrandDemo.active) return BrandRadioSnapshot(available = true, authorized = true, enabled = true, locationEnabled = true)
     val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
     val authorized = PermissionManager(context).areRequiredPermissionsGranted()
     // Do not access protected adapter properties before permission has been granted.

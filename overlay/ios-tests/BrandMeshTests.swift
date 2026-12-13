@@ -306,6 +306,20 @@ final class BrandMeshRuntimeTests: XCTestCase {
         }
         XCTAssertEqual(states.first, "configuring")
         XCTAssertTrue(states.contains("online"))
+
+        // Battery (charged, 82 %) and channel statistics (long-window airtime 3.40 %).
+        runtime.radioReceived(Data([0xC0, 0x27, 0x03, 82, 0xC0]))
+        runtime.radioReceived(Data([0xC0, 0x25, 0x00, 0x10, 0x01, 0x54, 0, 0, 0, 0, 0x50, 0x40, 0xFF, 0xC0]))
+        for _ in 0..<100 where BrandMesh.shared.radioStats.airtime == nil {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(BrandMesh.shared.radioStats, BrandRadioStats(battery: 82, airtime: 3.4))
+        // A board without a battery gauge reports an unknown state: no figure.
+        runtime.radioReceived(Data([0xC0, 0x27, 0x00, 0, 0xC0]))
+        for _ in 0..<100 where BrandMesh.shared.radioStats.battery != nil {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(BrandMesh.shared.radioStats, BrandRadioStats(battery: nil, airtime: 3.4))
     }
 }
 
@@ -598,6 +612,17 @@ final class BrandAntennaTests: XCTestCase {
                        .bluetoothUnavailable)
         XCTAssertEqual(BrandAntennaRules.blocker(.unauthorized), .denied)
         XCTAssertNil(BrandAntennaRules.blocker(.poweredOn))
+        XCTAssertEqual(BrandAntennaRules.battery(82), 82)
+        XCTAssertNil(BrandAntennaRules.battery(-1))
+        XCTAssertNil(BrandAntennaRules.battery(101))
+        XCTAssertEqual(BrandAntennaRules.airtime(3.4), 3.4)
+        XCTAssertNil(BrandAntennaRules.airtime(-1))
+        XCTAssertNil(BrandAntennaRules.airtime(.nan))
+        XCTAssertEqual(BrandAntennaRules.airtimePercent(3.4), 3)
+        XCTAssertEqual(BrandAntennaRules.airtimePercent(140), 100)
+        XCTAssertEqual(BrandAntennaRules.airtimeFraction(5), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(BrandAntennaRules.airtimeFraction(25), 1)
+        XCTAssertEqual(BrandAntennaRules.airtimeFraction(.nan), 0)
     }
 
     func testScannedAddressGetsItsOwnConversation() {

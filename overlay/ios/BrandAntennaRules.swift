@@ -39,6 +39,29 @@ enum BrandAntennaRules {
         return searching < searchGrace ? .searching : .outOfRange
     }
 
+    /// The long-window airtime limit Meshmo sets on the antenna, in percent (brand_rnode.py).
+    static let airtimeLimit = 10.0
+
+    /// A battery level the radio really reported, or nil (-1: not reported).
+    static func battery(_ reported: Int) -> Int? {
+        (0...100).contains(reported) ? reported : nil
+    }
+
+    /// An airtime figure the radio really reported, or nil (-1: not reported).
+    static func airtime(_ reported: Double) -> Double? {
+        reported.isNaN || reported < 0 ? nil : reported
+    }
+
+    /// Whole percent of airtime used, between 0 and 100.
+    static func airtimePercent(_ percent: Double) -> Int {
+        percent.isNaN ? 0 : min(100, max(0, Int(percent.rounded())))
+    }
+
+    /// Filled share of the airtime gauge, whose full width is the legal limit.
+    static func airtimeFraction(_ percent: Double, limit: Double = airtimeLimit) -> Double {
+        percent.isNaN || limit <= 0 ? 0 : min(1, max(0, percent / limit))
+    }
+
     /// What keeps the phone from looking for an antenna, mapped to the diagnostic strings.
     static func blocker(_ state: CBManagerState?) -> BrandRadioState? {
         switch state {
@@ -48,4 +71,11 @@ enum BrandAntennaRules {
         default: return nil
         }
     }
+}
+
+/// Battery and long-window airtime of the linked antenna, each nil until the radio reports it:
+/// many boards have no battery gauge, and airtime comes with the periodic channel statistics.
+struct BrandRadioStats: Equatable {
+    var battery: Int?
+    var airtime: Double?
 }

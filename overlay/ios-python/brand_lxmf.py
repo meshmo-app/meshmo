@@ -224,7 +224,8 @@ class Node:
         self.watched = set()
         self.known_paths = set()
         self.lock = threading.Lock()
-        self.rnode = brand_rnode.RNodeBLEInterface(bridge.radio_write, self._radio_state, settings.get("radio"))
+        self.rnode = brand_rnode.RNodeBLEInterface(bridge.radio_write, self._radio_state, settings.get("radio"),
+                                                   on_stats=self._radio_stats)
         self.reticulum._add_interface(self.rnode)
         # Public room "Plus loin" (docs/PUBLIC-ROOM-ANTENNA.md): a PLAIN destination, which
         # Reticulum never relays, so it reaches the antennas in direct range only. Swift
@@ -252,6 +253,9 @@ class Node:
     def received_announce(self, destination_hash, announced_identity, app_data):
         # The path is not always recorded yet when the handler runs.
         threading.Timer(1.0, self._check_paths, args=({destination_hash.hex()},)).start()
+
+    def _radio_stats(self, battery, airtime):
+        self.bridge.emit("radio_stats", battery=battery, airtime=airtime)
 
     def _radio_state(self, state, detail):
         self.bridge.emit("radio", state=state, detail=detail)

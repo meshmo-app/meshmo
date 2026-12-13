@@ -342,6 +342,12 @@ private struct BrandAntennaLinked: View {
                         .accessibilityElement(children: .combine)
                     }
                     Spacer()
+                    // Only when the radio reports its battery; many boards have no gauge.
+                    if let battery = mesh.radioStats.battery {
+                        Text(String.localizedStringWithFormat(String(localized: "brand.antenna.battery", table: "Brand"), battery))
+                            .font(.brand(size: 15))
+                            .foregroundColor(BrandSettingsStyle.muted)
+                    }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
@@ -352,8 +358,13 @@ private struct BrandAntennaLinked: View {
                         .foregroundColor(BrandSettingsStyle.text(colorScheme))
                     BrandSettingsNote("brand.antenna.radio_body")
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
+                if let airtime = mesh.radioStats.airtime {
+                    BrandSettingsDivider()
+                    airtimeGauge(airtime)
+                }
                 if case .failed = mesh.status {
                     BrandSettingsDivider()
                     BrandSettingsNote("brand.antenna.restart", color: BrandSettingsStyle.danger)
@@ -400,6 +411,37 @@ private struct BrandAntennaLinked: View {
         } message: {
             Text("brand.antenna.forget_note", tableName: "Brand")
         }
+    }
+
+    /// Airtime used over the long window, against the legal limit that fills the gauge.
+    private func airtimeGauge(_ airtime: Double) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("brand.antenna.airtime", tableName: "Brand")
+                    .font(.brand(size: 16, weight: .bold))
+                    .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                Spacer()
+                Text(String.localizedStringWithFormat(String(localized: "brand.antenna.airtime_value", table: "Brand"),
+                                                      BrandAntennaRules.airtimePercent(airtime),
+                                                      BrandAntennaRules.airtimePercent(BrandAntennaRules.airtimeLimit)))
+                    .font(.brand(size: 14))
+                    .foregroundColor(BrandSettingsStyle.muted)
+            }
+            .accessibilityElement(children: .combine)
+            // The text above says the same thing, so the gauge stays out of VoiceOver.
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(BrandSettingsStyle.field(colorScheme))
+                    Capsule().fill(BrandColor.accent)
+                        .frame(width: geometry.size.width * BrandAntennaRules.airtimeFraction(airtime))
+                }
+            }
+            .frame(height: 8)
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+        .padding(.bottom, 14)
     }
 
     private var stateColor: Color {

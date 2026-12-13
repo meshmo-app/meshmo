@@ -77,6 +77,12 @@ struct BrandDiagnosticsCard: View {
         .background(RoundedRectangle(cornerRadius: 16).fill(BrandColor.card))
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        #if DEBUG
+        // Demo mode (BrandDemo.swift) opens the antenna screen directly for its screenshot.
+        .onReceive(BrandDemoNavigator.shared.$request) { screen in
+            if screen == .antenna { showAntenna = true }
+        }
+        #endif
         .sheet(isPresented: $showAntenna) {
             BrandAntennaView(onClose: { showAntenna = false }) { peerID in
                 showAntenna = false

@@ -13,6 +13,11 @@ def configure(root, dest, cfg, replace):
     target.mkdir(parents=True)
     for f in (root/'overlay/android/java/brand').glob('*.kt'):
         shutil.copy2(f,target/f.name)
+    # Store screenshot demo: debug source set only, absent from release builds.
+    demo=dest/'app/src/debug/java/com/bitchat/android/brand/demo'
+    demo.mkdir(parents=True)
+    for f in (root/'overlay/android/debug/java/brand/demo').glob('*.kt'):
+        shutil.copy2(f,demo/f.name)
     for f in (root/'overlay/android/res').rglob('*'):
         if f.is_file():
             target=dest/'app/src/main/res'/f.relative_to(root/'overlay/android/res')
@@ -35,5 +40,12 @@ def configure(root, dest, cfg, replace):
     for f in test_overlay.rglob('*.kt'):
         relative=f.relative_to(test_overlay)
         target=tests/('util' if len(relative.parts) == 1 else relative.parent)/f.name
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(f,target)
+    # Tests of debug-only code run in the debug unit test variant.
+    debug_tests=dest/'app/src/testDebug/kotlin/com/bitchat/android'
+    debug_overlay=root/'overlay/android/test-debug'
+    for f in debug_overlay.rglob('*.kt'):
+        target=debug_tests/f.relative_to(debug_overlay)
         target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(f,target)

@@ -23,6 +23,11 @@ object MeshmoLxmfChat {
         state: ChatState,
         nickname: (String) -> String?
     ) {
+        // Debug demo: only the antenna room timeline, fed in memory. No transport, no store.
+        if (BrandDemo.active) {
+            MeshmoRoomChat.attach(vm, messageManager, state)
+            return
+        }
         val scope = vm.viewModelScope
         val app = vm.getApplication<Application>()
         MeshmoRoutes.attach { MeshmoLxmf.store(app) }

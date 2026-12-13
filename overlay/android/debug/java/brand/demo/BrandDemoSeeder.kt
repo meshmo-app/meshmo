@@ -1,0 +1,124 @@
+package com.bitchat.android.brand.demo
+
+import com.bitchat.android.brand.BrandDemo
+import com.bitchat.android.brand.MeshmoLxmf
+import com.bitchat.android.brand.MeshmoRoutes
+import com.bitchat.android.model.BitchatMessage
+import com.bitchat.android.model.DeliveryStatus
+import com.bitchat.android.services.AppStateStore
+import com.bitchat.android.services.PrivateMessageArrivalOrder
+import com.bitchat.android.ui.ChatViewModel
+import java.util.Calendar
+import java.util.Date
+
+/**
+ * Puts [BrandDemoScript] into the in-memory state the screens read: AppStateStore timelines,
+ * delivery routes and the antenna status. Conversation persistence is detached first, so
+ * nothing of the demo reaches the app's message database; route records are not stored
+ * either, since the demo never attaches the route store.
+ */
+object BrandDemoSeeder {
+    @Volatile private var seeded = false
+
+    fun seed(viewModel: ChatViewModel, script: BrandDemoScript.Script) {
+        check(BrandDemo.active) { "Demo state outside the demo process" }
+        if (seeded) return
+        seeded = true
+        // The view model reattached the database while it started; private demo messages stay in memory.
+        AppStateStore.setConversationRepositoryForTest(null)
+
+        MeshmoLxmf.showDemoAntenna(
+            MeshmoLxmf.Antenna(BrandDemoScript.ANTENNA_BLUETOOTH_ADDRESS, script.antennaName),
+            MeshmoLxmf.RadioStats(batteryPercent = script.antennaBattery, airtimePercent = script.antennaAirtimePercent),
+            BrandDemoScript.MY_LXMF_ADDRESS,
+        )
+        AppStateStore.setPeers(script.people.filter { it.inRange }.map { it.peerID })
+
+        val me = viewModel.nickname.value
+        val byName = script.people.associateBy { it.name }
+        // Conversation lists order by arrival, so messages are added in time order.
+        data class Event(val minute: Int, val add: () -> Unit)
+        val events = ArrayList<Event>()
+
+        script.conversations.forEach { conversation ->
+            val person = conversation.with
+            val lastOwn = conversation.lines.lastOrNull { it.from == null }
+            conversation.lines.forEachIndexed { index, line ->
+                val id = "demo-dm-${person.peerID}-$index"
+                events += Event(line.minute) {
+                    val message = if (line.from == null) BitchatMessage(
+                        id = id,
+                        sender = me,
+                        content = line.text,
+                        timestamp = at(line.minute),
+                        isPrivate = true,
+                        recipientNickname = person.name,
+                        senderPeerID = BrandDemoScript.MY_PEER_ID,
+                        deliveryStatus = DeliveryStatus.Delivered(person.name, at(line.minute)),
+                    ) else BitchatMessage(
+                        id = id,
+                        sender = person.name,
+                        content = line.text,
+                        timestamp = at(line.minute),
+                        isPrivate = true,
+                        senderPeerID = person.peerID,
+                    )
+                    // The list shows when a message arrived; make that the script's time, not now.
+                    PrivateMessageArrivalOrder.record(id, message.timestamp.time)
+                    AppStateStore.addPrivateMessage(person.peerID, message, forceRead = true)
+                    when {
+                        conversation.route == BrandDemoScript.Route.ANTENNA && line.from != null ->
+                            MeshmoRoutes.receivedByAntenna(id)
+                        line !== lastOwn -> Unit
+                        conversation.route == BrandDemoScript.Route.ANTENNA ->
+                            MeshmoRoutes.antennaResult(id, delivered = true, alreadyDelivered = false)
+                        else -> MeshmoRoutes.routed(id, "MESH")
+                    }
+                }
+            }
+        }
+        script.aroundMe.forEachIndexed { index, line ->
+            val author = byName.getValue(line.from!!)
+            events += Event(line.minute) {
+                AppStateStore.addPublicMessage(
+                    BitchatMessage(
+                        id = "demo-room-$index",
+                        sender = author.name,
+                        content = line.text,
+                        timestamp = at(line.minute),
+                        senderPeerID = author.peerID,
+                    )
+                )
+            }
+        }
+        script.fartherAway.forEachIndexed { index, line ->
+            val author = line.from!!
+            events += Event(line.minute) {
+                MeshmoLxmf.onRoomMessage?.invoke(
+                    MeshmoLxmf.RoomMessage(
+                        id = "demo-far-$index",
+                        publicKey = hex(author, 64),
+                        address = hex(author, 16),
+                        nickname = author,
+                        text = line.text,
+                        timeMs = at(line.minute).time,
+                    )
+                )
+            }
+        }
+        events.sortedBy { it.minute }.forEach { it.add() }
+    }
+
+    private fun at(minute: Int): Date = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, minute / 60)
+        set(Calendar.MINUTE, minute % 60)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.time
+
+    /** A stable fake key of [bytes] bytes for a room author, as lowercase hex. */
+    private fun hex(seed: String, bytes: Int): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-512").digest(seed.toByteArray())
+        return digest.take(bytes).joinToString("") { "%02x".format(it) }
+    }
+}

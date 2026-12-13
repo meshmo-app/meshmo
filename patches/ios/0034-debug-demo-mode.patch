@@ -1,0 +1,93 @@
+diff --git a/bitchat/App/AppRuntime.swift b/bitchat/App/AppRuntime.swift
+--- a/bitchat/App/AppRuntime.swift
++++ b/bitchat/App/AppRuntime.swift
+@@ -51,7 +51,19 @@ final class AppRuntime: ObservableObject {
+         let locationPresenceStore = LocationPresenceStore()
+         let locationManager = LocationChannelManager.shared
+         self.conversations = conversations
+-        self.chatViewModel = ChatViewModel(
++        // Meshmo demo mode for store screenshots, Debug builds only (Brand/BrandDemo.swift):
++        // in-memory keychain and a transport that never transmits.
++        #if DEBUG
++        let demoViewModel = BrandDemo.makeChatViewModel(
++            conversations: conversations,
++            peerIdentityStore: peerIdentityStore,
++            locationPresenceStore: locationPresenceStore,
++            locationManager: locationManager
++        )
++        #else
++        let demoViewModel: ChatViewModel? = nil
++        #endif
++        self.chatViewModel = demoViewModel ?? ChatViewModel(
+             keychain: keychain,
+             idBridge: idBridge,
+             identityManager: SecureIdentityStateManager(keychain),
+@@ -119,11 +131,18 @@ final class AppRuntime: ObservableObject {
+                 }
+             )
+         )
+-        if chatViewModel.networkActivationAllowed {
++        if chatViewModel.networkActivationAllowed, !Self.brandDemo {
+             GeoRelayDirectory.shared.prefetchIfNeeded()
+         }
+         bindRuntimeObservers()
+         NotificationDelegate.shared.runtime = self
++        #if DEBUG
++        if Self.brandDemo {
++            // Fictional content stays in memory: no encrypted archive.
++            BrandDemo.install(chatViewModel: chatViewModel, conversations: conversations)
++            return
++        }
++        #endif
+         // Passmot: encrypted private history, as on Android (Brand/BrandPrivateArchive.swift).
+         BrandPrivateArchive.shared.attach(to: conversations) { [chatViewModel, peerIdentityStore] peerID in
+             if let noiseKey = chatViewModel.unifiedPeerService.getPeer(by: peerID)?.noisePublicKey {
+@@ -133,8 +152,18 @@ final class AppRuntime: ObservableObject {
+         }
+     }
+ 
++    /// Meshmo demo mode (Brand/BrandDemo.swift): set by a launch argument in Debug builds,
++    /// always false in Release. Nothing below starts Tor, Nostr or the archive while it is on.
++    static var brandDemo: Bool {
++        #if DEBUG
++        return BrandDemoLaunch.isEnabled
++        #else
++        return false
++        #endif
++    }
++
+     func start() {
+-        guard chatViewModel.networkActivationAllowed else { return }
++        guard chatViewModel.networkActivationAllowed, !Self.brandDemo else { return }
+         guard !started else {
+             checkForSharedContent()
+             return
+@@ -188,7 +217,7 @@ final class AppRuntime: ObservableObject {
+     }
+ 
+     func handleDidBecomeActiveNotification() {
+-        guard chatViewModel.networkActivationAllowed else { return }
++        guard chatViewModel.networkActivationAllowed, !Self.brandDemo else { return }
+         chatViewModel.handleDidBecomeActive()
+         checkForSharedContent()
+     }
+@@ -204,6 +233,7 @@ final class AppRuntime: ObservableObject {
+ 
+     #if os(iOS)
+     func handleScenePhaseChange(_ newPhase: ScenePhase) {
++        guard !Self.brandDemo else { return }
+         switch newPhase {
+         case .background:
+             record(.scenePhaseChanged(.background))
+diff --git a/bitchat/BitchatApp.swift b/bitchat/BitchatApp.swift
+--- a/bitchat/BitchatApp.swift
++++ b/bitchat/BitchatApp.swift
+@@ -63,7 +63,7 @@ struct BitchatApp: App {
+                     runtime.handleOpenURL(url)
+                 }
+                 #if os(iOS)
+-                .fullScreenCover(isPresented: Binding(get: { !onboardingDone }, set: { if !$0 { onboardingDone = true } })) {
++                .fullScreenCover(isPresented: Binding(get: { !onboardingDone && !AppRuntime.brandDemo }, set: { if !$0 { onboardingDone = true } })) {
+                     BrandOnboardingView { name in
+                         if let name {
+                             runtime.appChromeModel.setNickname(name)

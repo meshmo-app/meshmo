@@ -37,6 +37,7 @@ struct BrandHomeView: View {
     @ObservedObject private var pinned = BrandPinnedChats.shared
     @ObservedObject private var mesh = BrandMesh.shared
     @ObservedObject private var antennaRoom = BrandRoom.shared
+    @ObservedObject private var routes = BrandRoutes.shared
     @State private var showAntennaRoom = false
     @State private var openSwipeRowID: String?
     @State private var pendingDelete: PeerID?
@@ -60,6 +61,8 @@ struct BrandHomeView: View {
         let date: Date
         let unread: Bool
         let isPinned: Bool
+        /// The latest exchange went by antenna.
+        let byAntenna: Bool
         var id: String { peerID.id }
     }
 
@@ -82,7 +85,8 @@ struct BrandHomeView: View {
                 name = theirs.sender
             }
             let isPinned = pinned.isPinned(peerListModel.brandIdentityKey(for: chat.peerID))
-            return Row(peerID: chat.peerID, name: name, preview: messages.last.map(preview(of:)) ?? "", date: chat.lastActivity, unread: chat.hasUnread, isPinned: isPinned)
+            return Row(peerID: chat.peerID, name: name, preview: messages.last.map(preview(of:)) ?? "", date: chat.lastActivity,
+                       unread: chat.hasUnread, isPinned: isPinned, byAntenna: routes.wentByAntenna(chat.peerID))
         }
     }
 
@@ -171,6 +175,12 @@ struct BrandHomeView: View {
             mesh.pendingConversation = nil
             onOpenChat(peerID)
         }
+        #if DEBUG
+        // Demo mode (BrandDemo.swift) opens "Plus loin" directly for its screenshot.
+        .onReceive(BrandDemoNavigator.shared.$request) { screen in
+            if screen == .farRoom { showAntennaRoom = true }
+        }
+        #endif
     }
 
     private var band: some View {
@@ -285,6 +295,11 @@ struct BrandHomeView: View {
                         .foregroundColor(row.unread ? BrandColor.rust : BrandColor.faint)
                     if row.unread {
                         Circle().fill(apricot).frame(width: 12, height: 12)
+                    } else if row.byAntenna {
+                        // Same mark as the "Plus loin" room row.
+                        Text("brand.antenna.title", tableName: "Brand")
+                            .font(.brand(size: 11, weight: .bold))
+                            .foregroundColor(rust)
                     }
                 }
             }

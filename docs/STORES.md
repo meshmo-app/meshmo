@@ -126,7 +126,7 @@ Résultat attendu : 17+ chez Apple (messagerie ouverte), une classification déc
 
 | Exigence | Dans Meshmo |
 |---|---|
-| Bloquer une personne | Oui, liste des personnes (iPhone) et actions d'un message (Android). Dans le salon « Plus loin », « Bloquer » sur chaque message, sur les 2 plateformes |
+| Bloquer une personne | Oui, liste des personnes (iPhone) et actions d'un message (Android). Par antenne, « Bloquer » sur chaque message du salon « Plus loin » et des conversations privées. Réglages, « Personnes bloquées » pour tout débloquer |
 | Signaler un contenu | Réglages, « Aide et signalement », qui ouvre la page Aide du site avec l'e-mail de contact |
 | Contact visible dans l'app | Réglages, « Écrire à l'équipe » |
 | Règles d'utilisation | Réglages, « Conditions d'utilisation » |
@@ -170,16 +170,66 @@ Mettre la vidéo en ligne en « non répertoriée » (YouTube ou lien privé) et
 | App Store, iPhone 6,9 pouces | 1320 × 2868 | 3 à 10 |
 | Google Play, téléphone | 1080 × 1920 ou plus | 2 à 8 |
 
-Écrans proposés, avec de vraies conversations de test (prénoms fictifs) :
+Écrans retenus, avec un contenu fictif (prénoms fictifs) :
 
-1. Accueil « Le réseau, c’est nous. » avec trois conversations et « Autour de moi ».
-2. Une conversation privée avec bulles abricot.
+1. Accueil : trois conversations, « Autour de moi » et « Plus loin », « Antenne reliée · longue portée ».
+2. Une conversation privée avec Léa, par Bluetooth, chiffrée de bout en bout.
 3. Le salon « Autour de moi » avec quelques messages.
-4. L'écran Antenne reliée (batterie, adresse longue portée).
-5. Une conversation privée avec « Remis · antenne » sous un message.
-6. La page Infos, carte « Il passe de téléphone en téléphone », ou les réglages en mode sombre graphite.
+4. L'écran Antenne reliée (batterie, réglages radio, temps d'émission, adresse longue portée).
+5. Une conversation privée avec Karim, « Remis · antenne » sous un message.
+6. Le salon « Plus loin », par antenne.
+
+Images finales (phrase sur fond forêt, capture dessous) : dossier local `meshmo-store/final/{ios,android}/{fr,en}/` (hors dépôt), produites par `meshmo-store/tools/compose.py` à partir des captures brutes de `meshmo-store/captures/`.
 
 Sur iPhone, une capture de l'iPhone 17 Pro Max a directement la bonne taille. Les mêmes captures serviront à la section « l'app en action » du site.
+
+### Mode démo Android (captures)
+
+Les captures Android se font avec un mode démo qui n'existe que dans les builds debug : des conversations fictives (Léa, Karim, Sami, Inès) en mémoire, en français ou en anglais selon la langue du téléphone. Il tourne dans un processus à part, où l'app ne démarre ni Bluetooth, ni Nostr, ni Tor, ni antenne, et où tout envoi est ignoré. Rien n'est écrit dans la base des messages.
+
+Sur un émulateur neuf (Pixel 6, 1080 × 2400), mode avion activé :
+
+```sh
+./scripts/build-android.sh debug
+adb install -r <dossier du build>/source/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+adb root   # image « Google APIs », sans Play Store
+adb shell "setprop persist.sys.locale fr-FR; setprop ctl.restart zygote"   # ou en-US
+adb shell am start -n app.meshmo/com.bitchat.android.brand.demo.BrandDemoActivity
+```
+
+Les 6 écrans s'ouvrent ensuite par la navigation normale : accueil, conversation avec Léa, « Autour de moi », Antenne (ligne « Antenne reliée » de l'accueil), conversation avec Karim, « Plus loin ». Pour changer de langue : nouvelle langue du téléphone, puis relancer la démo. La langue propre à l'app (`cmd locale set-app-locales`) ne suffit pas : les textes de l'interface restent dans la langue du téléphone. Pour sortir du mode démo : `adb shell am force-stop app.meshmo`, puis `adb shell pm clear app.meshmo` pour effacer l'identité créée au premier lancement.
+
+Barre d'état propre (12:00, batterie pleine) :
+
+```sh
+adb shell settings put global sysui_demo_allowed 1
+adb shell am broadcast -a com.android.systemui.demo -e command enter
+adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1200
+adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false
+adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e mobile show -e level 4
+adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false
+adb exec-out screencap -p > 1-accueil.png
+```
+
+Un build release ne contient ni l'écran de démo ni ses textes : le code est dans `app/src/debug`.
+
+### Mode démo iOS (builds Debug seulement)
+
+Le contenu fictif vient d'un mode démo compilé uniquement en Debug (`overlay/ios/BrandDemo.swift`, sous `#if DEBUG`) : un build Release n'en contient rien. Il ne s'active qu'avec un argument de lancement. Rien n'est émis (ni Bluetooth, ni Nostr, ni Tor, ni antenne), rien n'est écrit dans le trousseau ni dans l'historique chiffré. Le texte suit la langue de l'appareil (français ou anglais).
+
+```sh
+U=<identifiant du simulateur iPhone 17 Pro Max>
+xcrun simctl status_bar $U override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+xcrun simctl ui $U appearance light
+xcrun simctl install $U build/ios-xxxx/DerivedData-simulator-debug/Build/Products/Debug-iphonesimulator/bitchat.app
+SIMCTL_CHILD_CI=1 xcrun simctl launch $U app.meshmo -MeshmoDemo YES -MeshmoDemoScreen 1 -AppleLanguages "(fr)" -AppleLocale fr_FR
+xcrun simctl io $U screenshot 1-accueil.png
+```
+
+- `-MeshmoDemoScreen` ouvre directement l'écran 1 à 6 de la liste ci-dessus ; relancer l'app (`simctl terminate`) entre deux écrans.
+- En anglais : `-AppleLanguages "(en)" -AppleLocale en_US`.
+- `SIMCTL_CHILD_CI=1` évite la demande d'autorisation des notifications, que le simulateur ne permet pas de fermer sans toucher l'écran.
+- Pour l'heure en 24 h en français, si le simulateur hérite du format 12 h du Mac : `xcrun simctl spawn $U defaults delete -g AppleICUForce12HourTime`.
 
 ## Autorisations Android à déclarer dans la Play Console
 
@@ -196,7 +246,7 @@ Ces autorisations viennent de bitchat (on ne touche pas au manifeste réseau). G
 
 | Démarche | Où | Délai |
 |---|---|---|
-| Déclaration de chiffrement (ANSSI), pour la France | App Store Connect, conformité à l'export | Déclaration de Meshmo 1.0.0 acceptée le 2026-12-01 (dossier 35824395). Nouvelle déclaration pour Reticulum/LXMF à déposer avant l'envoi (préparée, non déposée) |
+| Déclaration de chiffrement (ANSSI), pour la France | App Store Connect, conformité à l'export | Meshmo 1.0.0 avec Reticulum/LXMF déclaré et accepté le 2026-12-13 (dossier 36079515, qui remplace le 35824395). Distribution possible en France et dans l'UE à partir du 2027-01-13, ailleurs après le classement grand public |
 | Statut de professionnel ou particulier (DSA) | App Store Connect et Play Console | Quelques minutes |
 | Groupe d'apps `group.app.meshmo` | developer.apple.com | Quelques minutes, débloque l'identifiant définitif |
 | Clé de signature Android et signature par Google Play | Mac, puis Play Console | Une heure |

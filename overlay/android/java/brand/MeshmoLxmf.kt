@@ -300,7 +300,26 @@ object MeshmoLxmf {
     }
 
     /** Reads the antenna choice into [antenna]. Encrypted preferences are slow: off the main thread. */
-    fun loadAntenna(context: Context) = worker.execute { readAntennaOnWorker(context.applicationContext) }
+    fun loadAntenna(context: Context) {
+        // The debug demo keeps its fictional antenna (showDemoAntenna).
+        if (BrandDemo.active) return
+        worker.execute { readAntennaOnWorker(context.applicationContext) }
+    }
+
+    /**
+     * Debug demo only ([BrandDemo]): shows a linked antenna with its address ready. Nothing
+     * starts and no radio link exists, so [canSend] stays false and [postRoom] refuses.
+     */
+    internal fun showDemoAntenna(antenna: Antenna, stats: RadioStats, address: String) {
+        if (!BrandDemo.active) return
+        _antenna.value = antenna
+        _radioStats.value = stats
+        _address.value = address
+        _stampReady.value = true
+        _engine.value = Engine.RUNNING
+        _radio.value = Radio.ONLINE
+        _roomOnline.value = true
+    }
 
     private fun readAntennaOnWorker(app: Context): Antenna? {
         val chosen = runCatching {

@@ -46,12 +46,23 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
         self.defaults = defaults
     }
 
+    #if DEBUG
+    /// Demo mode (BrandDemo.swift): a linked antenna shown without any radio, never stored.
+    var demoAntenna: (id: UUID, name: String)?
+    #endif
+
     var rememberedAntenna: UUID? {
-        defaults.string(forKey: Self.rememberedKey).flatMap(UUID.init(uuidString:))
+        #if DEBUG
+        if let demoAntenna { return demoAntenna.id }
+        #endif
+        return defaults.string(forKey: Self.rememberedKey).flatMap(UUID.init(uuidString:))
     }
 
     var rememberedName: String? {
-        defaults.string(forKey: Self.nameKey)
+        #if DEBUG
+        if let demoAntenna { return demoAntenna.name }
+        #endif
+        return defaults.string(forKey: Self.nameKey)
     }
 
     func remember(name: String) {

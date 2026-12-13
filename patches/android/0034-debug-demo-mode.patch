@@ -1,0 +1,65 @@
+diff --git a/app/src/debug/AndroidManifest.xml b/app/src/debug/AndroidManifest.xml
+--- a/app/src/debug/AndroidManifest.xml
++++ b/app/src/debug/AndroidManifest.xml
+@@ -15,5 +15,16 @@
+                 <action android:name="${applicationId}.TEST_HOOK" />
+             </intent-filter>
+         </receiver>
++        <!-- Meshmo store screenshot demo: fictional content held in memory, in its own
++             process where no transport starts (brand/BrandDemo.kt). Exported so that
++             `adb shell am start` can open it; never shipped in release builds. -->
++        <activity
++            android:name="com.bitchat.android.brand.demo.BrandDemoActivity"
++            android:exported="true"
++            android:process=":demo"
++            android:label="@string/app_name"
++            android:theme="@style/Theme.BitchatAndroid"
++            android:windowSoftInputMode="adjustResize"
++            tools:ignore="ExportedActivity" />
+     </application>
+ </manifest>
+diff --git a/app/src/main/java/com/bitchat/android/BitchatApplication.kt b/app/src/main/java/com/bitchat/android/BitchatApplication.kt
+--- a/app/src/main/java/com/bitchat/android/BitchatApplication.kt
++++ b/app/src/main/java/com/bitchat/android/BitchatApplication.kt
+@@ -23,12 +23,15 @@ class BitchatApplication : Application() {
+         super.onCreate()
+         // Passmot: string resources for text upstream writes inline (brand/BrandText.kt).
+         com.bitchat.android.brand.BrandText.init(this)
++        // Meshmo: the debug screenshot demo has its own process, which starts no transport
++        // (brand/BrandDemo.kt). Always false in release builds.
++        val demo = com.bitchat.android.brand.BrandDemo.enterIfDemoProcess(this)
+ 
+         // Start the single process-wide power policy before transport components are constructed.
+         com.bitchat.android.mesh.PowerManager.getInstance(this).start()
+ 
+         // Initialize Tor first so any early network goes over Tor
+-        try {
++        if (!demo) try {
+             val torProvider = ArtiTorManager.getInstance()
+             torProvider.init(this)
+         } catch (_: Exception){}
+@@ -82,13 +85,13 @@ class BitchatApplication : Application() {
+ 
+         // Own relay connectivity, selected-channel subscriptions, and presence scheduling at the
+         // process level so closing the Activity does not disconnect Nostr.
+-        try { com.bitchat.android.nostr.NostrBackgroundRuntime.initialize(this) } catch (_: Exception) { }
++        if (!demo) try { com.bitchat.android.nostr.NostrBackgroundRuntime.initialize(this) } catch (_: Exception) { }
+ 
+         // Initialize mesh service preferences
+         try { com.bitchat.android.service.MeshServicePreferences.init(this) } catch (_: Exception) { }
+ 
+         // The adapter can restart while only the foreground service is running.
+-        ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
++        if (!demo) ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
+             private var pausedMesh: BluetoothMeshService? = null
+ 
+             override fun onReceive(context: Context, intent: Intent) {
+@@ -116,7 +119,7 @@ class BitchatApplication : Application() {
+         }, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
+ 
+         // Proactively start the foreground service to keep mesh alive
+-        try { com.bitchat.android.service.MeshForegroundService.start(this) } catch (_: Exception) { }
++        if (!demo) try { com.bitchat.android.service.MeshForegroundService.start(this) } catch (_: Exception) { }
+ 
+         // TorManager already initialized above
+     }

@@ -31,12 +31,15 @@ CMD_LT_ALOCK = 0x0C
 CMD_READY = 0x0F
 CMD_STAT_RSSI = 0x23
 CMD_STAT_SNR = 0x24
+CMD_STAT_CHTM = 0x25
+CMD_STAT_BAT = 0x27
 CMD_ERROR = 0x90
 
 DETECT_REQ = 0x73
 DETECT_RESP = 0x46
 RADIO_STATE_OFF = 0x00
 RADIO_STATE_ON = 0x01
+BATTERY_STATE_UNKNOWN = 0x00
 
 MAX_TX_POWER_DBM = 22
 EUROPE_SETTINGS = {
@@ -136,7 +139,7 @@ class RNodeBLEInterface(Interface):
     HW_MTU = 508
     DEFAULT_IFAC_SIZE = 8
 
-    def __init__(self, write, on_state, settings=None):
+    def __init__(self, write, on_state, settings=None, on_stats=None):
         super().__init__()
         self.name = "RNode over Bluetooth"
         self.owner = RNS.Transport
@@ -145,6 +148,10 @@ class RNodeBLEInterface(Interface):
         self.online = False
         self.write = write
         self.on_state = on_state
+        # Battery percent and long-window airtime percent, -1 until the antenna reports them
+        # (as Reticulum's RNodeInterface reads CMD_STAT_BAT and CMD_STAT_CHTM). Display only.
+        self.on_stats = on_stats
+        self.stats = (-1, -1.0)
         self.settings = radio_settings(settings)
         sf, bw, cr = self.settings["spreading_factor"], self.settings["bandwidth"], self.settings["coding_rate"]
         self.bitrate = sf * (4 / cr) / (2 ** sf / bw)
@@ -166,6 +173,7 @@ class RNodeBLEInterface(Interface):
             self.online = False
             self.detected = False
             self.reported = {}
+            self.stats = (-1, -1.0)
             self.decoder.reset()
             self._reset_flow()
         self.on_state("configuring", None)
@@ -216,10 +224,25 @@ class RNodeBLEInterface(Interface):
             self.r_stat_rssi = payload[0] - 157
         elif command == CMD_STAT_SNR and len(payload) == 1:
             self.r_stat_snr = int.from_bytes(payload, "big", signed=True) * 0.25
+        elif command == CMD_STAT_BAT and len(payload) == 2:
+            battery = min(payload[1], 100) if payload[0] != BATTERY_STATE_UNKNOWN else -1
+            self._report_stats(battery, self.stats[1])
+            return
+        elif command == CMD_STAT_CHTM and len(payload) == 11:
+            self._report_stats(self.stats[0], int.from_bytes(payload[2:4], "big") / 100.0)
+            return
         elif command == CMD_ERROR:
             self.on_state("error", f"Antenna error 0x{payload.hex()}")
             return
         self._check_configured()
+
+    def _report_stats(self, battery, airtime):
+        with self.lock:
+            changed = (battery, airtime) != self.stats
+            self.stats = (battery, airtime)
+            online = self.online
+        if changed and online and self.on_stats:
+            self.on_stats(battery, airtime)
 
     def _check_configured(self):
         expected = {
@@ -240,6 +263,9 @@ class RNodeBLEInterface(Interface):
                 self.online = True
         if ready:
             self.on_state("online", None)
+            # Figures reported while configuring show once the radio is on line.
+            if self.on_stats and self.stats != (-1, -1.0):
+                self.on_stats(*self.stats)
 
     def process_outgoing(self, data):
         with self.lock:
