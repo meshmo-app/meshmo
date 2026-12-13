@@ -6,7 +6,7 @@ Ce dépôt ne contient pas de fork. Il contient une surcouche (thème, textes, i
 
 | Plateforme | Base upstream | Commit |
 |---|---|---|
-| Android | [bitchat-android](https://github.com/permissionlesstech/bitchat-android) `v2.2.0` | `20501fdfe0d56c7705c377d4a263b01d8f38eeeb` |
+| Android | [bitchat-android](https://github.com/permissionlesstech/bitchat-android) `main` (retour à la MIT, tag local `meshmo-mit-3a474c78` en attendant la prochaine version) | `3a474c784df1f156839f91a592b8db377bdcbcee` |
 | iOS | [bitchat](https://github.com/permissionlesstech/bitchat) `v1.8.0` | `30c58eee349e172b37f69faa2113c9d5f2c76c23` |
 
 Version Meshmo : `1.0.0` (build 6, modifications locales en revue).
@@ -63,6 +63,8 @@ python3 -B scripts/prepare.py android --source /chemin/vers/bitchat-android
 python3 -B scripts/build.py android --prepared /chemin/vers/build/android-xxxx/source
 ```
 
+Tant que bitchat-android n'a pas publié de version sous MIT, Android se prépare depuis un clone local qui porte le tag `meshmo-mit-3a474c78` : `git tag meshmo-mit-3a474c78 3a474c784df1f156839f91a592b8db377bdcbcee` dans ce clone, puis `--source`.
+
 Si le clone SwiftPM échoue sur une connexion lente, `scripts/seed-ios-dependency.py <source préparée>` amorce un cache à partir de la révision exacte de `Package.resolved`, à passer ensuite avec `--swift-package-cache`.
 
 ## Vérifier
@@ -106,6 +108,6 @@ Essai du 2026-11-03 :
 
 ## Licence
 
-GPL-3.0, voir [LICENSE](LICENSE). bitchat-android est sous GPL-3.0, bitchat iOS est dans le domaine public (Unlicense). Reticulum et LXMF sont sous Reticulum License, avec une permission additionnelle pour le code propre à Meshmo. Détails dans [NOTICE.md](NOTICE.md).
+GPL-3.0, voir [LICENSE](LICENSE). bitchat-android est sous MIT, bitchat iOS est dans le domaine public (Unlicense). Reticulum et LXMF sont sous Reticulum License, avec une permission additionnelle pour le code propre à Meshmo. Détails dans [NOTICE.md](NOTICE.md).
 
 Meshmo est un projet indépendant, sans lien avec les auteurs de bitchat ni avec ceux de Reticulum.

@@ -1,3 +1,5 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 1f9a8c49..55c488d5 100644
 --- a/app/src/main/AndroidManifest.xml
 +++ b/app/src/main/AndroidManifest.xml
 @@ -35,7 +35,7 @@
@@ -41,22 +43,11 @@
              android:theme="@style/Theme.BitchatAndroid"
              android:launchMode="singleTop" />
  
---- a/app/src/main/java/com/bitchat/android/util/AppConstants.kt
-+++ b/app/src/main/java/com/bitchat/android/util/AppConstants.kt
-@@ -122,8 +122,8 @@
-         const val BASE_FONT_SIZE_SP: Int = 14
-         const val MESSAGE_DEDUP_TIMEOUT_MS: Long = 30_000L
-         const val SYSTEM_EVENT_DEDUP_TIMEOUT_MS: Long = 5_000L
--        const val ACTION_FORCE_FINISH: String = "com.bitchat.android.ACTION_FORCE_FINISH"
--        const val PERMISSION_FORCE_FINISH: String = "com.bitchat.android.permission.FORCE_FINISH"
-+        const val ACTION_FORCE_FINISH: String = com.bitchat.android.BuildConfig.APPLICATION_ID + ".ACTION_FORCE_FINISH"
-+        const val PERMISSION_FORCE_FINISH: String = com.bitchat.android.BuildConfig.APPLICATION_ID + ".permission.FORCE_FINISH"
-     }
- 
-     object Media {
+diff --git a/app/src/main/java/com/bitchat/android/service/MeshForegroundService.kt b/app/src/main/java/com/bitchat/android/service/MeshForegroundService.kt
+index 740cf0fb..30e39d0e 100644
 --- a/app/src/main/java/com/bitchat/android/service/MeshForegroundService.kt
 +++ b/app/src/main/java/com/bitchat/android/service/MeshForegroundService.kt
-@@ -31,10 +31,10 @@
+@@ -31,10 +31,10 @@ class MeshForegroundService : Service() {
          private const val CHANNEL_ID = "bitchat_mesh_service"
          private const val NOTIFICATION_ID = 10001
  
@@ -69,5 +60,20 @@
 +        const val ACTION_QUIT = com.bitchat.android.BuildConfig.APPLICATION_ID + ".service.QUIT"
 +        const val ACTION_UPDATE_NOTIFICATION = com.bitchat.android.BuildConfig.APPLICATION_ID + ".service.UPDATE_NOTIFICATION"
  
-         fun start(context: Context) {
-             val intent = Intent(context, MeshForegroundService::class.java).apply { action = ACTION_START }
+         /** Returns true when the service start request was accepted. */
+         fun start(context: Context): Boolean {
+diff --git a/app/src/main/java/com/bitchat/android/util/AppConstants.kt b/app/src/main/java/com/bitchat/android/util/AppConstants.kt
+index 67968157..cb2262bb 100644
+--- a/app/src/main/java/com/bitchat/android/util/AppConstants.kt
++++ b/app/src/main/java/com/bitchat/android/util/AppConstants.kt
+@@ -115,8 +115,8 @@ object AppConstants {
+         const val BASE_FONT_SIZE_SP: Int = 14
+         const val MESSAGE_DEDUP_TIMEOUT_MS: Long = 30_000L
+         const val SYSTEM_EVENT_DEDUP_TIMEOUT_MS: Long = 5_000L
+-        const val ACTION_FORCE_FINISH: String = "com.bitchat.android.ACTION_FORCE_FINISH"
+-        const val PERMISSION_FORCE_FINISH: String = "com.bitchat.android.permission.FORCE_FINISH"
++        const val ACTION_FORCE_FINISH: String = com.bitchat.android.BuildConfig.APPLICATION_ID + ".ACTION_FORCE_FINISH"
++        const val PERMISSION_FORCE_FINISH: String = com.bitchat.android.BuildConfig.APPLICATION_ID + ".permission.FORCE_FINISH"
+     }
+ 
+     object Media {

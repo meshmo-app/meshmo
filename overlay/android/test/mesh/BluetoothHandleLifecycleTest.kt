@@ -73,7 +73,8 @@ class BluetoothHandleLifecycleTest {
         }
         fun runStartup() {
             scheduler.runCurrent()
-            if (serverRole) { scheduler.advanceTimeBy(301); scheduler.runCurrent() }
+            // Server startup: 100 ms GATT cleanup delay, then 300 ms before advertising.
+            if (serverRole) { scheduler.advanceTimeBy(401); scheduler.runCurrent() }
         }
         fun verifyNoAcquisition() {
             verify(adapter, never()).bluetoothLeAdvertiser
