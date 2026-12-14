@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -53,12 +52,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Apricot = Color(0xFFF3A46B)
-private val AvatarInk = Color(0xFF102C23)
-
-/** Everyone blocked, read off the main thread. */
-private suspend fun loadBlocked(people: BrandBlockedPeople): List<BrandBlockedEntry> =
-    withContext(Dispatchers.IO) { runCatching { people.list() }.getOrDefault(emptyList()) }
+/**
+ * Everyone blocked. Called on the main thread, where upstream's lists are copied; the rest
+ * is read off it.
+ */
+private suspend fun loadBlocked(people: BrandBlockedPeople): List<BrandBlockedEntry> {
+    val nearby = runCatching { people.nearby() }.getOrNull() ?: return emptyList()
+    return withContext(Dispatchers.IO) { runCatching { people.list(nearby) }.getOrDefault(emptyList()) }
+}
 
 /** The "Blocked people" row of the Messages section: title, hint, how many, chevron. */
 @Composable
@@ -145,7 +146,7 @@ internal fun BlockedPeopleSettings(
             text = stringResource(R.string.brand_blocked_empty),
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (dark) SettingsIvory else SettingsInk,
+            color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 40.dp),
         )
@@ -192,7 +193,7 @@ private fun BlockedRow(entry: BrandBlockedEntry, title: String, dark: Boolean, o
                 text = title,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (dark) SettingsIvory else SettingsInk,
+                color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -211,13 +212,13 @@ private fun BlockedRow(entry: BrandBlockedEntry, title: String, dark: Boolean, o
 internal fun BlockedAvatar(name: String?, size: Dp) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(size).clip(CircleShape).background(Apricot),
+        modifier = Modifier.size(size).clip(CircleShape).background(BrandPalette.Apricot),
     ) {
         val initial = name?.trim()?.firstOrNull()?.uppercase()
         if (initial == null) {
-            Icon(Icons.Filled.Person, contentDescription = null, tint = AvatarInk, modifier = Modifier.size(size * 0.55f))
+            Icon(Icons.Filled.Person, contentDescription = null, tint = BrandPalette.Ink, modifier = Modifier.size(size * 0.55f))
         } else {
-            Text(text = initial, color = AvatarInk, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold)
+            Text(text = initial, color = BrandPalette.Ink, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold)
         }
     }
 }

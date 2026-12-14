@@ -74,7 +74,7 @@ fun brandLastDeliveryByAntenna(messages: List<BitchatMessage>, nickname: String)
     return remember(messages, nickname, records) {
         MeshmoRouteRules.lastDeliveryByAntenna(
             messages.asReversed().asSequence().map { message ->
-                if (message.sender == "system") null
+                if (message.sender == UPSTREAM_SYSTEM_SENDER) null
                 else MeshmoRouteRules.usedAntenna(message.sender == nickname, message.acknowledged(), records[message.id])
             }
         )

@@ -5,9 +5,8 @@ framing, device detection, radio setup and validation, the read loop and airtime
 limits. It talks to the device through the object it keeps in ``self.serial``.
 Its own Bluetooth paths depend on ``able`` and pyjnius, which do not run under
 Chaquopy, so ``open_port()`` is replaced here to install a stream implemented in
-Kotlin (``MeshmoRNodeLink``, Bluetooth LE). A USB transport can be added later as
-another Kotlin object with the same five methods; nothing in this file depends on
-the medium.
+Kotlin (``MeshmoRNodeLink``, Bluetooth LE). Nothing in this file depends on the
+medium: any Kotlin object with the same five methods can carry the bytes.
 
 Kotlin stream contract (all methods called from Python threads):
     open(timeout_ms) -> bool   connect if needed, block until ready or timeout
@@ -42,6 +41,11 @@ REQUIRED_AIRTIME_LONG = 10.0
 REQUIRED_AIRTIME_SHORT = 25.0
 # Time allowed for the echoes after upstream's own validation.
 AIRTIME_ECHO_WAIT_S = 2.5
+# The radio echoes the limits in hundredths of a percent: half a step either way is the same value.
+AIRTIME_TOLERANCE = 0.005
+# Time allowed for the radio to echo the transmit power it will use.
+POWER_ECHO_WAIT_S = 2.5
+ECHO_POLL_S = 0.05
 
 RECONNECT_MIN_S = 2.5
 RECONNECT_MAX_S = 60.0
@@ -95,8 +99,8 @@ def airtime_limits_confirmed(long_limit, short_limit):
     """True only when the radio echoed both required airtime limits."""
     if long_limit is None or short_limit is None:
         return False
-    return (abs(float(long_limit) - REQUIRED_AIRTIME_LONG) < 0.005
-            and abs(float(short_limit) - REQUIRED_AIRTIME_SHORT) < 0.005)
+    return (abs(float(long_limit) - REQUIRED_AIRTIME_LONG) < AIRTIME_TOLERANCE
+            and abs(float(short_limit) - REQUIRED_AIRTIME_SHORT) < AIRTIME_TOLERANCE)
 
 
 def config_section(name, radio):
@@ -133,15 +137,7 @@ class KotlinStream:
     def is_open(self):
         return self.connected
 
-    @property
-    def device_disappeared(self):
-        return not self.connected
-
-    @property
-    def in_waiting(self):
-        return 0
-
-    def read(self, *args, **kwargs):
+    def read(self):
         if not self.connected:
             raise IOError("RNode link is not connected")
         data = self._link.read()
@@ -150,9 +146,9 @@ class KotlinStream:
     def write(self, data):
         if not self.connected:
             return 0
-        written = self._link.write(bytes(data))
-        # -1 keeps upstream's "written != len(data)" check failing loudly.
-        return -1 if written is None else int(written)
+        # Kotlin answers -1 for a rejected write, which fails upstream's
+        # "written != len(data)" check.
+        return int(self._link.write(bytes(data)))
 
     def close(self):
         try:
@@ -168,12 +164,12 @@ class MeshmoRNodeInterface(RNodeInterface):
     def __init__(self, owner, configuration):
         c = Interface.get_config_obj(configuration)
         check_radio({key: c[key] for key in RADIO_KEYS if key in c})
-        self._supervisor = None
         super().__init__(owner, configuration)
         # Upstream gives up after a configuration error (hw_errors). A radio that
-        # was switched off or out of range must come back on its own.
+        # was switched off or out of range must come back on its own. When upstream
+        # already retries, reconnect_port() returns at once.
         if not self.online and not self.detached:
-            self._start_supervisor()
+            threading.Thread(target=self.reconnect_port, daemon=True, name="MeshmoRNodeReconnect").start()
 
     def open_port(self):
         link = current_stream()
@@ -186,12 +182,20 @@ class MeshmoRNodeInterface(RNodeInterface):
         self.ble = stream
         self.port = "meshmo-link"
 
+    def configure_device(self):
+        super().configure_device()
+        # The link can drop while the radio state is validated. The read loop has then
+        # ended, and nothing would notice that an interface marked online has no link.
+        if self.serial is None or not self.serial.is_open:
+            self.online = False
+            raise IOError("RNode link dropped during configuration")
+
     def validateRadioState(self):
         # RNode firmware echoes the power it can actually produce. Accept a lower
         # value (a weaker board), never a higher one.
-        deadline = time.time() + 2.5
+        deadline = time.time() + POWER_ECHO_WAIT_S
         while self.r_txpower is None and time.time() < deadline:
-            time.sleep(0.05)
+            time.sleep(ECHO_POLL_S)
         if self.r_txpower is not None and 0 <= self.r_txpower < self.txpower:
             RNS.log(f"{self} transmits at {self.r_txpower} dBm instead of {self.txpower} dBm",
                     RNS.LOG_WARNING)
@@ -202,7 +206,7 @@ class MeshmoRNodeInterface(RNodeInterface):
         # echoed both of them.
         deadline = time.time() + AIRTIME_ECHO_WAIT_S
         while (self.r_lt_alock is None or self.r_st_alock is None) and time.time() < deadline:
-            time.sleep(0.05)
+            time.sleep(ECHO_POLL_S)
         if not airtime_limits_confirmed(self.r_lt_alock, self.r_st_alock):
             RNS.log(f"{self} did not confirm the airtime limits (long {self.r_lt_alock}, "
                     f"short {self.r_st_alock})", RNS.LOG_ERROR)
@@ -215,13 +219,10 @@ class MeshmoRNodeInterface(RNodeInterface):
         # Upstream keeps these across reconfigurations: a previous radio's echo must not count.
         self.r_st_alock = None
         self.r_lt_alock = None
-
-    def _start_supervisor(self):
-        if self._supervisor is not None and self._supervisor.is_alive():
-            return
-        self._supervisor = threading.Thread(target=self.reconnect_port, daemon=True,
-                                            name="MeshmoRNodeReconnect")
-        self._supervisor.start()
+        # Nor its battery and airtime, which radio_stats() would show for the next radio.
+        self.r_battery_state = RNodeInterface.BATTERY_STATE_UNKNOWN
+        self.r_battery_percent = 0
+        self.r_current_rssi = None
 
     def reconnect_port(self):
         if not self.reconnect_lock.acquire(blocking=False):

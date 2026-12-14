@@ -17,24 +17,17 @@
     <string name="brand_home_settings">Réglages</string>
     <string name="brand_home_conversations">Mes conversations</string>
     <string name="brand_home_nobody">Personne à portée pour l’instant</string>
-    <string name="brand_home_open_room">Ouvrir le salon autour de moi</string>
     <string name="brand_home_write">Écrire</string>
     <string name="brand_home_empty">Appuie sur « Écrire » pour parler en privé avec une personne à portée. Tes mots passent de main en main, même sans réseau.</string>
-    <plurals name="brand_home_in_range">
-        <item quantity="one">Une personne à portée</item>
-        <item quantity="other">%1$d personnes à portée</item>
-    </plurals>
     <string name="brand_header_back_home">Retour à l’accueil</string>
     <string name="brand_header_back">Retour</string>
     <string name="brand_room_title">Autour de moi</string>
     <string name="brand_room_area_subtitle">Salon par zone, via Internet</string>
     <string name="brand_dm_status_internet">Via Internet</string>
     <string name="brand_dm_status_encrypted_in_range">Chiffré de bout en bout · à portée</string>
-    <string name="brand_dm_status_encrypted">Chiffré de bout en bout</string>
     <string name="brand_dm_status_connecting">Connexion sécurisée en cours</string>
     <string name="brand_dm_status_in_range">À portée</string>
     <string name="brand_dm_status_out_of_range">Hors de portée</string>
-    <string name="brand_menu_name">Mon nom : %1$s</string>
     <string name="brand_menu_wipe">Tout effacer</string>
     <string name="brand_menu_save">Enregistrer</string>
     <plurals name="brand_room_subtitle">
@@ -86,7 +79,6 @@
     <string name="brand_user_not_blocked">« %1$s » n’est pas bloqué</string>
     <string name="brand_geo_blocked">%1$s est bloqué dans les salons par zone</string>
     <string name="brand_geo_not_found">« %1$s » introuvable dans ce salon</string>
-    <string name="brand_about_live_voice">Talkie-walkie en direct</string>
     <string name="brand_notes_acquiring">Recherche de la position</string>
     <string name="brand_notes_wait">Patiente pendant que ta position est déterminée</string>
     <string name="brand_notes_unavailable">Position indisponible</string>
@@ -95,7 +87,6 @@
     <string name="brand_cmd_pay_confirm">Un jeton Cashu appartient à qui le possède : n’importe qui ici peut l’encaisser. Confirme avec : /pay &lt;jeton&gt; public</string>
     <string name="brand_cmd_pay_sent">%1$s envoyé : la première personne qui l’encaisse le garde</string>
     <string name="brand_cmd_cashu_token">jeton Cashu</string>
-    <string name="brand_about_live_voice_desc">Diffuse ta voix en direct aux personnes proches ; un message vocal part toujours quand tu relâches</string>
     <string name="brand_verify_my_qr">Mon code</string>
     <string name="brand_verify_scan">Scanner</string>
     <string name="brand_cancel_recording">Annuler l’enregistrement</string>
@@ -125,6 +116,7 @@
     <string name="brand_rooms_sheet_area_title">%1$s · %2$s</string>
     <string name="brand_rooms_sheet_location_explainer">Pour parler avec ton quartier ou ta ville, Meshmo a besoin de ta position approximative, jamais exacte. Les messages passent alors par Internet.</string>
     <string name="brand_rooms_sheet_open_settings">Autoriser la position dans les Réglages</string>
+    <string name="brand_rooms_sheet_enable_location">Activer la position</string>
     <string name="brand_rooms_sheet_favorite">Ajouter aux favoris</string>
     <string name="brand_rooms_sheet_unfavorite">Retirer des favoris</string>
     <string name="brand_rooms_level_block">Rue</string>

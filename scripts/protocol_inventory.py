@@ -1,30 +1,89 @@
-"""Record unchanged protocol/crypto/transport inputs, using repository-relative paths."""
+"""Check that protocol, crypto and transport sources are the upstream ones.
+
+Every tracked file under PREFIXES must be byte-identical to the locked commit, except the
+edits reviewed by hash (REVIEWS). Paths are relative to the upstream repository.
+"""
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 
-PREFIXES={
-'android':['app/src/main/java/com/bitchat/android/'+p for p in ['protocol/','crypto/','noise/','mesh/','nostr/','sync/','services/','wifiaware/']],
-'ios':['bitchat/'+p for p in ['Noise/','Protocols/','Nostr/','Sync/','Services/']]
+PATCHES = Path(__file__).resolve().parent.parent / 'patches'
+
+ANDROID_PACKAGE = 'app/src/main/java/com/bitchat/android/'
+
+PREFIXES = {
+    'android': [
+        ANDROID_PACKAGE + folder
+        for folder in [
+            'protocol/',
+            'crypto/',
+            'noise/',
+            'mesh/',
+            'nostr/',
+            'sync/',
+            'services/',
+            # The Kotlin package is "wifiaware", its folder is "wifi-aware".
+            'wifi-aware/',
+            'identity/',
+            'net/',
+            'model/',
+        ]
+    ],
+    'ios': [
+        'bitchat/' + folder
+        for folder in [
+            'Noise/',
+            'Protocols/',
+            'Nostr/',
+            'Sync/',
+            'Services/',
+        ]
+    ],
 }
-EXCEPTIONS={'android':[], 'ios':['bitchat/Services/KeychainManager.swift']}
+
+# Changed files under PREFIXES that no manifest pins by hash.
+EXCEPTIONS = {
+    'android': [],
+    'ios': [],
+}
 
 BLE_LIFECYCLE_FILES = {
-    'app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt',
-    'app/src/main/java/com/bitchat/android/mesh/BluetoothGattClientManager.kt',
+    ANDROID_PACKAGE + 'mesh/BluetoothGattServerManager.kt',
+    ANDROID_PACKAGE + 'mesh/BluetoothGattClientManager.kt',
 }
 
 BLE_DELIVERY_FILES = {
-    'app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt',
-    'app/src/main/java/com/bitchat/android/services/MessageRouter.kt',
+    ANDROID_PACKAGE + 'mesh/BluetoothMeshService.kt',
+    ANDROID_PACKAGE + 'services/MessageRouter.kt',
 }
 
 LXMF_EXCHANGE_FILES = {
-    'app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt',
-    'app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt',
+    ANDROID_PACKAGE + 'mesh/MessageHandler.kt',
+    ANDROID_PACKAGE + 'mesh/BluetoothMeshService.kt',
 }
 
+# Private message sending, storage rule and panic wipe: outside the protocol prefixes but pinned
+# by hash all the same, with one link per patch that edits them.
+PRIVATE_CHAT_FILES = {
+    ANDROID_PACKAGE + 'ui/PrivateChatManager.kt',
+}
+
+LXMF_TRANSPORT_FILES = {
+    ANDROID_PACKAGE + 'ui/ChatViewModel.kt',
+    ANDROID_PACKAGE + 'ui/PrivateChatManager.kt',
+}
+
+CHAT_VIEW_MODEL_FILES = {
+    ANDROID_PACKAGE + 'ui/ChatViewModel.kt',
+}
+
+IOS_KEYCHAIN_FILES = {
+    'bitchat/Services/KeychainManager.swift',
+}
+
+# Service start-up, outside the protocol prefixes but pinned by hash all the same, with one
+# link per patch that edits it.
 IOS_ROUTER_FILES = {
     'bitchat/ViewModels/ChatViewModelBootstrapper.swift',
 }
@@ -32,6 +91,7 @@ IOS_ROUTER_FILES = {
 IOS_EXCHANGE_FILES = {
     'bitchat/Services/BLE/BLENoisePacketHandler.swift',
     'bitchat/Services/BLE/BLEService.swift',
+    'bitchat/ViewModels/ChatViewModelBootstrapper.swift',
 }
 
 # Identity store, outside the protocol prefixes but pinned by hash all the same.
@@ -39,21 +99,94 @@ IOS_IDENTITY_FILES = {
     'bitchat/Identity/SecureIdentityStateManager.swift',
 }
 
+# In series order: the manifest in patches/<platform>/, the files it must list, what the reviewed edit does.
 REVIEWS = {
     'android': [
-        ('0008-reviewed-hashes.json', BLE_LIFECYCLE_FILES, 'Acquire Bluetooth handles at start; retain handles for stop. No wire/UUID changes.'),
-        ('0028-reviewed-hashes.json', BLE_DELIVERY_FILES, 'Retain queued mesh DMs until acknowledged by their recipient. Existing Noise packets and message IDs.'),
-        ('0030-reviewed-hashes.json', LXMF_EXCHANGE_FILES, 'Meshmo LXMF address exchange: Noise plaintext type 0xFA handed to brand code before NoisePayload decoding; raw plaintext sent for the current Noise generation. Noise, Nostr and existing payloads unchanged.'),
+        (
+            '0008-reviewed-hashes.json',
+            BLE_LIFECYCLE_FILES,
+            'Acquire Bluetooth handles at start; retain handles for stop. No wire/UUID changes.',
+        ),
+        (
+            '0014-reviewed-hashes.json',
+            PRIVATE_CHAT_FILES,
+            'System messages about blocked people read from string resources instead of inline English. '
+            'Same conditions, same local display; nothing is sent.',
+        ),
+        (
+            '0028-reviewed-hashes.json',
+            BLE_DELIVERY_FILES,
+            'Retain queued mesh DMs until acknowledged by their recipient. Existing Noise packets and message IDs.',
+        ),
+        (
+            '0029-reviewed-hashes.json',
+            LXMF_TRANSPORT_FILES,
+            'Meshmo LXMF transport: a private message is first offered to the LXMF transport and skips '
+            'MessageRouter only when its conversation is LXMF-only; a message received over LXMF is stored '
+            'like one received over Nostr; the panic wipe also erases LXMF data and, when Reticulum ran, ends '
+            'the process afterwards. Mesh and Nostr sending, Noise and storage formats unchanged.',
+        ),
+        (
+            '0030-reviewed-hashes.json',
+            LXMF_EXCHANGE_FILES,
+            'Meshmo LXMF address exchange: Noise plaintext type 0xFA handed to brand code before NoisePayload '
+            'decoding; raw plaintext sent for the current Noise generation. Noise, Nostr and existing payloads '
+            'unchanged.',
+        ),
+        (
+            '0031-reviewed-hashes.json',
+            CHAT_VIEW_MODEL_FILES,
+            'Antenna screens: the route MessageRouter chose for a private message is reported to brand code, '
+            'for display. Routing unchanged.',
+        ),
+        (
+            '0032-reviewed-hashes.json',
+            CHAT_VIEW_MODEL_FILES,
+            'Public antenna room: a message typed while that room is on screen is handed to brand code and '
+            'never sent on the mesh. Other channels and private messages unchanged.',
+        ),
+        (
+            '0033-reviewed-hashes.json',
+            CHAT_VIEW_MODEL_FILES,
+            'Blocked people screen: internal access to the existing DataManager that holds the block lists. '
+            'Block semantics and persistence unchanged.',
+        ),
     ],
     'ios': [
-        ('0030-reviewed-hashes.json', IOS_ROUTER_FILES, 'Add the LXMF transport to the message router, after Bluetooth and before Nostr, and start it with the LXMF address exchange. Bluetooth, Noise, Nostr and storage code unchanged.'),
-        ('0031-reviewed-hashes.json', IOS_EXCHANGE_FILES, 'LXMF address exchange v2: Noise plaintext type 0xFA handled before NoisePayloadType decoding with the generation of the session that decrypted it; read-only access to that session\'s remote static key and to our static public key, for the signed binding; sent with the existing session encryption, only while the expected session generation is live. Noise crypto, handshake and wire format unchanged.'),
-        ('0033-reviewed-hashes.json', IOS_IDENTITY_FILES, 'Blocked people screen: one read-only getter listing the social identities marked blocked, read under the store\'s queue. Block semantics, persistence, Keychain use and encryption unchanged.'),
+        (
+            '0001-reviewed-hashes.json',
+            IOS_KEYCHAIN_FILES,
+            'Install identity: the Keychain service name comes from brand.env and the access group is the '
+            'configured App Group. Two constants; Keychain queries, accessibility and stored formats unchanged.',
+        ),
+        (
+            '0030-reviewed-hashes.json',
+            IOS_ROUTER_FILES,
+            'Add the LXMF transport to the message router, after Bluetooth and before Nostr, and start it with '
+            'the runtime services. Bluetooth, Noise, Nostr and storage code unchanged.',
+        ),
+        (
+            '0031-reviewed-hashes.json',
+            IOS_EXCHANGE_FILES,
+            'LXMF address exchange v2: Noise plaintext type 0xFA handled before NoisePayloadType decoding with '
+            'the generation of the session that decrypted it; read-only access to that session\'s remote static '
+            'key and to our static public key, for the signed binding; sent with the existing session '
+            'encryption, only while the expected session generation is live; the exchange starts with the '
+            'runtime services, on the Bluetooth service. Noise crypto, handshake and wire format unchanged.',
+        ),
+        (
+            '0033-reviewed-hashes.json',
+            IOS_IDENTITY_FILES,
+            'Blocked people screen: one read-only getter listing the social identities marked blocked, read '
+            'under the store\'s queue. Block semantics, persistence, Keychain use and encryption unchanged.',
+        ),
     ],
 }
 
-def reviewed_android_changes(dest):
-    return reviewed_changes('android', dest)
+
+def upstream_bytes(dest, rel):
+    return subprocess.check_output(['git', '-C', str(dest), 'show', 'HEAD:' + rel])
+
 
 def reviewed_changes(platform, dest):
     """Check every reviewed protocol-area edit by its before/after SHA-256.
@@ -62,38 +195,48 @@ def reviewed_changes(platform, dest):
     first "upstream_sha256" is the upstream file, each later one is the previous patch's
     "patched_sha256", and the last "patched_sha256" is the prepared file.
     """
-    root = Path(__file__).resolve().parent.parent/'patches'/platform
     chains = {}
     for manifest, scope, reason in REVIEWS[platform]:
-        expected = json.loads((root/manifest).read_text())
+        expected = json.loads((PATCHES / platform / manifest).read_text())
         if set(expected) != scope:
             raise ValueError(f'Unexpected review scope: {manifest}')
         for rel, hashes in sorted(expected.items()):
             chains.setdefault(rel, []).append((manifest, hashes, reason))
     rows = []
     for rel, chain in sorted(chains.items()):
-        original = subprocess.check_output(['git','-C',str(dest),'show','HEAD:'+rel])
-        current = hashlib.sha256(original).hexdigest()
+        current = hashlib.sha256(upstream_bytes(dest, rel)).hexdigest()
         for manifest, hashes, reason in chain:
             if hashes['upstream_sha256'] != current:
                 raise ValueError(f'Unreviewed protocol source: {rel} ({manifest})')
-            rows.append({'path':rel, 'manifest':manifest, 'upstream_sha256':current,
-                         'patched_sha256':hashes['patched_sha256'], 'reason':reason})
+            rows.append({
+                'path': rel,
+                'manifest': manifest,
+                'upstream_sha256': current,
+                'patched_sha256': hashes['patched_sha256'],
+                'reason': reason,
+            })
             current = hashes['patched_sha256']
-        if hashlib.sha256((dest/rel).read_bytes()).hexdigest() != current:
+        if hashlib.sha256((dest / rel).read_bytes()).hexdigest() != current:
             raise ValueError(f'Unreviewed protocol source: {rel}')
     return rows
 
-def inventory(platform,dest):
-    tracked=subprocess.check_output(['git','-C',str(dest),'ls-files','-z'],text=True).split('\0')
-    rows=[]
+
+def inventory(platform, dest):
+    """Run the whole check and return the evidence written to protocol-inventory.json."""
+    tracked = subprocess.check_output(['git', '-C', str(dest), 'ls-files', '-z'], text=True).split('\0')
     reviewed = reviewed_changes(platform, dest)
     exceptions = EXCEPTIONS[platform] + sorted({row['path'] for row in reviewed})
+    rows = []
     for rel in tracked:
-        if not any(rel.startswith(p) for p in PREFIXES[platform]) or rel in exceptions: continue
-        original=subprocess.check_output(['git','-C',str(dest),'show','HEAD:'+rel])
-        current=(dest/rel).read_bytes()
-        if original!=current: raise ValueError(f'Protocol/transport source changed: {rel}')
-        rows.append({'path':rel,'sha256':hashlib.sha256(current).hexdigest()})
-    return {'scope':'Unchanged source evidence; does not prove on-device interoperability',
-            'unchanged':rows,'exceptions':exceptions,'reviewed_changes':reviewed}
+        if not any(rel.startswith(prefix) for prefix in PREFIXES[platform]) or rel in exceptions:
+            continue
+        current = (dest / rel).read_bytes()
+        if upstream_bytes(dest, rel) != current:
+            raise ValueError(f'Protocol/transport source changed: {rel}')
+        rows.append({'path': rel, 'sha256': hashlib.sha256(current).hexdigest()})
+    return {
+        'scope': 'Unchanged source evidence; does not prove on-device interoperability',
+        'unchanged': rows,
+        'exceptions': exceptions,
+        'reviewed_changes': reviewed,
+    }

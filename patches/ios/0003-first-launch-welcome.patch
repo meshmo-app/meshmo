@@ -1,5 +1,5 @@
 diff --git a/bitchat/BitchatApp.swift b/bitchat/BitchatApp.swift
-index 94b481c..7533e47 100644
+index 94b481c..4f7e16a 100644
 --- a/bitchat/BitchatApp.swift
 +++ b/bitchat/BitchatApp.swift
 @@ -16,6 +16,8 @@ struct BitchatApp: App {
@@ -11,7 +11,7 @@ index 94b481c..7533e47 100644
      #if os(iOS)
      @Environment(\.scenePhase) var scenePhase
      @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-@@ -50,6 +52,17 @@ struct BitchatApp: App {
+@@ -50,6 +52,15 @@ struct BitchatApp: App {
                      runtime.handleOpenURL(url)
                  }
                  #if os(iOS)
@@ -24,8 +24,6 @@ index 94b481c..7533e47 100644
 +                        onboardingDone = true
 +                    }
 +                }
-+                #endif
-+                #if os(iOS)
                  .onChange(of: scenePhase) { newPhase in
                      runtime.handleScenePhaseChange(newPhase)
                  }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The user's name at the top of the settings pane; it used to live in the home menu.
+/// The user's name, at the top of the settings pane.
 struct BrandNameSetting: View {
     @EnvironmentObject private var appChromeModel: AppChromeModel
     @State private var editing = false
@@ -29,7 +29,7 @@ struct BrandNameSetting: View {
             Button(String(localized: "brand.menu.save", table: "Brand")) {
                 let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !name.isEmpty else { return }
-                appChromeModel.setNickname(String(name.prefix(24)))
+                appChromeModel.setNickname(String(name.prefix(BrandNicknames.maxLength)))
                 appChromeModel.validateAndSaveNickname()
             }
             Button(String(localized: "brand.menu.cancel", table: "Brand"), role: .cancel) {}

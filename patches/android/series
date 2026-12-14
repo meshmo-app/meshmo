@@ -3,8 +3,6 @@
 0003-disable-upstream-apk-downloads.patch
 0004-native-onboarding-content.patch
 0005-scope-notification-and-debug-actions.patch
-0006-release-policy-testability.patch
-0007-adapt-release-policy-tests.patch
 0008-refresh-ble-handles-on-start.patch
 0009-brand-type-bubbles-and-logo.patch
 0010-brand-home-screen.patch
@@ -13,13 +11,8 @@
 0013-brand-people-list.patch
 0014-inline-text-resources.patch
 0015-private-bubbles-without-name.patch
-0016-private-header-like-ios.patch
-0017-name-and-wipe-in-settings.patch
-0018-room-title-selector.patch
-0019-room-header-people-only.patch
 0020-brand-rooms-sheet.patch
 0021-brand-settings.patch
-0022-home-slides-to-room.patch
 0023-palette-colors.patch
 0024-attach-button.patch
 0025-detect-bitchat.patch

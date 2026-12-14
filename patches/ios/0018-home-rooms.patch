@@ -1,9 +1,9 @@
 diff --git a/bitchat/App/PeerListModel.swift b/bitchat/App/PeerListModel.swift
-index 39a354b..6a44c41 100644
+index ca91f81..1b745ca 100644
 --- a/bitchat/App/PeerListModel.swift
 +++ b/bitchat/App/PeerListModel.swift
-@@ -319,6 +319,11 @@ final class PeerListModel: ObservableObject {
-     /// private-chat coordinators consolidate on open.
+@@ -314,6 +314,11 @@ final class PeerListModel: ObservableObject {
+ 
      // MARK: - Passmot conversation actions (Brand/BrandPeopleList.swift, Brand/BrandHome.swift)
  
 +    /// Last messages of a public room, for the home screen's room list.

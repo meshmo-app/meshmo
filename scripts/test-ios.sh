@@ -8,6 +8,7 @@ python3 -B "$ROOT/scripts/verify.py" ios "$SOURCE"
 SOURCE="$(cd "$SOURCE" && pwd)"
 BASE="$(dirname "$SOURCE")"
 cd "$SOURCE"
+# Project, scheme, DerivedData and SourcePackages folders as in scripts/build.py (simulator, Debug).
 xcodebuild -project bitchat.xcodeproj -scheme 'bitchat (iOS)' \
   -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR" \
   -derivedDataPath "$BASE/DerivedData-simulator-debug" \

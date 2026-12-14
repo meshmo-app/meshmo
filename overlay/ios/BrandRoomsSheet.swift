@@ -1,9 +1,6 @@
 import SwiftUI
-#if os(iOS)
-import UIKit
-#endif
 
-/// Passmot's room selector, replacing bitchat's location sheet: around me over Bluetooth,
+/// Meshmo's room selector, replacing bitchat's location sheet: around me over Bluetooth,
 /// the areas near me over the Internet with a favorite star each (bitchat's bookmarks), the
 /// favorites, a place code to go elsewhere and the quick join of the region's room.
 /// Everything goes through `LocationChannelsModel`, as bitchat's sheet does.
@@ -14,14 +11,6 @@ struct BrandRoomsSheet: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var customGeohash = ""
     @State private var customError: String?
-
-    private let forest = Color(red: 23/255, green: 75/255, blue: 60/255)
-    private let apricot = Color(red: 243/255, green: 164/255, blue: 107/255)
-    private let ivory = Color(red: 246/255, green: 243/255, blue: 236/255)
-    private let ink = Color(red: 16/255, green: 44/255, blue: 35/255)
-    private let rust = BrandColor.rust
-    private let muted = BrandColor.muted
-    private let selectedFill = BrandColor.pale
 
     private static let levels: [GeohashChannelLevel] = [.neighborhood, .city, .province, .region]
 
@@ -52,7 +41,7 @@ struct BrandRoomsSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("brand.rooms.section", tableName: "Brand")
                     .font(.brand(size: 22, weight: .heavy))
-                    .foregroundColor(textColor)
+                    .foregroundColor(BrandColor.text)
                     .padding(.bottom, 10)
                     .accessibilityAddTraits(.isHeader)
 
@@ -121,8 +110,6 @@ struct BrandRoomsSheet: View {
         }
     }
 
-    private var textColor: Color { BrandColor.text }
-
     // MARK: - Rows
 
     private var meshRow: some View {
@@ -132,20 +119,20 @@ struct BrandRoomsSheet: View {
             isPresented = false
         } label: {
             HStack(spacing: 12) {
-                icon("dot.radiowaves.left.and.right", background: forest, tint: apricot)
+                icon("dot.radiowaves.left.and.right", background: BrandColor.forest, tint: BrandColor.apricot)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("brand.room.title", tableName: "Brand")
                         .font(.brand(size: 16, weight: .bold))
-                        .foregroundColor(textColor)
-                    Text(String.localizedStringWithFormat(String(localized: "brand.rooms.sheet.mesh_subtitle", table: "Brand"), count))
+                        .foregroundColor(BrandColor.text)
+                    Text(String.brandFormat("brand.rooms.sheet.mesh_subtitle", count))
                         .font(.brand(size: 13))
-                        .foregroundColor(muted)
+                        .foregroundColor(BrandColor.muted)
                 }
                 Spacer(minLength: 4)
                 if isMeshSelected { checkmark }
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 12).fill(isMeshSelected ? selectedFill : .clear))
+            .background(RoundedRectangle(cornerRadius: 12).fill(isMeshSelected ? BrandColor.pale : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -157,7 +144,7 @@ struct BrandRoomsSheet: View {
         let title: String = {
             let level = String(localized: String.LocalizationValue(Self.levelKey(channel.level)), table: "Brand")
             guard let name = locationChannelsModel.locationName(for: channel.level) else { return level }
-            return String.localizedStringWithFormat(String(localized: "brand.rooms.sheet.area_title", table: "Brand"), level, name)
+            return String.brandFormat("brand.rooms.sheet.area_title", level, name)
         }()
         return roomRow(
             title: title,
@@ -195,11 +182,11 @@ struct BrandRoomsSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: title)
                             .font(.brand(size: 16, weight: .bold))
-                            .foregroundColor(textColor)
+                            .foregroundColor(BrandColor.text)
                             .lineLimit(1)
-                        Text(String.localizedStringWithFormat(String(localized: "brand.rooms.sheet.people", table: "Brand"), coverage, count))
+                        Text(String.brandFormat("brand.rooms.sheet.people", coverage, count))
                             .font(.brand(size: 13))
-                            .foregroundColor(muted)
+                            .foregroundColor(BrandColor.muted)
                     }
                     Spacer(minLength: 4)
                     if isSelected { checkmark }
@@ -211,7 +198,7 @@ struct BrandRoomsSheet: View {
             Button { locationChannelsModel.toggleBookmark(geohash) } label: {
                 Image(systemName: isFavorite ? "star.fill" : "star")
                     .font(.brand(size: 18))
-                    .foregroundColor(isFavorite ? rust : Color(red: 184/255, green: 180/255, blue: 159/255))
+                    .foregroundColor(isFavorite ? BrandColor.rust : BrandColor.sand)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -227,20 +214,14 @@ struct BrandRoomsSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("brand.rooms.sheet.location_explainer", tableName: "Brand")
                 .font(.brand(size: 14))
-                .foregroundColor(muted)
+                .foregroundColor(BrandColor.muted)
                 .fixedSize(horizontal: false, vertical: true)
             switch locationChannelsModel.permissionState {
             case .denied, .restricted:
-                Button {
-                    #if os(iOS)
-                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                    #endif
-                } label: {
+                Button(action: SystemSettings.location.open) {
                     actionLabel("brand.rooms.sheet.open_settings")
                 }
                 .buttonStyle(.plain)
-            case .authorized:
-                ProgressView()
             default:
                 ProgressView()
             }
@@ -257,7 +238,7 @@ struct BrandRoomsSheet: View {
                 HStack(spacing: 2) {
                     Text(verbatim: "#")
                         .font(.brand(size: 16, weight: .bold))
-                        .foregroundColor(muted)
+                        .foregroundColor(BrandColor.muted)
                     TextField(String(localized: "brand.rooms.sheet.place_code", table: "Brand"), text: $customGeohash)
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
@@ -266,8 +247,8 @@ struct BrandRoomsSheet: View {
                         .autocorrectionDisabled(true)
                         .font(.brand(size: 16))
                         .onChange(of: customGeohash) { newValue in
-                            let allowed = Set("0123456789bcdefghjkmnpqrstuvwxyz")
-                            let filtered = String(newValue.lowercased().filter { allowed.contains($0) }.prefix(12))
+                            let filtered = String(newValue.lowercased().filter { Self.geohashAlphabet.contains($0) }
+                                .prefix(Self.maxGeohashLength))
                             if filtered != newValue { customGeohash = filtered }
                             customError = nil
                         }
@@ -285,10 +266,10 @@ struct BrandRoomsSheet: View {
                 } label: {
                     Text("brand.rooms.sheet.go", tableName: "Brand")
                         .font(.brand(size: 15, weight: .bold))
-                        .foregroundColor(ivory)
+                        .foregroundColor(BrandColor.ivory)
                         .padding(.horizontal, 16)
                         .frame(minHeight: 44)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(forest))
+                        .background(RoundedRectangle(cornerRadius: 12).fill(BrandColor.forest))
                 }
                 .buttonStyle(.plain)
                 .opacity(isValid ? 1 : 0.4)
@@ -313,26 +294,29 @@ struct BrandRoomsSheet: View {
                 HStack {
                     Text(verbatim: "\(suggestion.flag) \(suggestion.localizedName)")
                         .font(.brand(size: 16, weight: .bold))
-                        .foregroundColor(textColor)
+                        .foregroundColor(BrandColor.text)
                     Spacer()
                     Text(verbatim: "#\(suggestion.geohash)")
                         .font(.brand(size: 13))
-                        .foregroundColor(muted)
+                        .foregroundColor(BrandColor.muted)
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Text(String.localizedStringWithFormat(String(localized: "brand.rooms.sheet.quick_join_note", table: "Brand"), suggestion.localizedName))
+            Text(String.brandFormat("brand.rooms.sheet.quick_join_note", suggestion.localizedName))
                 .font(.brand(size: 12))
-                .foregroundColor(muted)
+                .foregroundColor(BrandColor.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private static func isValidGeohash(_ value: String) -> Bool {
-        let allowed = Set("0123456789bcdefghjkmnpqrstuvwxyz")
-        return !value.isEmpty && value.count <= 12 && value.allSatisfy { allowed.contains($0) }
+    /// The 32 characters of a geohash: digits and lowercase letters without a, i, l and o.
+    private static let geohashAlphabet = Set("0123456789bcdefghjkmnpqrstuvwxyz")
+    private static let maxGeohashLength = 12
+
+    static func isValidGeohash(_ value: String) -> Bool {
+        !value.isEmpty && value.count <= maxGeohashLength && value.allSatisfy { geohashAlphabet.contains($0) }
     }
 
     // MARK: - Pieces
@@ -340,7 +324,7 @@ struct BrandRoomsSheet: View {
     private func sectionLabel(_ key: LocalizedStringKey) -> some View {
         Text(key, tableName: "Brand")
             .font(.brand(size: 12, weight: .bold))
-            .foregroundColor(muted)
+            .foregroundColor(BrandColor.muted)
             .textCase(.uppercase)
             .padding(.top, 18)
             .padding(.bottom, 2)
@@ -350,9 +334,9 @@ struct BrandRoomsSheet: View {
     private func actionLabel(_ key: LocalizedStringKey) -> some View {
         Text(key, tableName: "Brand")
             .font(.brand(size: 15, weight: .bold))
-            .foregroundColor(ink)
+            .foregroundColor(BrandColor.ink)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: 12).fill(apricot))
+            .background(RoundedRectangle(cornerRadius: 12).fill(BrandColor.apricot))
     }
 
     private func icon(_ systemName: String, background: Color, tint: Color) -> some View {

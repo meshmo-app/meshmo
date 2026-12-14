@@ -1,10 +1,6 @@
 import BitFoundation
 import SwiftUI
 
-private let brandForest = Color(red: 23/255, green: 75/255, blue: 60/255)
-private let brandApricot = Color(red: 243/255, green: 164/255, blue: 107/255)
-private let brandInk = Color(red: 16/255, green: 44/255, blue: 35/255)
-
 /// Leading part of the public room header: back to home, room name, who is in range.
 struct BrandRoomTitle: View {
     let geohash: String?
@@ -19,7 +15,7 @@ struct BrandRoomTitle: View {
         switch inRange {
         case 0: return String(localized: "brand.room.subtitle_none", table: "Brand")
         case 1: return String(localized: "brand.room.subtitle_one", table: "Brand")
-        default: return String.localizedStringWithFormat(String(localized: "brand.room.subtitle_other", table: "Brand"), inRange)
+        default: return String.brandFormat("brand.room.subtitle_other", inRange)
         }
     }
 
@@ -36,10 +32,10 @@ struct BrandRoomTitle: View {
             .accessibilityLabel(Text("brand.header.back_home", tableName: "Brand"))
 
             ZStack {
-                Circle().fill(brandApricot)
+                Circle().fill(BrandColor.apricot)
                 Image(systemName: "person.2.fill")
                     .font(.brand(size: 14, weight: .semibold))
-                    .foregroundColor(brandInk)
+                    .foregroundColor(BrandColor.ink)
             }
             .frame(width: 36, height: 36)
             .accessibilityHidden(true)
@@ -146,6 +142,7 @@ struct BrandConversationTitle: View {
 struct BrandNoteView: View {
     let name: String
     let size: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
 
     /// The random "anonNNNN" names bitchat assigns, and names not announced yet.
     static func isDefaultName(_ name: String) -> Bool {
@@ -153,12 +150,20 @@ struct BrandNoteView: View {
         return trimmed.isEmpty || trimmed == "?"
             || trimmed.range(of: "^anon[0-9]{3,}(#\\w+)?$", options: [.regularExpression, .caseInsensitive]) != nil
     }
-    @Environment(\.colorScheme) private var colorScheme
+
+    /// Which note a name gets: 3 colours by 3 cuts. Kotlin's `String.hashCode()`, so the note
+    /// is the same at every launch and on the Android client (`brandNoteVariant`).
+    static func variant(for name: String) -> Int {
+        let hash = name.utf16.reduce(Int32(0)) { $0 &* 31 &+ Int32($1) }
+        return hash == .min ? 0 : Int(abs(hash))
+    }
 
     var body: some View {
-        let variant = abs(name.hashValue)
+        let variant = Self.variant(for: name)
         let color = variant % 3
-        let cut = variant % 3 + 1
+        let cut = variant / 3 % 3 + 1
+        // Ivory on the forest note, ink on the apricot and ivory ones.
+        let ink = color == 0 ? BrandColor.ivory : BrandColor.ink
         let image: String = {
             switch color {
             case 0: return colorScheme == .dark ? "passmot_billet_foret_\(cut)_dark" : "passmot_billet_foret_\(cut)"
@@ -175,11 +180,11 @@ struct BrandNoteView: View {
                 // Default "anonNNNN" names carry no initial worth showing: a plain silhouette instead.
                 Image(systemName: "person.fill")
                     .font(.brand(size: size * 0.42, weight: .semibold))
-                    .foregroundColor((color == 0 ? Color(red: 246/255, green: 243/255, blue: 236/255) : brandInk).opacity(0.8))
+                    .foregroundColor(ink.opacity(0.8))
             } else {
                 Text(verbatim: name.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "?")
                     .font(.brand(size: size * 0.4, weight: .bold))
-                    .foregroundColor(color == 0 ? Color(red: 246/255, green: 243/255, blue: 236/255) : brandInk)
+                    .foregroundColor(ink)
             }
         }
         .frame(width: size, height: size)

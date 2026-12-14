@@ -1,28 +1,21 @@
---- a/bitchat/Views/ContentHeaderView.swift
-+++ b/bitchat/Views/ContentHeaderView.swift
-@@ -42,7 +42,7 @@
+diff --git a/bitchat/App/AppRuntime.swift b/bitchat/App/AppRuntime.swift
+index 3d5bc5b..fd2ab2c 100644
+--- a/bitchat/App/AppRuntime.swift
++++ b/bitchat/App/AppRuntime.swift
+@@ -175,7 +175,7 @@ final class AppRuntime: ObservableObject {
+     func handleOpenURL(_ url: URL) {
+         record(.openedURL(url.absoluteString))
  
-     var body: some View {
-         HStack(spacing: 0) {
--            Text(verbatim: "bitchat/")
-+            Text(verbatim: BrandConfig.displayName + "/")
-                 .bitchatFont(size: 18, weight: .medium)
-                 .lineLimit(1)
-                 .foregroundColor(palette.primary)
---- a/bitchat/Utils/Theme.swift
-+++ b/bitchat/Utils/Theme.swift
-@@ -54,7 +54,7 @@
-     func palette(for colorScheme: ColorScheme) -> ThemePalette {
-         switch self {
-         case .matrix:
--            return .matrix(colorScheme)
-+            return BrandTheme.palette(colorScheme)
-         case .liquidGlass:
-             return .liquidGlass(colorScheme)
+-        if url.scheme == "bitchat", url.host == "share" {
++        if url.scheme == BrandConfig.urlScheme, url.host == "share" {
+             checkForSharedContent()
          }
+     }
+diff --git a/bitchat/BitchatApp.swift b/bitchat/BitchatApp.swift
+index cf2e1bd..94b481c 100644
 --- a/bitchat/BitchatApp.swift
 +++ b/bitchat/BitchatApp.swift
-@@ -11,8 +11,8 @@
+@@ -11,8 +11,8 @@ import UserNotifications
  
  @main
  struct BitchatApp: App {
@@ -33,20 +26,11 @@
  
      @StateObject private var runtime: AppRuntime
      @AppStorage(AppTheme.storageKey) private var appThemeRawValue = AppTheme.matrix.rawValue
---- a/bitchat/App/AppRuntime.swift
-+++ b/bitchat/App/AppRuntime.swift
-@@ -175,7 +175,7 @@
-     func handleOpenURL(_ url: URL) {
-         record(.openedURL(url.absoluteString))
- 
--        if url.scheme == "bitchat", url.host == "share" {
-+        if url.scheme == BrandConfig.urlScheme, url.host == "share" {
-             checkForSharedContent()
-         }
-     }
+diff --git a/bitchat/Services/KeychainManager.swift b/bitchat/Services/KeychainManager.swift
+index abc86b1..d019827 100644
 --- a/bitchat/Services/KeychainManager.swift
 +++ b/bitchat/Services/KeychainManager.swift
-@@ -87,8 +87,8 @@
+@@ -87,8 +87,8 @@ final class KeychainManager: KeychainManagerProtocol {
      #endif
  
      // Use consistent service name for all keychain items
@@ -57,9 +41,24 @@
      #if os(iOS)
      private let installAccessGate = KeychainInstallAccessGate()
      #endif
+diff --git a/bitchat/Utils/Theme.swift b/bitchat/Utils/Theme.swift
+index 4162863..f2677cc 100644
+--- a/bitchat/Utils/Theme.swift
++++ b/bitchat/Utils/Theme.swift
+@@ -54,7 +54,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
+     func palette(for colorScheme: ColorScheme) -> ThemePalette {
+         switch self {
+         case .matrix:
+-            return .matrix(colorScheme)
++            return BrandTheme.palette(colorScheme)
+         case .liquidGlass:
+             return .liquidGlass(colorScheme)
+         }
+diff --git a/bitchatShareExtension/ShareViewController.swift b/bitchatShareExtension/ShareViewController.swift
+index d46f1c1..c62f733 100644
 --- a/bitchatShareExtension/ShareViewController.swift
 +++ b/bitchatShareExtension/ShareViewController.swift
-@@ -13,7 +13,7 @@
+@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
  /// Avoids deprecated Social framework and SLComposeServiceViewController.
  final class ShareViewController: UIViewController {
      // Bundle.main.bundleIdentifier would get the extension's bundleID
@@ -68,7 +67,7 @@
  
      private enum Strings {
          static let nothingToShare = String(localized: "share.status.nothing_to_share", comment: "Shown when the share extension receives no content")
-@@ -161,7 +161,8 @@
+@@ -161,7 +161,8 @@ final class ShareViewController: UIViewController {
      }
  
      private func stageAndFinish(_ payload: SharedContentPayload) {
@@ -78,13 +77,3 @@
              finishWithMessage(Strings.failedToSave)
              return
          }
---- a/bitchat/Views/AppInfoView.swift
-+++ b/bitchat/Views/AppInfoView.swift
-@@ -743,6 +743,7 @@
-     @ViewBuilder
-     private var infoContent: some View {
-         VStack(alignment: .leading, spacing: 24) {
-+            BrandInfoContent()
-             // Header
-             VStack(alignment: .center, spacing: 8) {
-                 Text(Strings.appName)

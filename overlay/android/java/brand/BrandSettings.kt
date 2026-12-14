@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,7 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bitchat.android.R
 import com.bitchat.android.ui.ChatViewModel
 
-/** The user's name at the top of the settings; it used to live in the home menu. */
+/** The user's name, at the top of the settings. */
 @Composable
 fun BrandNameSetting(viewModel: ChatViewModel) {
     val nickname by viewModel.nickname.collectAsStateWithLifecycle()
@@ -56,7 +55,7 @@ fun BrandNameSetting(viewModel: ChatViewModel) {
             )
         }
         TextButton(onClick = { editing = true }) {
-            Text(stringResource(R.string.brand_settings_change), fontWeight = FontWeight.Bold, color = Color(0xFF9C4F1D))
+            Text(stringResource(R.string.brand_settings_change), fontWeight = FontWeight.Bold, color = BrandPalette.Rust)
         }
     }
 
@@ -68,7 +67,7 @@ fun BrandNameSetting(viewModel: ChatViewModel) {
             text = {
                 OutlinedTextField(
                     value = draft,
-                    onValueChange = { draft = it.take(24) },
+                    onValueChange = { draft = it.take(BrandNicknames.MAX_LENGTH) },
                     singleLine = true,
                     label = { Text(stringResource(R.string.brand_name_label)) },
                 )

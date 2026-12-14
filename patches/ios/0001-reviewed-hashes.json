@@ -1,0 +1,6 @@
+{
+  "bitchat/Services/KeychainManager.swift": {
+    "upstream_sha256": "ff280bee5b4901bd1eb09c9c8994a827425ec3a52b2404300ecb6fc7f4396ae1",
+    "patched_sha256": "fb7cde5908bad266e7b9294ae3fbc318c51798ddf2c3fc02886723949e25bba9"
+  }
+}

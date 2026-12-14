@@ -12,6 +12,7 @@ Swift provides, which the app deletes on a panic wipe.
 import base64
 import ctypes
 import json
+import math
 import queue
 import sys
 import threading
@@ -23,6 +24,8 @@ import RNS.vendor.platformutils as platformutils
 if sys.platform == "ios":
     # Reticulum only knows "darwin". Without this, stamp generation takes the multi-process
     # path, and CPython has no _multiprocessing on iOS; "darwin" selects the one-core path.
+    # Reticulum asks for the platform each time it needs it, so the replacement holds
+    # although the import above has loaded all of RNS.
     platformutils.get_platform = lambda: "darwin"
 
 import LXMF
@@ -31,14 +34,29 @@ import RNS
 import brand_rnode
 
 META_KEY = "passmot.message-id.v1"
+# A UUID in its text form, as the message id travels in the meta field.
+UUID_TEXT_LENGTH = 36
 ADDRESS_LENGTH = 32
 PUBLIC_KEY_LENGTH = 64
 NOISE_KEY_LENGTH = 32
 BIND_CONTEXT = b"meshmo-lxmf-bind-v2"
+# Prefix of the marker under which Reticulum remembers an exchanged identity.
+EXCHANGE_MARKER = b"meshmo-lxmf-address-exchange"
 PATH_TIMEOUT = 180
+# Path requests use airtime on LoRa: the wait between two of them doubles up to a maximum.
+PATH_REQUEST_FIRST_WAIT = 5
+PATH_REQUEST_MAX_WAIT = 60
+SEND_POLL = 0.5
+STAMP_POLL = 1
 ANNOUNCE_INTERVAL = 30 * 60
 PATH_CHECK_INTERVAL = 30
 RESEND_ANNOUNCE_AFTER = 5 * 60
+# Reticulum records the path of an announce shortly after it calls the announce handler.
+PATH_RECORD_DELAY = 1.0
+LOG_LEVEL = RNS.LOG_WARNING
+TEST_PEER_HOST = "127.0.0.1"
+TEST_PEER_ONLINE_TIMEOUT = 15
+TEST_PEER_ONLINE_POLL = 0.2
 ROOM_ASPECTS = ("meshmo", "room", "v1")
 # After a panic wipe, Reticulum and LXMF still run their own threads: their state paths
 # point under /dev/null, where no directory can be created, so nothing reaches the disk.
@@ -55,15 +73,30 @@ def wire_fields(message_id):
 
 
 def received_id(message):
-    meta = message.fields.get(LXMF.FIELD_CUSTOM_META)
+    # The sender chooses the type of the fields: anything but a dict carries no id.
+    meta = message.fields.get(LXMF.FIELD_CUSTOM_META) if isinstance(message.fields, dict) else None
     if isinstance(meta, dict):
         value = meta.get(META_KEY)
-        if isinstance(value, str) and len(value) == 36:
+        if isinstance(value, str) and len(value) == UUID_TEXT_LENGTH:
             try:
                 return str(UUID(value)).upper()
             except ValueError:
                 pass
     return message.hash.hex()
+
+
+def received_timestamp(timestamp, now):
+    """A received LXMF timestamp in seconds; anything but a positive finite number becomes now.
+
+    The sender chooses the value, and NaN or infinity cannot be written as JSON.
+    """
+    try:
+        value = float(timestamp)
+    except (TypeError, ValueError, OverflowError):
+        return now
+    if not math.isfinite(value) or value <= 0:
+        return now
+    return value
 
 
 def exchange_matches(destination_hash, public_key):
@@ -89,9 +122,9 @@ def binding_valid(destination_hash, public_key, signature, sender, recipient):
 def remember_exchange(destination_hash, public_key, proof=None):
     """Makes an address received in a Noise session reachable before any LoRa announce.
 
-    Same as Android (meshmo_lxmf.remember_exchange). Returns False when hash and key differ,
-    or when the exchange signature in `proof` does not verify. An address from a scanned
-    code or the Keychain comes without proof.
+    Reticulum then knows the identity behind the address as if it had heard its announce.
+    Returns False when hash and key differ, or when the exchange signature in `proof` does
+    not verify. An address from a scanned code or the Keychain comes without proof.
     """
     if not exchange_matches(destination_hash, public_key):
         return False
@@ -101,7 +134,7 @@ def remember_exchange(destination_hash, public_key, proof=None):
     known = RNS.Identity.recall(destination_hash)
     # Keep an announce already heard for this key: it carries the stamp cost.
     if known is None or known.get_public_key() != public_key:
-        marker = RNS.Identity.full_hash(b"meshmo-lxmf-address-exchange" + destination_hash)
+        marker = RNS.Identity.full_hash(EXCHANGE_MARKER + destination_hash)
         RNS.Identity.remember(marker, destination_hash, public_key)
     return True
 
@@ -132,6 +165,9 @@ class Bridge:
         self._radio_queue = queue.Queue()
         self.node = None
         self.wiped = False
+        # Bytes can arrive before the node exists, or when it failed to start: the reader
+        # runs from the beginning so that the queue never fills up.
+        threading.Thread(target=self._radio_reader, daemon=True).start()
 
     def entry_points(self):
         return {name: ctypes.cast(function, ctypes.c_void_p).value
@@ -160,19 +196,27 @@ class Bridge:
     def _radio_reader(self):
         while True:
             data = self._radio_queue.get()
-            if self.node and not self.wiped:
-                self.node.rnode.receive(data)
+            # This is the only thread that reads the antenna: one bad frame must not end it.
+            try:
+                if self.node and not self.wiped:
+                    self.node.rnode.receive(data)
+            except Exception as error:
+                self.emit("error", message=f"radio: {type(error).__name__}: {error}")
 
     def on_start(self, storage, identity, settings):
         if self.node:
             return
         self.node = Node(self, storage, base64.b64decode(identity), settings)
-        threading.Thread(target=self._radio_reader, daemon=True).start()
         self.emit("ready", address=self.node.address, public_key=self.node.local.identity.get_public_key().hex(),
                   prepared=self.node.local.stamp is not None)
 
     def on_send(self, address, text, message_id):
-        self.node.send(address, text, message_id)
+        # The app waits for a "delivery" event for every message it hands over.
+        try:
+            self.node.send(address, text, message_id)
+        except Exception as error:
+            self.emit("error", message=f"send: {type(error).__name__}: {error}")
+            self.emit("delivery", message_id=message_id, delivered=False)
 
     def on_remember(self, address, public_key, proof=None):
         if remember_exchange(bytes.fromhex(address), bytes.fromhex(public_key), proof):
@@ -197,7 +241,12 @@ class Bridge:
             self.node.rnode.link_down()
 
     def on_room_send(self, data):
-        self.node.room_send(bytes.fromhex(data))
+        # The app sends nothing more to the room until "room_sent" answers.
+        try:
+            self.node.room_send(bytes.fromhex(data))
+        except Exception as error:
+            self.emit("error", message=f"room_send: {type(error).__name__}: {error}")
+            self.emit("room_sent", sent=False)
 
     def on_tcp(self, port):
         self.node.add_tcp_client(int(port))
@@ -212,8 +261,7 @@ class Node:
         def log(line):
             bridge.emit("log", message=line)
 
-        self.reticulum = RNS.Reticulum(configdir=storage, loglevel=int(settings.get("log_level", RNS.LOG_WARNING)),
-                                       logdest=log)
+        self.reticulum = RNS.Reticulum(configdir=storage, loglevel=LOG_LEVEL, logdest=log)
         self.router = LXMF.LXMRouter(storagepath=storage + "/lxmf")
         identity = RNS.Identity.from_bytes(identity_bytes)
         if identity is None:
@@ -235,6 +283,8 @@ class Node:
         self.room_out = RNS.Destination(None, RNS.Destination.OUT, RNS.Destination.PLAIN, *ROOM_ASPECTS)
         self.last_announce = 0
         self.wiped = False
+        # What Reticulum reads on an announce handler: the announces to pass to
+        # received_announce(), path responses included.
         self.aspect_filter = "lxmf.delivery"
         self.receive_path_responses = True
         RNS.Transport.register_announce_handler(self)
@@ -247,12 +297,11 @@ class Node:
         while self.local.stamp is None:
             if self.wiped:
                 return
-            time.sleep(1)
+            time.sleep(STAMP_POLL)
         self.bridge.emit("prepared")
 
     def received_announce(self, destination_hash, announced_identity, app_data):
-        # The path is not always recorded yet when the handler runs.
-        threading.Timer(1.0, self._check_paths, args=({destination_hash.hex()},)).start()
+        threading.Timer(PATH_RECORD_DELAY, self._check_paths, args=({destination_hash.hex()},)).start()
 
     def _radio_stats(self, battery, airtime):
         self.bridge.emit("radio_stats", battery=battery, airtime=airtime)
@@ -266,9 +315,13 @@ class Node:
 
     def _maintenance(self):
         while not self.wiped:
-            if time.monotonic() - self.last_announce >= ANNOUNCE_INTERVAL:
-                self.announce()
-            self._check_watched()
+            # Announces and path checks must go on after one of them fails.
+            try:
+                if time.monotonic() - self.last_announce >= ANNOUNCE_INTERVAL:
+                    self.announce()
+                self._check_watched()
+            except Exception as error:
+                self.bridge.emit("error", message=f"maintenance: {type(error).__name__}: {error}")
             time.sleep(PATH_CHECK_INTERVAL)
 
     def _check_watched(self):
@@ -337,15 +390,15 @@ class Node:
 
     def add_tcp_client(self, port):
         from RNS.Interfaces.TCPInterface import TCPClientInterface
-        interface = TCPClientInterface(RNS.Transport, {"name": "Local test peer", "target_host": "127.0.0.1",
+        interface = TCPClientInterface(RNS.Transport, {"name": "Local test peer", "target_host": TEST_PEER_HOST,
                                                        "target_port": port})
         self.reticulum._add_interface(interface)
         threading.Thread(target=self._announce_when_online, args=(interface,), daemon=True).start()
 
-    def _announce_when_online(self, interface, timeout=15):
-        deadline = time.monotonic() + timeout
+    def _announce_when_online(self, interface):
+        deadline = time.monotonic() + TEST_PEER_ONLINE_TIMEOUT
         while not interface.online and time.monotonic() < deadline:
-            time.sleep(0.2)
+            time.sleep(TEST_PEER_ONLINE_POLL)
         self._check_watched()
         self.announce()
 
@@ -367,7 +420,7 @@ class Node:
         except UnicodeDecodeError:
             return
         self.bridge.emit("received", source=message.source_hash.hex(), message_id=received_id(message),
-                         text=text, timestamp=message.timestamp)
+                         text=text, timestamp=received_timestamp(message.timestamp, time.time()))
 
     def send(self, address, text, message_id):
         if not is_address(address):
@@ -382,7 +435,7 @@ class Node:
         try:
             deadline = time.monotonic() + PATH_TIMEOUT
             next_request = 0
-            interval = 5
+            interval = PATH_REQUEST_FIRST_WAIT
             # Our announce only leaves with its stamp; before that the recipient
             # cannot check our signature. A known identity needs no path: one
             # opportunistic packet goes out on every interface.
@@ -391,11 +444,10 @@ class Node:
                 if identity and self.local.stamp is not None:
                     break
                 if not identity and time.monotonic() >= next_request:
-                    # Path requests use airtime on LoRa: back off, as on Android.
                     RNS.Transport.request_path(destination_hash)
                     next_request = time.monotonic() + interval
-                    interval = min(interval * 2, 60)
-                time.sleep(0.5)
+                    interval = min(interval * 2, PATH_REQUEST_MAX_WAIT)
+                time.sleep(SEND_POLL)
             else:
                 delivery(False)
                 return

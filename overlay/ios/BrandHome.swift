@@ -1,7 +1,7 @@
 import BitFoundation
 import SwiftUI
 
-/// Shared switch between the Passmot home and the public room underneath it.
+/// Shared switch between the Meshmo home and the public room underneath it.
 @MainActor
 final class BrandHomeState: ObservableObject {
     static let shared = BrandHomeState()
@@ -26,7 +26,7 @@ final class BrandHomeState: ObservableObject {
     }
 }
 
-/// Passmot home: who is in range and the private conversations, drawn over the public room.
+/// Meshmo home: who is in range and the private conversations, drawn over the public room.
 /// It only reads existing models and calls the same navigation the people sheet uses.
 struct BrandHomeView: View {
     @EnvironmentObject private var peerListModel: PeerListModel
@@ -42,17 +42,11 @@ struct BrandHomeView: View {
     @State private var openSwipeRowID: String?
     @State private var pendingDelete: PeerID?
     @State private var showInfos = false
-    @Environment(\.colorScheme) private var colorScheme
 
     let onOpenRoom: () -> Void
     let onOpenChat: (PeerID) -> Void
     let onWrite: () -> Void
     let onOpenSettings: () -> Void
-
-    private let forest = Color(red: 23/255, green: 75/255, blue: 60/255)
-    private let ivory = Color(red: 246/255, green: 243/255, blue: 236/255)
-    private let apricot = Color(red: 243/255, green: 164/255, blue: 107/255)
-    private let ink = Color(red: 16/255, green: 44/255, blue: 35/255)
 
     private struct Row: Identifiable {
         let peerID: PeerID
@@ -68,20 +62,19 @@ struct BrandHomeView: View {
 
     /// Every private conversation as Android lists them: pinned first, then newest first.
     private var rows: [Row] {
-        let all = unpinnedOrderRows
-        let pinnedRows = all.filter(\.isPinned)
-        return pinnedRows + all.filter { !$0.isPinned }
+        let all = rowsNewestFirst
+        return all.filter(\.isPinned) + all.filter { !$0.isPinned }
     }
 
     /// Every private conversation, newest first.
-    private var unpinnedOrderRows: [Row] {
+    private var rowsNewestFirst: [Row] {
         peerListModel.allChatRows.map { chat in
             let messages = privateInboxModel.messages(for: chat.peerID)
             // After a restart bitchat may not know the name of a restored chat yet; the
             // person's own last message still carries it.
             var name = chat.displayName
             if BrandNoteView.isDefaultName(name),
-               let theirs = messages.last(where: { $0.sender != appChromeModel.nickname && $0.sender != "system" }) {
+               let theirs = messages.last(where: { $0.sender != appChromeModel.nickname && !$0.brandIsSystem }) {
                 name = theirs.sender
             }
             let isPinned = pinned.isPinned(peerListModel.brandIdentityKey(for: chat.peerID))
@@ -107,11 +100,7 @@ struct BrandHomeView: View {
                 titleVisibility: .visible
             ) {
                 Button(String(localized: "brand.action.delete", table: "Brand"), role: .destructive) {
-                    if let peerID = pendingDelete {
-                        let key = peerListModel.brandIdentityKey(for: peerID)
-                        if pinned.isPinned(key) { pinned.toggle(key) }
-                        peerListModel.brandDeleteChat(with: peerID)
-                    }
+                    if let peerID = pendingDelete { peerListModel.brandDeleteChatAndPin(with: peerID, pinned: pinned) }
                     pendingDelete = nil
                 }
                 Button(String(localized: "brand.menu.cancel", table: "Brand"), role: .cancel) { pendingDelete = nil }
@@ -119,7 +108,9 @@ struct BrandHomeView: View {
     }
 
     private var homeContent: some View {
-        ZStack(alignment: .bottomTrailing) {
+        // Built once per render: every row looks up its conversation's messages.
+        let rows = rows
+        return ZStack(alignment: .bottomTrailing) {
             BrandColor.page
                 .ignoresSafeArea()
             ScrollView {
@@ -152,13 +143,13 @@ struct BrandHomeView: View {
                 } icon: {
                     Image(systemName: "pencil")
                         .font(.brand(size: 18, weight: .semibold))
-                        .foregroundColor(Color.brandAdaptive(light: apricot, dark: ink))
+                        .foregroundColor(Color.brandAdaptive(light: BrandColor.apricot, dark: BrandColor.ink))
                 }
                 .padding(.horizontal, 22)
                 .frame(minHeight: 56)
-                .foregroundColor(Color.brandAdaptive(light: ivory, dark: ink))
-                .background(Capsule().fill(Color.brandAdaptive(light: forest, dark: apricot)))
-                .shadow(color: ink.opacity(0.22), radius: 8, y: 4)
+                .foregroundColor(Color.brandAdaptive(light: BrandColor.ivory, dark: BrandColor.ink))
+                .background(Capsule().fill(Color.brandAdaptive(light: BrandColor.forest, dark: BrandColor.apricot)))
+                .shadow(color: BrandColor.ink.opacity(0.22), radius: 8, y: 4)
             }
             .padding(20)
         }
@@ -185,49 +176,42 @@ struct BrandHomeView: View {
 
     private var band: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 10) {
-                    Image("PassmotLogoOnForest")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 42, height: 33)
-                        // Three quick taps on the logo wipe everything at once.
-                        .onTapGesture(count: 3) { appChromeModel.panicClearAllData() }
-                        .accessibilityHidden(true)
-                    Text("brand.home.title", tableName: "Brand")
-                        .font(.brand(size: 26, weight: .heavy))
-                        .foregroundColor(ivory)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Button { showInfos = true } label: {
-                        Image(systemName: "info.circle")
-                            .font(.brand(size: 21, weight: .medium))
-                            .foregroundColor(ivory)
-                            .frame(width: 40, height: 44)
-                    }
-                    .accessibilityLabel(Text("brand.info.title", tableName: "Brand"))
-                    // The name is at the top of the settings (Brand/BrandSettings.swift), the wipe at the bottom.
-                    Button(action: onOpenSettings) {
-                        Image(systemName: "gearshape.fill")
-                            .font(.brand(size: 20))
-                            .foregroundColor(ivory)
-                            .frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel(Text("brand.home.settings", tableName: "Brand"))
+            HStack(spacing: 10) {
+                Image("PassmotLogoOnForest")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 42, height: 33)
+                    // Three quick taps on the logo wipe everything at once.
+                    .onTapGesture(count: 3) { appChromeModel.panicClearAllData() }
+                    .accessibilityHidden(true)
+                Text("brand.home.title", tableName: "Brand")
+                    .font(.brand(size: 26, weight: .heavy))
+                    .foregroundColor(BrandColor.ivory)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { showInfos = true } label: {
+                    Image(systemName: "info.circle")
+                        .font(.brand(size: 21, weight: .medium))
+                        .foregroundColor(BrandColor.ivory)
+                        .frame(width: 40, height: 44)
                 }
+                .accessibilityLabel(Text("brand.info.title", tableName: "Brand"))
+                // The name is at the top of the settings (Brand/BrandSettings.swift), the wipe at the bottom.
+                Button(action: onOpenSettings) {
+                    Image(systemName: "gearshape.fill")
+                        .font(.brand(size: 20))
+                        .foregroundColor(BrandColor.ivory)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(Text("brand.home.settings", tableName: "Brand"))
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 14)
-            .background(forest.ignoresSafeArea(edges: .top))
+            .background(BrandColor.forest.ignoresSafeArea(edges: .top))
 
-            Image(colorScheme == .dark ? "passmot_bandeau_bord_dark" : "passmot_bandeau_bord")
-                .resizable(resizingMode: .tile)
-                .frame(height: 20)
-                // Overlap the band by a point so no hairline shows between them.
-                .padding(.top, -1)
-                .accessibilityHidden(true)
+            BrandTornEdge()
         }
     }
 
@@ -243,7 +227,7 @@ struct BrandHomeView: View {
                     title: String(localized: row.unread ? "brand.swipe.read" : "brand.swipe.unread", table: "Brand"),
                     systemImage: row.unread ? "envelope.open" : "envelope.badge",
                     note: "passmot_billet_abricot_2",
-                    ink: ink,
+                    ink: BrandColor.ink,
                     action: { peerListModel.brandSetUnread(!row.unread, for: row.peerID) }
                 ),
             ],
@@ -253,7 +237,7 @@ struct BrandHomeView: View {
                     title: String(localized: row.isPinned ? "brand.swipe.unpin" : "brand.swipe.pin", table: "Brand"),
                     systemImage: row.isPinned ? "pin.slash" : "pin",
                     note: "passmot_billet_foret_2",
-                    ink: ivory,
+                    ink: BrandColor.ivory,
                     action: { pinned.toggle(key) }
                 ),
                 BrandPaperAction(
@@ -294,12 +278,12 @@ struct BrandHomeView: View {
                         .font(.brand(size: 12, weight: row.unread ? .semibold : .regular))
                         .foregroundColor(row.unread ? BrandColor.rust : BrandColor.faint)
                     if row.unread {
-                        Circle().fill(apricot).frame(width: 12, height: 12)
+                        Circle().fill(BrandColor.apricot).frame(width: 12, height: 12)
                     } else if row.byAntenna {
                         // Same mark as the "Plus loin" room row.
                         Text("brand.antenna.title", tableName: "Brand")
                             .font(.brand(size: 11, weight: .bold))
-                            .foregroundColor(rust)
+                            .foregroundColor(BrandColor.rust)
                     }
                 }
             }
@@ -310,13 +294,7 @@ struct BrandHomeView: View {
             .brandChatActions(peerID: row.peerID, hasUnread: row.unread)
         }
         .overlay(alignment: .bottom) {
-            if showDivider {
-                // Starts under the name, past the note, as in the approved mockup A.
-                BrandColor.line
-                    .frame(height: 1)
-                    .padding(.leading, 82)
-                    .padding(.trailing, 20)
-            }
+            if showDivider { divider }
         }
     }
 
@@ -340,10 +318,10 @@ struct BrandHomeView: View {
                 .padding(.bottom, 8)
                 .accessibilityAddTraits(.isHeader)
             publicRoomRow(
-                icon: roomIcon(systemName: "dot.radiowaves.left.and.right", background: forest, tint: apricot),
+                icon: roomIcon(systemName: "dot.radiowaves.left.and.right", background: BrandColor.forest, tint: BrandColor.apricot),
                 title: String(localized: "brand.room.title", table: "Brand"),
                 channel: .mesh,
-                network: String.localizedStringWithFormat(String(localized: "brand.rooms.bluetooth", table: "Brand"), peerListModel.reachableMeshPeerCount),
+                network: String.brandFormat("brand.rooms.bluetooth", peerListModel.reachableMeshPeerCount),
                 networkColor: BrandColor.accent,
                 open: { locationChannelsModel.select(.mesh) }
             )
@@ -351,27 +329,26 @@ struct BrandHomeView: View {
             if mesh.antenna.rememberedAntenna != nil {
                 divider
                 let last = antennaRoom.messages.last
-                let format = String(localized: "brand.rooms.preview", table: "Brand")
                 roomRow(
-                    icon: roomIcon(systemName: "antenna.radiowaves.left.and.right", background: apricot, tint: ink),
+                    icon: roomIcon(systemName: "antenna.radiowaves.left.and.right", background: BrandColor.apricot, tint: BrandColor.ink),
                     title: String(localized: "brand.far_room.title", table: "Brand"),
                     preview: last.map {
-                        String.localizedStringWithFormat(format, BrandRoom.author(of: $0, ownNickname: mesh.transport.myNickname, contactNames: BrandRoom.contactNames()), $0.text)
+                        String.brandFormat("brand.rooms.preview", BrandRoom.author(of: $0, ownNickname: mesh.transport.myNickname, contactNames: BrandRoom.contactNames()), $0.text)
                     } ?? String(localized: "brand.rooms.no_message", table: "Brand"),
                     time: last?.timestamp,
                     network: String(localized: "brand.antenna.title", table: "Brand"),
-                    networkColor: rust,
+                    networkColor: BrandColor.rust,
                     action: { showAntennaRoom = true }
                 )
             }
             if let current, !favorites.contains(current.geohash) {
                 divider
                 publicRoomRow(
-                    icon: roomIcon(systemName: "globe", background: apricot, tint: ink),
+                    icon: roomIcon(systemName: "globe", background: BrandColor.apricot, tint: BrandColor.ink),
                     title: "#\(current.geohash)",
                     channel: .location(current),
-                    network: String.localizedStringWithFormat(String(localized: "brand.rooms.internet", table: "Brand"), peerListModel.participantCount(for: current.geohash)),
-                    networkColor: rust,
+                    network: String.brandFormat("brand.rooms.internet", peerListModel.participantCount(for: current.geohash)),
+                    networkColor: BrandColor.rust,
                     open: {}
                 )
             }
@@ -379,19 +356,18 @@ struct BrandHomeView: View {
                 divider
                 let level = GeohashChannelLevel.allCases.first { $0.precision == geohash.count } ?? .city
                 publicRoomRow(
-                    icon: roomIcon(systemName: "star.fill", background: BrandColor.field, tint: rust),
+                    icon: roomIcon(systemName: "star.fill", background: BrandColor.field, tint: BrandColor.rust),
                     title: locationChannelsModel.bookmarkNames[geohash] ?? "#\(geohash)",
                     channel: .location(GeohashChannel(level: level, geohash: geohash)),
-                    network: String.localizedStringWithFormat(String(localized: "brand.rooms.internet", table: "Brand"), peerListModel.participantCount(for: geohash)),
-                    networkColor: rust,
+                    network: String.brandFormat("brand.rooms.internet", peerListModel.participantCount(for: geohash)),
+                    networkColor: BrandColor.rust,
                     open: { locationChannelsModel.openLocationChannel(for: geohash) }
                 )
             }
         }
     }
 
-    private var rust: Color { BrandColor.rust }
-
+    /// Starts under the name, past the note, as in the approved mockup A.
     private var divider: some View {
         BrandColor.line
             .frame(height: 1)
@@ -402,8 +378,8 @@ struct BrandHomeView: View {
     /// One public room: last message, time, network and people count; tapping selects it
     /// through bitchat's own channel model, then shows the room.
     private func publicRoomRow(icon: some View, title: String, channel: ChannelID, network: String, networkColor: Color, open: @escaping () -> Void) -> some View {
-        let last = peerListModel.brandPublicMessages(for: channel).last { $0.sender != "system" }
-        let preview = last.map { String.localizedStringWithFormat(String(localized: "brand.rooms.preview", table: "Brand"), $0.sender, self.preview(of: $0)) }
+        let last = peerListModel.brandPublicMessages(for: channel).last { !$0.brandIsSystem }
+        let preview = last.map { String.brandFormat("brand.rooms.preview", $0.sender, self.preview(of: $0)) }
             ?? String(localized: "brand.rooms.no_message", table: "Brand")
         return roomRow(icon: icon, title: title, preview: preview, time: last?.timestamp, network: network,
                        networkColor: networkColor) {

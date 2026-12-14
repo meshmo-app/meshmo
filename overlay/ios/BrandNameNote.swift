@@ -14,7 +14,7 @@ struct BrandNameNote: View {
     private let noteTop: CGFloat = 0.21
     private let noteWidth: CGFloat = 0.49
     private let noteHeight: CGFloat = 0.41
-    private let ink = Color(red: 23/255, green: 75/255, blue: 60/255)
+    private let handwriting = BrandColor.forest
 
     var body: some View {
         Image("passmot_illustration_choix_du_nom")
@@ -31,7 +31,7 @@ struct BrandNameNote: View {
                     .lineSpacing(0)
                     .multilineTextAlignment(.center)
                     .lineLimit(fit.lines)
-                    .foregroundColor(trimmed.isEmpty ? ink.opacity(0.3) : ink)
+                    .foregroundColor(trimmed.isEmpty ? handwriting.opacity(0.3) : handwriting)
                     .rotationEffect(.degrees(-4))
                     .frame(width: width, height: height)
                     .offset(x: proxy.size.width * noteLeft, y: proxy.size.height * noteTop)

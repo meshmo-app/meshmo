@@ -1,7 +1,7 @@
 import BitFoundation
 import SwiftUI
 
-/// The people sheet in the Passmot style, ordered as on Android: conversations with people
+/// The people sheet in the Meshmo style, ordered as on Android: conversations with people
 /// online, conversations with people offline, then everyone in range. A conversation's long
 /// press offers pin, read state and delete; a person's keeps the upstream actions
 /// (fingerprint, favorite, block).
@@ -14,8 +14,6 @@ struct BrandPeopleList: View {
     let onToggleFavorite: (PeerID) -> Void
     let onShowFingerprint: (PeerID) -> Void
     let onToggleBlock: (MeshPeerRow) -> Void
-
-    private let forest = Color(red: 23/255, green: 75/255, blue: 60/255)
 
     var body: some View {
         let people = peerListModel.meshRows.filter { !$0.isMe }
@@ -50,8 +48,8 @@ struct BrandPeopleList: View {
     }
 
     private func sortedByPin(_ rows: [RecentChatRow]) -> [RecentChatRow] {
-        let pinnedRows = rows.filter { pinned.isPinned(peerListModel.brandIdentityKey(for: $0.peerID)) }
-        return pinnedRows + rows.filter { row in !pinnedRows.contains { $0.id == row.id } }
+        let isPinned = { (row: RecentChatRow) in pinned.isPinned(peerListModel.brandIdentityKey(for: row.peerID)) }
+        return rows.filter(isPinned) + rows.filter { !isPinned($0) }
     }
 
     private func sectionTitle(_ key: LocalizedStringKey) -> some View {
@@ -90,7 +88,7 @@ struct BrandPeopleList: View {
                 }
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(isOnline ? Color(red: 46/255, green: 139/255, blue: 87/255) : Color(red: 184/255, green: 180/255, blue: 159/255))
+                        .fill(isOnline ? BrandColor.online : BrandColor.sand)
                         .frame(width: 8, height: 8)
                     Text(isOnline ? "brand.people.online" : "brand.people.offline", tableName: "Brand")
                         .font(.brand(size: 13))
@@ -99,7 +97,7 @@ struct BrandPeopleList: View {
             }
             Spacer(minLength: 4)
             if chat.hasUnread {
-                Circle().fill(Color(red: 243/255, green: 164/255, blue: 107/255)).frame(width: 12, height: 12)
+                Circle().fill(BrandColor.apricot).frame(width: 12, height: 12)
             }
         }
         .padding(.horizontal, 16)
@@ -113,10 +111,10 @@ struct BrandPeopleList: View {
     }
 
     private func status(_ peer: MeshPeerRow) -> (String, Color) {
-        if peer.isConnected { return (String(localized: "brand.people.direct", table: "Brand"), Color(red: 46/255, green: 139/255, blue: 87/255)) }
-        if peer.isReachable { return (String(localized: "brand.people.relayed", table: "Brand"), Color(red: 184/255, green: 180/255, blue: 159/255)) }
+        if peer.isConnected { return (String(localized: "brand.people.direct", table: "Brand"), BrandColor.online) }
+        if peer.isReachable { return (String(localized: "brand.people.relayed", table: "Brand"), BrandColor.sand) }
         if peer.isMutualFavorite { return (String(localized: "brand.dm.status_internet", table: "Brand"), BrandColor.muted) }
-        return (String(localized: "brand.dm.status_out_of_range", table: "Brand"), Color(red: 184/255, green: 180/255, blue: 159/255))
+        return (String(localized: "brand.dm.status_out_of_range", table: "Brand"), BrandColor.sand)
     }
 
     private func row(_ peer: MeshPeerRow) -> some View {

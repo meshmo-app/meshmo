@@ -43,7 +43,7 @@ class MeshmoRoomTest {
 
     @Test
     fun `shared vector has the documented layout and gives the LXMF address`() {
-        val data = MeshmoRoomRules.hexBytes(vectorMessage)
+        val data = MeshmoLxmfAddressCodec.unhex(vectorMessage)
         assertEquals(187, data.size)
         val buffer = ByteBuffer.wrap(data)
         assertEquals(1, buffer.get().toInt())
@@ -61,7 +61,7 @@ class MeshmoRoomTest {
         // The address the room shows, and the one "Écrire en privé" writes to, is derived here.
         assertEquals(vectorAddress, MeshmoLxmfAddressCodec.hex(MeshmoLxmfAddressCodec.deliveryHash(key)))
         assertTrue(MeshmoRoomRules.isPublicKey(vectorPublicKey))
-        assertArrayEquals(key, MeshmoRoomRules.hexBytes(vectorPublicKey))
+        assertArrayEquals(key, MeshmoLxmfAddressCodec.unhex(vectorPublicKey))
     }
 
     @Test

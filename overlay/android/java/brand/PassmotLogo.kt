@@ -3,7 +3,6 @@ package com.bitchat.android.brand
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -17,7 +16,7 @@ private const val RIGHT_BUBBLE = "M196 72H220C240 72 256 88 256 108V144C256 160 
 /** Two-color logo: theme primary (ivory on the forest band) for the left bubble, apricot for the right one. */
 @Composable
 fun passmotLogo(onForest: Boolean = false): ImageVector {
-    val left = if (onForest) Color(0xFFF6F3EC) else MaterialTheme.colorScheme.primary
+    val left = if (onForest) BrandPalette.Ivory else MaterialTheme.colorScheme.primary
     return remember(left) {
         ImageVector.Builder(
             name = "PassmotLogo",
@@ -27,7 +26,7 @@ fun passmotLogo(onForest: Boolean = false): ImageVector {
             viewportHeight = 216f,
         ).apply {
             addPath(pathData = addPathNodes(LEFT_BUBBLE), fill = SolidColor(left))
-            addPath(pathData = addPathNodes(RIGHT_BUBBLE), fill = SolidColor(Color(0xFFF3A46B)))
+            addPath(pathData = addPathNodes(RIGHT_BUBBLE), fill = SolidColor(BrandPalette.Apricot))
         }.build()
     }
 }

@@ -1,3 +1,4 @@
+import BitFoundation
 import Foundation
 import Security
 import XCTest
@@ -88,7 +89,7 @@ final class BrandReliabilityTests: XCTestCase {
         XCTAssertTrue(restored.loadAll().isEmpty)
     }
 
-    func testRetentionAndStableIdentityMigration() throws {
+    func testRetentionPerConversationAndMessageMovedToAnotherConversation() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("passmot-test-\(UUID().uuidString)/history.db")
         let db = BrandHistoryDatabase(url: url, cipher: BrandHistoryCipher(service: service()))
         defer { db.destroy() }
@@ -104,5 +105,56 @@ final class BrandReliabilityTests: XCTestCase {
         XCTAssertEqual(migrated.first { $0.conversationID == "other-stable-peer" }?.payloads, [Data("moved".utf8)])
         db.destroy()
         XCTAssertTrue(db.loadAll().isEmpty)
+    }
+
+    /// Only the key is computed: the archive under test never opens its database.
+    func testSavedConversationIsKeyedByTheStableIdentity() {
+        let archive = BrandPrivateArchive()
+        let stable = PeerID(hexData: Data(repeating: 0xAB, count: 32))
+        let nearby = stable.toShort()
+        XCTAssertEqual(archive.conversationKey(for: .directPeer(stable)), stable.id)
+        XCTAssertNil(archive.conversationKey(for: .directPeer(nearby)), "A short ID nobody can name is not saved")
+
+        archive.stablePeerID = { $0 == nearby ? stable : nil }
+        XCTAssertEqual(archive.conversationKey(for: .directPeer(nearby)), stable.id, "Saved under the person, not the session")
+        archive.stablePeerID = { _ in nil }
+        XCTAssertEqual(archive.conversationKey(for: .directPeer(nearby)), stable.id, "Still known once the person is out of range")
+
+        let geoDM = PeerID(str: "nostr_0123456789abcdef")
+        XCTAssertEqual(archive.conversationKey(for: .directPeer(geoDM)), geoDM.id)
+        let byAntenna = PeerID(str: "lxmf_" + String(repeating: "3f", count: 16))
+        XCTAssertEqual(archive.conversationKey(for: .directPeer(byAntenna)), byAntenna.id, "Saved under the LXMF address")
+        XCTAssertNil(archive.conversationKey(for: .directPeer(PeerID(str: "lxmf_nothex"))), "Not an LXMF address")
+        XCTAssertNil(archive.conversationKey(for: .directPeer(PeerID(groupID: Data(repeating: 7, count: 16)))), "Groups are not archived")
+        XCTAssertNil(archive.conversationKey(for: .mesh))
+        XCTAssertNil(archive.conversationKey(for: .geohash("u09tv")))
+    }
+
+    func testDefaultNamesAreRecognized() {
+        for name in ["", "  ", "?", "anon1234", "ANON999", "anon1234#ab12"] {
+            XCTAssertTrue(BrandNoteView.isDefaultName(name), name)
+        }
+        for name in ["Léa", "anon", "anon12", "anonyme", "anon1234 Léa", "Zanon1234"] {
+            XCTAssertFalse(BrandNoteView.isDefaultName(name), name)
+        }
+    }
+
+    /// The values Kotlin's `String.hashCode()` gives on the Android client.
+    func testNoteVariantIsTheSameAsOnAndroid() {
+        for (name, variant) in [("Léa", 80356), ("Karim", 72266720), ("Lake Hut 🏔", 695247742), ("GydZG_", 0), ("", 0)] {
+            XCTAssertEqual(BrandNoteView.variant(for: name), variant, name)
+        }
+    }
+
+    func testPlaceCodes() {
+        XCTAssertTrue(BrandRoomsSheet.isValidGeohash("u09tvw0"))
+        XCTAssertTrue(BrandRoomsSheet.isValidGeohash(String(repeating: "z", count: 12)))
+        XCTAssertFalse(BrandRoomsSheet.isValidGeohash(""))
+        XCTAssertFalse(BrandRoomsSheet.isValidGeohash(String(repeating: "z", count: 13)), "12 characters at most")
+        for letter in ["a", "i", "l", "o"] {
+            XCTAssertFalse(BrandRoomsSheet.isValidGeohash("u09" + letter), "\(letter) is not in the geohash alphabet")
+        }
+        XCTAssertFalse(BrandRoomsSheet.isValidGeohash("U09TV"), "Lowercase only")
+        XCTAssertFalse(BrandRoomsSheet.isValidGeohash("#u09tv"))
     }
 }

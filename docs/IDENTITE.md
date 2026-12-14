@@ -6,7 +6,7 @@ Meshmo s'installe à côté de bitchat sans partager ses données, ses permissio
 
 `brand.env` définit le nom affiché, la version, le numéro de build, l'application ID Android, le bundle ID iOS, l'App Group, le service de trousseau et le schéma d'URL iOS. Les identifiants suivent le domaine meshmo.app : `app.meshmo` pour l'app sur Android et iOS, `group.app.meshmo` pour l'App Group (2026-11-03). Changer un identifiant installe une autre app, sans les données de l'ancienne.
 
-Palette : forêt `#174B3C`, abricot `#F3A46B`, ivoire `#F6F3EC`. Seules les couleurs changent, la mise en page reste celle de bitchat. Quelques écrans upstream ont des couleurs en dur et ne suivent pas le thème.
+La palette est forêt `#174B3C`, abricot `#F3A46B` et ivoire `#F6F3EC`. Les écrans propres à Meshmo (accueil, en-têtes, bulles, zone de saisie, réglages) sont décrits dans [DESIGN.md](DESIGN.md). Quelques écrans upstream ont des couleurs en dur et ne suivent pas le thème.
 
 ## Android
 
@@ -19,9 +19,9 @@ Palette : forêt `#174B3C`, abricot `#F3A46B`, ivoire `#F6F3EC`. Seules les coul
 | Test hook | Action liée à l'applicationId, debug uniquement |
 | Lien `bitchat://verify` | Meshmo ne déclare pas ce schéma auprès du système, le scanner interne reste upstream |
 | Données | Bac à sable distinct, aucune migration depuis bitchat |
-| Signature | Clé debug locale. Pas de clé release |
+| Signature | Clé debug locale pour les APK de test. Le bundle Google Play (`scripts/build-android.sh release`) est signé avec la clé d'envoi, gardée hors du dépôt |
 
-`MainActivity` et les coordinateurs de permissions restent identiques à upstream. Le texte et l'illustration Meshmo sont insérés dans l'écran de permissions existant, sans étape supplémentaire.
+`MainActivity` et les coordinateurs de permissions restent identiques à upstream. L'écran d'explication des permissions délègue à l'accueil Meshmo en 3 étapes (patch `0004`), qui appelle le même `onContinue`. L'enchaînement et les demandes de permission restent ceux d'upstream.
 
 ### Téléchargement d'APK
 
@@ -47,7 +47,7 @@ Le partage de l'APK installé reste possible, sauf pour une installation en APK 
 | Schéma d’URL | `meshmo`, seulement pour le signal local `share` |
 | Textes | Nom remplacé dans les catalogues, clés, variables et mentions légales préservées |
 
-`AppRuntime.start()` et `NetworkActivationService` restent upstream. L'aide Meshmo se trouve dans l'onglet d'informations.
+`NetworkActivationService` reste upstream. `AppRuntime.start()` ne reçoit qu'une garde pour le mode démo des builds Debug (patch `0034`), toujours inactive en Release. L'aide Meshmo se trouve dans l'onglet d'informations.
 
 ## Signer et installer sur iPhone
 

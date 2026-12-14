@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The info page behind the "i" on home: the journey of a message in six cards, the questions
-/// people ask, then the symbols Passmot's screens show.
+/// people ask, then the symbols Meshmo's screens show.
 struct BrandInfosView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -29,7 +29,7 @@ struct BrandInfosView: View {
         ("brand.info.q6", "brand.info.a6", true, nil)
     ]
 
-    /// Only the symbols Passmot's own screens show.
+    /// Only the symbols Meshmo's own screens show.
     private let symbols: [(icon: String, text: LocalizedStringKey)] = [
         ("dot.radiowaves.left.and.right", "brand.info.symbol.mesh"),
         ("globe", "brand.info.symbol.internet"),
@@ -39,7 +39,7 @@ struct BrandInfosView: View {
         ("nosign", "brand.info.symbol.blocked")
     ]
 
-    private var text: Color { BrandSettingsStyle.text(colorScheme) }
+    private let text = BrandColor.text
 
     var body: some View {
         ScrollView {
@@ -102,7 +102,7 @@ struct BrandInfosView: View {
     private func cardView(_ index: Int) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             BrandInfoDrawing(kind: cards[index].drawing)
-            Text(verbatim: String.localizedStringWithFormat(String(localized: "brand.info.step", table: "Brand"), index + 1, cards.count))
+            Text(verbatim: String.brandFormat("brand.info.step", index + 1, cards.count))
                 .font(.brand(size: 12, weight: .bold))
                 .kerning(0.6)
                 .textCase(.uppercase)
@@ -182,7 +182,7 @@ struct BrandInfosView: View {
 
     /// A rubber stamp, as on a letter: OUI in forest, NON in brick.
     private func stamp(_ yes: Bool) -> some View {
-        let color = yes ? BrandColor.accent : Color.brandAdaptive(light: Color(red: 185/255, green: 69/255, blue: 47/255), dark: Color(red: 255/255, green: 138/255, blue: 128/255))
+        let color = yes ? BrandColor.accent : Color.brandAdaptive(light: BrandColor.brick, dark: Color(red: 255/255, green: 138/255, blue: 128/255))
         return Text(yes ? "brand.info.yes" : "brand.info.no", tableName: "Brand")
             .font(.brand(size: 17, weight: .black))
             .kerning(1)
@@ -200,13 +200,14 @@ struct BrandInfoDrawing: View {
     enum Kind { case bluetooth, relays, sealed, zones, favorites, wipe }
     let kind: Kind
 
-    private let forest = Color(red: 23/255, green: 75/255, blue: 60/255)
-    private let apricot = Color(red: 243/255, green: 164/255, blue: 107/255)
-    private let ivory = Color(red: 246/255, green: 243/255, blue: 236/255)
-    private let rust = Color(red: 156/255, green: 79/255, blue: 29/255)
-    private let pale = Color(red: 238/255, green: 243/255, blue: 239/255)
-    private let sand = Color(red: 184/255, green: 180/255, blue: 159/255)
-    private let ink = Color(red: 16/255, green: 44/255, blue: 35/255)
+    // The drawings keep their light colors in dark mode.
+    private let forest = BrandColor.forest
+    private let apricot = BrandColor.apricot
+    private let ivory = BrandColor.ivory
+    private let rust = BrandColor.rustLight
+    private let pale = BrandColor.paleLight
+    private let sand = BrandColor.sand
+    private let ink = BrandColor.ink
 
     @ViewBuilder
     var body: some View {
@@ -317,16 +318,15 @@ struct BrandInfoDrawing: View {
         links.move(to: CGPoint(x: 180, y: 66)); links.addQuadCurve(to: CGPoint(x: 142, y: 56), control: CGPoint(x: 154, y: 72))
         dashed(&ctx, links, apricot)
     }
-
 }
 
 /// The home band in miniature, with rings around the logo: three quick taps there erase everything.
 private struct BrandInfoWipeScene: View {
-    private let forest = Color(red: 23/255, green: 75/255, blue: 60/255)
-    private let apricot = Color(red: 243/255, green: 164/255, blue: 107/255)
-    private let ivory = Color(red: 246/255, green: 243/255, blue: 236/255)
-    private let brick = Color(red: 185/255, green: 69/255, blue: 47/255)
-    private let pale = Color(red: 238/255, green: 243/255, blue: 239/255)
+    private let forest = BrandColor.forest
+    private let apricot = BrandColor.apricot
+    private let ivory = BrandColor.ivory
+    private let brick = BrandColor.brick
+    private let pale = BrandColor.paleLight
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -380,7 +380,7 @@ private struct BrandInfoWipeScene: View {
         .accessibilityHidden(true)
     }
 
-    /// The same rings the drawing used, centered on the logo.
+    /// Rings centered on the logo, where the three taps go.
     private var rings: some View {
         ZStack {
             ForEach([(40.0, 1.0), (54.0, 0.6), (68.0, 0.3)], id: \.0) { size, opacity in

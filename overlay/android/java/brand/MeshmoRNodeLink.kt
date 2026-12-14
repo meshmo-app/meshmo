@@ -57,7 +57,6 @@ class MeshmoRNodeLink(context: Context, private val deviceAddress: String) : Mes
 
     companion object {
         private const val TAG = "MeshmoRNodeLink"
-        val SERVICE: UUID = UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
         /** Phone to radio (write). */
         val RX: UUID = UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e")
         /** Radio to phone (notify). */
@@ -66,12 +65,16 @@ class MeshmoRNodeLink(context: Context, private val deviceAddress: String) : Mes
         private const val TARGET_MTU = 517
         private const val ATT_OVERHEAD = 3
         private const val BASE_MTU = 23
+        /** Longest value a GATT characteristic can carry, whatever the MTU. */
+        private const val MAX_ATT_VALUE = 512
         private const val WRITE_TIMEOUT_MS = 3_000L
         private const val BOND_TIMEOUT_MS = 60_000L
         /** RNode frames are at most a few hundred bytes; this only bounds a stalled reader. */
         private const val MAX_BUFFERED = 64 * 1024
         private const val RECONNECT_MIN_MS = 2_000L
         private const val RECONNECT_MAX_MS = 60_000L
+        /** How long a reconnect attempt started here waits for the link to come up. */
+        private const val RECONNECT_OPEN_TIMEOUT_MS = 60_000L
     }
 
     private val app = context.applicationContext
@@ -102,7 +105,8 @@ class MeshmoRNodeLink(context: Context, private val deviceAddress: String) : Mes
             ContextCompat.checkSelfPermission(app, Manifest.permission.BLUETOOTH_CONNECT) ==
             PackageManager.PERMISSION_GRANTED
 
-    private fun device(): BluetoothDevice? {
+    /** The radio's Bluetooth device. Null while it cannot be reached; Bluetooth off is also published in [state]. */
+    private fun reachableDevice(): BluetoothDevice? {
         val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
         if (!adapter.isEnabled) {
             _state.value = State.BLUETOOTH_OFF
@@ -118,13 +122,15 @@ class MeshmoRNodeLink(context: Context, private val deviceAddress: String) : Mes
             _state.value = State.NO_PERMISSION
             return false
         }
-        val device = device() ?: return false
+        val device = reachableDevice() ?: return false
         wanted = true
         if (!ensureBonded(device)) {
             _state.value = State.FAILED
             return false
         }
         val latch = synchronized(lock) {
+            // shutdown() may have run while this call waited for the bond: nothing connects after it.
+            if (shutDown) return false
             if (gatt == null) {
                 readyLatch = CountDownLatch(1)
                 _state.value = State.CONNECTING
@@ -143,25 +149,16 @@ class MeshmoRNodeLink(context: Context, private val deviceAddress: String) : Mes
      */
     private fun ensureBonded(device: BluetoothDevice): Boolean {
         if (device.bondState == BluetoothDevice.BOND_BONDED) return true
-        val firstRequest = synchronized(lock) { !bondRequested.also { bondRequested = true } }
+        val firstRequest = synchronized(lock) {
+            val first = !bondRequested
+            bondRequested = true
+            first
+        }
         if (device.bondState == BluetoothDevice.BOND_NONE && !firstRequest) return false
         val bonded = CountDownLatch(1)
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                val changed = if (Build.VERSION.SDK_INT >= 33) {
-                    intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-                } else {
-                    @Suppress("DEPRECATION") intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
-                }
-                if (changed?.address != deviceAddress) return
-                val bondState = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
-                if (bondState != BluetoothDevice.BOND_BONDING) bonded.countDown()
-            }
+        val receiver = registerBondStateReceiver(app, deviceAddress) { bondState ->
+            if (bondState != BluetoothDevice.BOND_BONDING) bonded.countDown()
         }
-        ContextCompat.registerReceiver(
-            app, receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
         try {
             _state.value = State.BONDING
             if (device.bondState == BluetoothDevice.BOND_NONE && !device.createBond()) return false
@@ -184,7 +181,7 @@ class MeshmoRNodeLink(context: Context, private val deviceAddress: String) : Mes
         val characteristic = rx
         val current = gatt
         if (!ready || characteristic == null || current == null) return -1
-        val chunk = (mtu - ATT_OVERHEAD).coerceIn(BASE_MTU - ATT_OVERHEAD, 512)
+        val chunk = (mtu - ATT_OVERHEAD).coerceIn(BASE_MTU - ATT_OVERHEAD, MAX_ATT_VALUE)
         var offset = 0
         while (offset < data.size) {
             val part = data.copyOfRange(offset, minOf(offset + chunk, data.size))
@@ -250,7 +247,7 @@ class MeshmoRNodeLink(context: Context, private val deviceAddress: String) : Mes
         val delay = reconnectDelay
         reconnectDelay = (reconnectDelay * 2).coerceAtMost(RECONNECT_MAX_MS)
         runCatching {
-            reconnector.schedule({ if (wanted && !ready) open(RECONNECT_MAX_MS) }, delay, TimeUnit.MILLISECONDS)
+            reconnector.schedule({ if (wanted && !ready) open(RECONNECT_OPEN_TIMEOUT_MS) }, delay, TimeUnit.MILLISECONDS)
         }
     }
 
@@ -280,7 +277,7 @@ class MeshmoRNodeLink(context: Context, private val deviceAddress: String) : Mes
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             if (g != gatt) return
-            val service = g.getService(SERVICE)
+            val service = g.getService(MeshmoAntennaRules.UART_SERVICE)
             val write = service?.getCharacteristic(RX)
             val notify = service?.getCharacteristic(TX)
             val descriptor = notify?.getDescriptor(CCCD)
@@ -342,4 +339,27 @@ class MeshmoRNodeLink(context: Context, private val deviceAddress: String) : Mes
         }
         received.write(value)
     }
+}
+
+/**
+ * Calls [onBondState] with each new bond state of the Bluetooth device at [address]. The
+ * caller unregisters the returned receiver from [context] when it has its answer.
+ */
+internal fun registerBondStateReceiver(context: Context, address: String, onBondState: (Int) -> Unit): BroadcastReceiver {
+    val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val changed = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            } else {
+                @Suppress("DEPRECATION") intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+            }
+            if (changed?.address != address) return
+            onBondState(intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE))
+        }
+    }
+    ContextCompat.registerReceiver(
+        context, receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
+        ContextCompat.RECEIVER_NOT_EXPORTED,
+    )
+    return receiver
 }

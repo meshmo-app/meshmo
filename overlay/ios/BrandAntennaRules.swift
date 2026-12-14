@@ -8,7 +8,9 @@ enum BrandAntennaRules {
     static let nearRSSI = -65
     /// How long "searching" is shown before the antenna counts as out of range.
     static let searchGrace: TimeInterval = 45
-    static let guideURL = URL(string: "https://meshmo.app/antennes/")!
+    static let guideURL = BrandSite.url("/antennes/")
+    /// The radio state brand_rnode.py reports once the antenna has confirmed its settings.
+    static let onlineState = "online"
 
     enum Proximity: Equatable { case near, far }
     enum LinkState: Equatable { case linked, searching, outOfRange, bluetoothUnavailable }
@@ -32,7 +34,7 @@ enum BrandAntennaRules {
     /// State line of the linked antenna. `searching` is how long the radio has been neither
     /// online nor unavailable.
     static func linkState(radio: String, bluetooth: CBManagerState?, searching: TimeInterval) -> LinkState {
-        if radio == "online" { return .linked }
+        if radio == onlineState { return .linked }
         if let bluetooth, bluetooth != .poweredOn, bluetooth != .unknown, bluetooth != .resetting {
             return .bluetoothUnavailable
         }

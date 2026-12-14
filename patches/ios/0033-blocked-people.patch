@@ -1,24 +1,24 @@
 diff --git a/bitchat/Identity/SecureIdentityStateManager.swift b/bitchat/Identity/SecureIdentityStateManager.swift
+index 4204e94..0bbc8b5 100644
 --- a/bitchat/Identity/SecureIdentityStateManager.swift
 +++ b/bitchat/Identity/SecureIdentityStateManager.swift
-@@ -868,5 +868,13 @@
- 
-     func debugLastInteraction(for fingerprint: String) -> Date? {
+@@ -870,3 +870,11 @@ final class SecureIdentityStateManager: SecureIdentityStateManagerProtocol {
          queue.sync { cache.lastInteractions[fingerprint] }
-+    }
-+}
+     }
+ }
 +
 +// Meshmo: read-only list of the blocked identities, for the "Blocked people" settings screen
 +// (Brand/BrandBlocked.swift). Reads under the same queue as the other getters; writes nothing.
 +extension SecureIdentityStateManager {
 +    func blockedSocialIdentities() -> [SocialIdentity] {
 +        queue.sync { cache.socialIdentities.values.filter(\.isBlocked) }
-     }
- }
++    }
++}
 diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetViews.swift
+index 027f1f5..6537020 100644
 --- a/bitchat/Views/ContentSheetViews.swift
 +++ b/bitchat/Views/ContentSheetViews.swift
-@@ -576,6 +576,9 @@
+@@ -576,6 +576,9 @@ private struct ContentPrivateChatSheetView: View {
                  Divider()
              }
  
@@ -28,7 +28,7 @@ diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetV
              privacyCaption
  
              #if os(iOS)
-@@ -598,6 +601,7 @@
+@@ -598,6 +601,7 @@ private struct ContentPrivateChatSheetView: View {
                  showMacImagePicker: $showMacImagePicker
              )
              #endif
@@ -37,9 +37,10 @@ diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetV
          .themedSheetBackground()
          .foregroundColor(palette.primary)
 diff --git a/bitchat/Views/MessageListView.swift b/bitchat/Views/MessageListView.swift
+index a0eff7d..1f17ce2 100644
 --- a/bitchat/Views/MessageListView.swift
 +++ b/bitchat/Views/MessageListView.swift
-@@ -183,7 +183,9 @@
+@@ -183,7 +183,9 @@ struct MessageListView: View {
                                  }
                              }
                              .contentShape(Rectangle())

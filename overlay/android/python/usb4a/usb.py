@@ -2,4 +2,4 @@
 
 
 def get_usb_device(name):
-    raise NotImplementedError("USB serial devices are not supported by Meshmo yet")
+    raise NotImplementedError("Meshmo does not use USB serial devices")

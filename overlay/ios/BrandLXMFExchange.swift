@@ -97,7 +97,7 @@ enum BrandLXMFAddressCodec {
     /// Reticulum's lxmf.delivery destination hash for a 64-byte public key.
     static func deliveryHash(_ publicKey: Data) -> Data {
         let identityHash = Data(SHA256.hash(data: publicKey)).prefix(hashSize)
-        return Data(Data(SHA256.hash(data: deliveryNameHash + identityHash)).prefix(hashSize))
+        return Data(SHA256.hash(data: deliveryNameHash + identityHash)).prefix(hashSize)
     }
 
     static func matches(_ address: BrandLXMFAddress) -> Bool {

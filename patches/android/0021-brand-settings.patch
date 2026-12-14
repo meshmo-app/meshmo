@@ -1,17 +1,15 @@
 diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
-index 48fb12d..ada8500 100644
+index 238cee5..ca5e842 100644
 --- a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
-@@ -896,13 +896,14 @@ private fun ChatDialogs(
+@@ -917,11 +917,14 @@ private fun ChatDialogs(
  
      // About sheet
      var showDebugSheet by remember { mutableStateOf(false) }
 -    AboutSheet(
 -        isPresented = showAppInfo,
 -        onDismiss = onAppInfoDismiss,
--        onShowDebug = { showDebugSheet = true },
--        brandSettingsTop = { com.bitchat.android.brand.BrandNameSetting(viewModel) },
--        brandSettingsBottom = { com.bitchat.android.brand.BrandWipeSetting(viewModel, onWiped = onAppInfoDismiss) }
+-        onShowDebug = { showDebugSheet = true }
 -    )
 +    // Passmot: our settings screen over bitchat's preferences (Brand/BrandSettingsSheet.kt).
 +    if (showAppInfo) {

@@ -1,5 +1,5 @@
 diff --git a/app/build.gradle.kts b/app/build.gradle.kts
-index 782668c8..f2757bdf 100644
+index 782668c..f2757bd 100644
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
 @@ -1,6 +1,7 @@
@@ -53,7 +53,7 @@ index 782668c8..f2757bdf 100644
 +    }
 +}
 diff --git a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
-index 30cab9bd..1258e59a 100644
+index 30cab9b..1258e59 100644
 --- a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
 @@ -433,6 +433,7 @@ class ChatViewModel(
@@ -90,7 +90,7 @@ index 30cab9bd..1258e59a 100644
          // Clear seen message store and MessageRouter outbox
          try {
 diff --git a/app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt b/app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt
-index 68b4c3e0..d0bd7b10 100644
+index 68b4c3e..d0bd7b1 100644
 --- a/app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt
 @@ -23,6 +23,7 @@ interface NoiseSessionDelegate {
@@ -111,7 +111,7 @@ index 68b4c3e0..d0bd7b10 100644
              val accepted = messageManager.addPrivateMessageDurably(
                  peerID = conversationID,
 diff --git a/build.gradle.kts b/build.gradle.kts
-index 781bd26a..c7034fe1 100644
+index 781bd26..c7034fe 100644
 --- a/build.gradle.kts
 +++ b/build.gradle.kts
 @@ -2,6 +2,7 @@ import org.gradle.api.artifacts.dsl.LockMode
@@ -123,7 +123,7 @@ index 781bd26a..c7034fe1 100644
      alias(libs.plugins.android.library) apply false
      alias(libs.plugins.kotlin.compose) apply false
 diff --git a/gradle/verification-metadata.xml b/gradle/verification-metadata.xml
-index 5c36ce87..b97609f0 100644
+index 5c36ce8..b97609f 100644
 --- a/gradle/verification-metadata.xml
 +++ b/gradle/verification-metadata.xml
 @@ -2550,6 +2550,71 @@

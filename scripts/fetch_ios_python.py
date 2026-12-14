@@ -42,6 +42,29 @@ def pip_python():
     raise SystemExit('pip is required: python3 -m ensurepip --user')
 
 
+def install_runtime(runtime, work):
+    """Fill `work` with the verified Python.xcframework and one package folder per iOS platform."""
+    archive = work/'python.tar.gz'
+    download(runtime['python']['url'], runtime['python']['sha256'], archive)
+    with tarfile.open(archive) as tar:
+        members = [m for m in tar.getmembers() if m.name.startswith('Python.xcframework/')]
+        tar.extractall(work, members=members, filter='data')
+    archive.unlink()
+    python = pip_python()
+    # "3.13" from the pinned "3.13.11".
+    python_version = '.'.join(runtime['python']['version'].split('.')[:2])
+    indexes = runtime['indexes']
+    for sdk, platform in runtime['platforms'].items():
+        subprocess.run([python, '-m', 'pip', 'install', '--disable-pip-version-check', '--no-compile',
+                        '--target', str(work/f'app_packages-{sdk}'), '--platform', platform,
+                        '--python-version', python_version, '--implementation', 'cp', '--only-binary=:all:',
+                        '--no-deps', '--require-hashes', '-r', str(SPEC/'requirements.txt'),
+                        '--index-url', indexes[0], *[x for i in indexes[1:] for x in ('--extra-index-url', i)]],
+                       check=True)
+        shutil.rmtree(work/f'app_packages-{sdk}'/'bin', ignore_errors=True)
+    (work/'complete').write_text(json.dumps(runtime, indent=2)+'\n')
+
+
 def fetch():
     runtime = json.loads((SPEC/'runtime.json').read_text())
     cache = ROOT/'build/cache/ios-python'/lock_digest()
@@ -49,25 +72,15 @@ def fetch():
         return cache
     cache.parent.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='ios-python-', dir=cache.parent))
-    archive = work/'python.tar.gz'
-    download(runtime['python']['url'], runtime['python']['sha256'], archive)
-    with tarfile.open(archive) as tar:
-        members = [m for m in tar.getmembers() if m.name.startswith('Python.xcframework/')]
-        tar.extractall(work, members=members, filter='data')
-    archive.unlink()
-    indexes = runtime['indexes']
-    for sdk, platform in runtime['platforms'].items():
-        subprocess.run([pip_python(), '-m', 'pip', 'install', '--disable-pip-version-check', '--no-compile',
-                        '--target', str(work/f'app_packages-{sdk}'), '--platform', platform,
-                        '--python-version', '3.13', '--implementation', 'cp', '--only-binary=:all:',
-                        '--no-deps', '--require-hashes', '-r', str(SPEC/'requirements.txt'),
-                        '--index-url', indexes[0], *[x for i in indexes[1:] for x in ('--extra-index-url', i)]],
-                       check=True)
-        shutil.rmtree(work/f'app_packages-{sdk}'/'bin', ignore_errors=True)
-    (work/'complete').write_text(json.dumps(runtime, indent=2)+'\n')
-    if cache.exists():
-        shutil.rmtree(cache)
-    work.rename(cache)
+    try:
+        install_runtime(runtime, work)
+        if cache.exists():
+            shutil.rmtree(cache)
+        work.rename(cache)
+    except BaseException:
+        # Leave no half-built folder, and no archive that failed its SHA-256 check.
+        shutil.rmtree(work, ignore_errors=True)
+        raise
     return cache
 
 

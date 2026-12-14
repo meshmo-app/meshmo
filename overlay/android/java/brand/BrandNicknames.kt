@@ -4,9 +4,12 @@ import kotlin.random.Random
 
 /**
  * Random nicknames for the welcome screen: an animal and an adjective, in the app's language.
- * French adjectives agree with the animal's gender. Every result fits the 24-character limit.
+ * French adjectives agree with the animal's gender. Every result fits [MAX_LENGTH].
  */
 object BrandNicknames {
+    /** Longest name the welcome screen and the settings accept, in characters. */
+    const val MAX_LENGTH = 24
+
     private data class Animal(val name: String, val feminine: Boolean)
 
     private val frenchAnimals = listOf(

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// First-launch welcome: what Passmot is, then the name people see.
+/// First-launch welcome: what Meshmo is, then the name people see.
 /// Shown once; it only sets the nickname and never starts or gates a service.
 struct BrandOnboardingView: View {
     let onFinish: (String?) -> Void
@@ -9,8 +9,7 @@ struct BrandOnboardingView: View {
     @State private var name = ""
     @FocusState private var nameFocused: Bool
 
-    private let forest = Color(red: 23/255, green: 75/255, blue: 60/255)
-    private let ivory = Color(red: 246/255, green: 243/255, blue: 236/255)
+    private let forest = BrandColor.forest
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -63,7 +62,7 @@ struct BrandOnboardingView: View {
                             .overlay(RoundedRectangle(cornerRadius: 14).stroke(forest.opacity(0.3)))
                             .foregroundColor(forest)
                             .onChange(of: name) { value in
-                                if value.count > 24 { name = String(value.prefix(24)) }
+                                if value.count > BrandNicknames.maxLength { name = String(value.prefix(BrandNicknames.maxLength)) }
                             }
                     }
                 }
@@ -73,7 +72,7 @@ struct BrandOnboardingView: View {
                 Text(step == 0 ? "brand.welcome.action" : "brand.name.action", tableName: "Brand")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 52)
-                    .foregroundColor(ivory)
+                    .foregroundColor(BrandColor.ivory)
                     .background(Capsule().fill(forest))
             }
             if step == 1 {
@@ -90,7 +89,7 @@ struct BrandOnboardingView: View {
             }
         }
         .padding(24)
-        .background(ivory.ignoresSafeArea())
+        .background(BrandColor.ivory.ignoresSafeArea())
         .environment(\.colorScheme, .light)
     }
 

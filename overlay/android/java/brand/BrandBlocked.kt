@@ -136,14 +136,23 @@ class BrandBlockedPeople(
     private val areaName: (String) -> String? = { null },
     private val contactName: (String) -> String? = { null },
 ) {
-    fun list(): List<BrandBlockedEntry> {
-        val bluetooth = synchronized(upstream) { upstream.blockedUsers.toSet() }
+    /** A copy of upstream's two block lists: Noise fingerprints and Nostr public keys. */
+    class Nearby(val bluetooth: Set<String>, val areas: Set<String>)
+
+    /**
+     * Upstream changes its lists on the main thread, without a lock: copy them there, then
+     * call [list] off the main thread.
+     */
+    fun nearby(): Nearby = Nearby(upstream.blockedUsers.toSet(), upstream.geohashBlockedUsers.toSet())
+
+    /** Every block. Meshmo's own lists are read here, which blocks. */
+    fun list(nearby: Nearby = nearby()): List<BrandBlockedEntry> {
         val roomAuthors = runCatching { lxmf.roomAuthors() }.getOrDefault(emptyMap())
         val addresses = runCatching { lxmf.addresses() }.getOrDefault(emptySet())
         val linked = runCatching { lxmf.linked() }.getOrDefault(emptySet())
         return BrandBlockedRules.merge(
-            bluetooth = bluetooth.associateWith { runCatching { bluetoothName(it) }.getOrNull() },
-            areas = upstream.geohashBlockedUsers.associateWith { runCatching { areaName(it) }.getOrNull() },
+            bluetooth = nearby.bluetooth.associateWith { runCatching { bluetoothName(it) }.getOrNull() },
+            areas = nearby.areas.associateWith { runCatching { areaName(it) }.getOrNull() },
             roomAuthors = roomAuthors,
             addresses = addresses,
             linked = linked,

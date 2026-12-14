@@ -1,12 +1,12 @@
 diff --git a/bitchat/Views/ContentHeaderView.swift b/bitchat/Views/ContentHeaderView.swift
-index 8cdcac3..70e352f 100644
+index c29a9a8..34858d6 100644
 --- a/bitchat/Views/ContentHeaderView.swift
 +++ b/bitchat/Views/ContentHeaderView.swift
-@@ -42,74 +42,16 @@ struct ContentHeaderView: View {
+@@ -42,73 +42,16 @@ struct ContentHeaderView: View {
  
      var body: some View {
          HStack(spacing: 0) {
--            Text(verbatim: BrandConfig.displayName + "/")
+-            Text(verbatim: "bitchat/")
 -                .bitchatFont(size: 18, weight: .medium)
 -                .lineLimit(1)
 -                .foregroundColor(palette.primary)
@@ -23,8 +23,7 @@ index 8cdcac3..70e352f 100644
 -                    appChromeModel.requestPanicWipe()
 -                }
 -                .onTapGesture(count: 1) {
--                    // Passmot: the logo leads back to the home screen, which opens settings.
--                    BrandHomeState.shared.isPresented = true
+-                    appChromeModel.presentAppInfo()
 -                }
 -                // The confirmation dialog itself is hosted on ContentView
 -                // (next to the failed-wipe banner), not on this Text: a host
@@ -38,7 +37,7 @@ index 8cdcac3..70e352f 100644
 -                    String(localized: "content.accessibility.app_info_hint", comment: "Accessibility hint on the bitchat/ logo explaining a tap opens app info")
 -                )
 -                .accessibilityAction {
--                    BrandHomeState.shared.isPresented = true
+-                    appChromeModel.presentAppInfo()
 -                }
 -
 -            HStack(spacing: 0) {
@@ -82,34 +81,11 @@ index 8cdcac3..70e352f 100644
 +                    return nil
 +                }(),
 +                inRange: peerListModel.reachableMeshPeerCount + bridgeService.bridgedPeerCount,
-+                onBack: { BrandHomeState.shared.isPresented = true }
++                onBack: { BrandHomeState.shared.returnHome() }
 +            )
  
              Spacer()
  
-@@ -249,13 +191,20 @@ struct ContentHeaderView: View {
-                     let badgeColor: Color = {
-                         switch locationChannelsModel.selectedChannel {
-                         case .mesh:
--                            return Color(hue: 0.60, saturation: 0.85, brightness: 0.82)
-+                            return palette.secondary
-                         case .location:
-                             return palette.locationAccent
-                         }
-                     }()
- 
--                    Text(badgeText)
-+                    Group {
-+                        // Passmot: the local room shows a plain globe instead of "#mesh".
-+                        if case .mesh = locationChannelsModel.selectedChannel {
-+                            Image(systemName: "globe")
-+                        } else {
-+                            Text(badgeText)
-+                        }
-+                    }
-                         .bitchatFont(size: 14)
-                         .foregroundColor(badgeColor)
-                         .lineLimit(headerLineLimit)
 diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetViews.swift
 index e76cc2d..048c3bd 100644
 --- a/bitchat/Views/ContentSheetViews.swift

@@ -3,6 +3,7 @@ package com.bitchat.android.brand
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
+import androidx.annotation.VisibleForTesting
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.bitchat.android.services.ContactIdentityResolver
@@ -63,6 +64,7 @@ class MeshmoLxmfLinks(
     fun contact(address: String): String? = all().entries.firstOrNull { it.value == address }?.key
 
     /** True when [contact]'s link exists only in memory. */
+    @VisibleForTesting
     @Synchronized
     fun inMemory(contact: String): Boolean = contact in memory
 
@@ -144,11 +146,14 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
     fun saveIdentityKey(key: ByteArray): Boolean =
         prefs.edit().putString(KEY_IDENTITY, Base64.encodeToString(key, Base64.NO_WRAP)).commit()
 
-    @Synchronized
-    fun links(): Map<String, String> =
+    /** The text entries whose key starts with [prefix], by the rest of their key. */
+    private fun stringsUnder(prefix: String): Map<String, String> =
         prefs.all.mapNotNull { (key, value) ->
-            if (key.startsWith(LINK_PREFIX) && value is String) key.removePrefix(LINK_PREFIX) to value else null
+            if (key.startsWith(prefix) && value is String) key.removePrefix(prefix) to value else null
         }.toMap()
+
+    @Synchronized
+    fun links(): Map<String, String> = stringsUnder(LINK_PREFIX)
 
     /** Links [contact] to [address]; [known] are links held elsewhere (in memory) that also count. */
     @Synchronized
@@ -159,6 +164,7 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
 
     fun address(contact: String): String? = prefs.getString(LINK_PREFIX + contact, null)
 
+    @VisibleForTesting
     @Synchronized
     fun contact(address: String): String? = links().entries.firstOrNull { it.value == address }?.key
 
@@ -208,10 +214,7 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
 
     /** Blocked authors of the public antenna room: public key to the nickname seen when blocking. */
     @Synchronized
-    fun blockedRoomAuthors(): Map<String, String> =
-        prefs.all.mapNotNull { (key, value) ->
-            if (key.startsWith(ROOM_BLOCK_PREFIX) && value is String) key.removePrefix(ROOM_BLOCK_PREFIX) to value else null
-        }.toMap()
+    fun blockedRoomAuthors(): Map<String, String> = stringsUnder(ROOM_BLOCK_PREFIX)
 
     /** Blocks private LXMF messages from [address] (32 hex digits), whatever conversation it has. */
     fun blockAddress(address: String): Boolean {
@@ -229,10 +232,7 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
 
     /** Delivery routes by message id, as written by [MeshmoRoutes]. */
     @Synchronized
-    fun routes(): Map<String, String> =
-        prefs.all.mapNotNull { (key, value) ->
-            if (key.startsWith(ROUTE_PREFIX) && value is String) key.removePrefix(ROUTE_PREFIX) to value else null
-        }.toMap()
+    fun routes(): Map<String, String> = stringsUnder(ROUTE_PREFIX)
 
     /** Stores [added] and drops [removed], in one write. */
     @Synchronized

@@ -26,7 +26,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +49,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val NOTICE_MS = 5_000L
+/** How often the countdown of the wait between 2 messages is read again. */
+private const val WAIT_TICK_MS = 250L
 
 /** Seconds left of the 30 s wait between 2 room messages, counted down while on screen. */
 @Composable
@@ -60,7 +61,7 @@ private fun rememberRoomWaitSeconds(): Int {
         while (true) {
             now = SystemClock.elapsedRealtime()
             if (MeshmoRoomRules.waitSeconds(last?.let { now - it }) == 0) break
-            delay(250)
+            delay(WAIT_TICK_MS)
         }
     }
     return MeshmoRoomRules.waitSeconds(last?.let { now - it })
@@ -75,8 +76,9 @@ private fun farRoomGate(text: String): Pair<MeshmoRoomRules.Gate, Int> {
     val online by MeshmoLxmf.roomOnline.collectAsStateWithLifecycle()
     val addressReady by MeshmoLxmf.stampReady.collectAsStateWithLifecycle()
     val wait = rememberRoomWaitSeconds()
-    val since = if (wait > 0) 0L else null
-    return MeshmoRoomRules.gate(text.trim(), online, addressReady, since) to wait
+    // The gate only asks whether the wait is over: any time inside the spacing stands for "not yet".
+    val sinceLastSend = if (wait > 0) 0L else null
+    return MeshmoRoomRules.gate(text.trim(), online, addressReady, sinceLastSend) to wait
 }
 
 /**
@@ -150,14 +152,14 @@ fun brandFarRoomUserSheet(message: BitchatMessage?, viewModel: ChatViewModel, on
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(if (dark) SettingsNight else SettingsIvory)
+                .background(if (dark) BrandPalette.Night else BrandPalette.Ivory)
                 .padding(top = 8.dp, bottom = 28.dp),
         ) {
             Text(
                 text = message.sender,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (dark) Color(0xFFF6F3EC) else SettingsInk,
+                color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -253,8 +255,8 @@ internal fun FarRoomAction(
 ) {
     val ink = when {
         danger -> SettingsDanger
-        dark -> Color(0xFFF6F3EC)
-        else -> SettingsInk
+        dark -> BrandPalette.Ivory
+        else -> BrandPalette.Ink
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,

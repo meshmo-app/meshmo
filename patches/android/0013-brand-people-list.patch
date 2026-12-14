@@ -1,5 +1,5 @@
 diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
-index 43a53a2..1669039 100644
+index a1c0f90..f2ddd2a 100644
 --- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
 @@ -422,24 +422,18 @@ fun MeshPeerListSheet(

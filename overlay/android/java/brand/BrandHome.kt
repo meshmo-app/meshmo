@@ -1,5 +1,10 @@
 package com.bitchat.android.brand
 
+import android.app.Activity
+import android.app.ActivityManager
+import android.os.Build
+import android.os.SystemClock
+import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -25,59 +31,47 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
-import com.bitchat.android.geohash.LocationChannelManager
-import com.bitchat.android.geohash.GeohashChannelLevel
-import com.bitchat.android.geohash.GeohashChannel
-import com.bitchat.android.geohash.GeohashBookmarksStore
-import androidx.compose.material.icons.filled.Star
-import com.bitchat.android.model.BitchatMessage
-import com.bitchat.android.geohash.ChannelID
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.runtime.LaunchedEffect
-import android.os.Build
-import android.app.ActivityManager
-import android.app.Activity
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import com.bitchat.android.ui.ConversationSummary
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material.icons.outlined.MarkEmailUnread
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MarkEmailUnread
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -85,33 +79,39 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bitchat.android.R
+import com.bitchat.android.geohash.ChannelID
+import com.bitchat.android.geohash.GeohashBookmarksStore
+import com.bitchat.android.geohash.GeohashChannel
+import com.bitchat.android.geohash.LocationChannelManager
+import com.bitchat.android.model.BitchatMessage
 import com.bitchat.android.model.BitchatMessageType
 import com.bitchat.android.ui.ChatViewModel
+import com.bitchat.android.ui.ConversationSummary
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val Forest = Color(0xFF174B3C)
-private val Apricot = Color(0xFFF3A46B)
-private val Ivory = Color(0xFFF6F3EC)
-private val InkOnPaper = Color(0xFF102C23)
-private val Rust = Color(0xFF9C4F1D)
 /** Longer than the slide that brings home over the room. */
 private const val HOME_COVERS_ROOM_MS = 600L
+/** Taps on the logo count towards the wipe while each comes this soon after the last. */
+private const val LOGO_TAP_WINDOW_MS = 500L
+private const val LOGO_TAPS_TO_WIPE = 3
+/** Prefix of an area room's timeline in upstream's channel storage. */
+private const val GEO_CHANNEL_PREFIX = "geo:"
 
 /**
- * Passmot home: who is in range and the private conversations, drawn over the public room.
+ * Meshmo home: who is in range and the private conversations, drawn over the public room.
  * It only reads ChatViewModel state and calls the same navigation the upstream sheets use.
  */
 @Composable
@@ -124,7 +124,7 @@ fun BrandHome(
 ) {
     val connectedPeers by viewModel.connectedPeers.collectAsStateWithLifecycle()
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dark = brandIsDark()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     LaunchedEffect(Unit) {
@@ -133,8 +133,8 @@ fun BrandHome(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             (context as? Activity)?.setTaskDescription(
                 ActivityManager.TaskDescription.Builder()
-                    .setBackgroundColor(Forest.toArgb())
-                    .setPrimaryColor(Forest.toArgb())
+                    .setBackgroundColor(BrandPalette.Forest.toArgb())
+                    .setPrimaryColor(BrandPalette.Forest.toArgb())
                     .build()
             )
         }
@@ -178,7 +178,7 @@ fun BrandHome(
                     text = stringResource(R.string.brand_home_conversations),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (dark) Apricot else MaterialTheme.colorScheme.onBackground,
+                    color = if (dark) BrandPalette.Apricot else MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier
                         .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp)
                         .semantics { heading() },
@@ -189,60 +189,16 @@ fun BrandHome(
             } else {
                 itemsIndexed(conversations, key = { _, it -> it.conversationID }) { index, conversation ->
                     val id = conversation.conversationID
-                    PaperSwipeRow(
-                        startActions = listOf(
-                            PaperAction(
-                                label = stringResource(if (conversation.unreadCount > 0) R.string.brand_swipe_read else R.string.brand_swipe_unread),
-                                icon = Icons.Outlined.MarkEmailUnread,
-                                note = R.drawable.passmot_billet_abricot_2,
-                                ink = InkOnPaper,
-                                onClick = { scope.launch { viewModel.setConversationRead(id, conversation.unreadCount > 0) } },
-                            ),
-                        ),
-                        endActions = listOf(
-                            PaperAction(
-                                label = stringResource(if (conversation.isPinned) R.string.brand_swipe_unpin else R.string.brand_swipe_pin),
-                                icon = Icons.Outlined.PushPin,
-                                note = R.drawable.passmot_billet_foret_2,
-                                ink = Ivory,
-                                onClick = { viewModel.toggleConversationPinned(id) },
-                            ),
-                            PaperAction(
-                                label = stringResource(if (conversation.isMuted) R.string.brand_swipe_unmute else R.string.brand_swipe_mute),
-                                icon = Icons.Outlined.NotificationsOff,
-                                note = R.drawable.passmot_billet_ivoire_2,
-                                ink = InkOnPaper,
-                                onClick = { viewModel.toggleConversationMuted(id) },
-                            ),
-                            PaperAction(
-                                label = stringResource(R.string.brand_swipe_delete),
-                                icon = Icons.Outlined.Delete,
-                                note = R.drawable.passmot_billet_brique_2,
-                                ink = Color.White,
-                                onClick = { pendingDelete = conversation },
-                            ),
-                        ),
-                        onClick = { onOpenPrivateChat(id) },
-                    ) { onRowClick ->
-                    ConversationRow(
-                        name = conversation.displayName,
-                        preview = conversation.draft?.takeIf { it.isNotBlank() } ?: when (conversation.latestMessageType) {
-                            // Media previews are file paths upstream; name the kind of message instead.
-                            BitchatMessageType.Audio -> stringResource(R.string.brand_preview_voice)
-                            BitchatMessageType.Image -> stringResource(R.string.brand_preview_photo)
-                            BitchatMessageType.File -> stringResource(R.string.brand_preview_file)
-                            else -> conversation.latestMessagePreview
-                        },
-                        time = conversation.latestMessageAt,
-                        unread = conversation.unreadCount,
-                        variant = abs(conversation.conversationID.hashCode()),
+                    ConversationSwipeRow(
+                        conversation = conversation,
                         dark = dark,
                         showDivider = index < conversations.lastIndex,
-                        isPinned = conversation.isPinned,
-                        isMuted = conversation.isMuted,
-                        onClick = onRowClick,
+                        onToggleRead = { scope.launch { viewModel.setConversationRead(id, conversation.unreadCount > 0) } },
+                        onTogglePinned = { viewModel.toggleConversationPinned(id) },
+                        onToggleMuted = { viewModel.toggleConversationMuted(id) },
+                        onDelete = { pendingDelete = conversation },
+                        onOpen = { onOpenPrivateChat(id) },
                     )
-                    }
                 }
             }
             item {
@@ -261,10 +217,10 @@ fun BrandHome(
                 onTripleTapLogo = { viewModel.panicClearAllData() },
                 settingsMenu = {
                     IconButton(onClick = { showInfos = true }) {
-                        Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.brand_info_title), tint = Ivory)
+                        Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.brand_info_title), tint = BrandPalette.Ivory)
                     }
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.brand_home_settings), tint = Ivory)
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.brand_home_settings), tint = BrandPalette.Ivory)
                     }
                 },
             )
@@ -272,10 +228,10 @@ fun BrandHome(
 
         ExtendedFloatingActionButton(
             onClick = onWrite,
-            containerColor = if (dark) Apricot else Forest,
-            contentColor = if (dark) InkOnPaper else Ivory,
+            containerColor = if (dark) BrandPalette.Apricot else BrandPalette.Forest,
+            contentColor = if (dark) BrandPalette.Ink else BrandPalette.Ivory,
             shape = RoundedCornerShape(28.dp),
-            icon = { Icon(Icons.Filled.Edit, contentDescription = null, tint = if (dark) InkOnPaper else Apricot, modifier = Modifier.size(18.dp)) },
+            icon = { Icon(Icons.Filled.Edit, contentDescription = null, tint = if (dark) BrandPalette.Ink else BrandPalette.Apricot, modifier = Modifier.size(18.dp)) },
             text = { Text(stringResource(R.string.brand_home_write), fontSize = 17.sp, fontWeight = FontWeight.Bold) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -288,23 +244,95 @@ fun BrandHome(
     if (showAntenna) BrandAntennaSheet(viewModel, onDismiss = { showAntenna = false })
 
     pendingDelete?.let { conversation ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text(stringResource(R.string.delete_conversation_title)) },
-            text = { Text(stringResource(R.string.delete_conversation_message, conversation.displayName)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingDelete = null
-                    scope.launch { viewModel.deletePrivateConversation(conversation.conversationID) }
-                }) {
-                    Text(stringResource(R.string.brand_swipe_delete), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text(stringResource(android.R.string.cancel)) }
+        DeleteConversationDialog(
+            name = conversation.displayName,
+            onDismiss = { pendingDelete = null },
+            onConfirm = {
+                pendingDelete = null
+                scope.launch { viewModel.deletePrivateConversation(conversation.conversationID) }
             },
         )
     }
+}
+
+/** One conversation of the list with its swipe actions: read on one side; pin, mute and delete on the other. */
+@Composable
+private fun ConversationSwipeRow(
+    conversation: ConversationSummary,
+    dark: Boolean,
+    showDivider: Boolean,
+    onToggleRead: () -> Unit,
+    onTogglePinned: () -> Unit,
+    onToggleMuted: () -> Unit,
+    onDelete: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    PaperSwipeRow(
+        startActions = listOf(
+            PaperAction(
+                label = stringResource(if (conversation.unreadCount > 0) R.string.brand_swipe_read else R.string.brand_swipe_unread),
+                icon = Icons.Outlined.MarkEmailUnread,
+                note = R.drawable.passmot_billet_abricot_2,
+                ink = BrandPalette.Ink,
+                onClick = onToggleRead,
+            ),
+        ),
+        endActions = listOf(
+            PaperAction(
+                label = stringResource(if (conversation.isPinned) R.string.brand_swipe_unpin else R.string.brand_swipe_pin),
+                icon = Icons.Outlined.PushPin,
+                note = R.drawable.passmot_billet_foret_2,
+                ink = BrandPalette.Ivory,
+                onClick = onTogglePinned,
+            ),
+            PaperAction(
+                label = stringResource(if (conversation.isMuted) R.string.brand_swipe_unmute else R.string.brand_swipe_mute),
+                icon = Icons.Outlined.NotificationsOff,
+                note = R.drawable.passmot_billet_ivoire_2,
+                ink = BrandPalette.Ink,
+                onClick = onToggleMuted,
+            ),
+            PaperAction(
+                label = stringResource(R.string.brand_swipe_delete),
+                icon = Icons.Outlined.Delete,
+                note = R.drawable.passmot_billet_brique_2,
+                ink = Color.White,
+                onClick = onDelete,
+            ),
+        ),
+        onClick = onOpen,
+    ) { onRowClick ->
+        ConversationRow(
+            name = conversation.displayName,
+            preview = conversation.draft?.takeIf { it.isNotBlank() }
+                ?: previewText(conversation.latestMessageType, conversation.latestMessagePreview),
+            time = conversation.latestMessageAt,
+            unread = conversation.unreadCount,
+            variant = brandNoteVariant(conversation.displayName),
+            dark = dark,
+            showDivider = showDivider,
+            isPinned = conversation.isPinned,
+            isMuted = conversation.isMuted,
+            onClick = onRowClick,
+        )
+    }
+}
+
+@Composable
+private fun DeleteConversationDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.delete_conversation_title)) },
+        text = { Text(stringResource(R.string.delete_conversation_message, name)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.brand_swipe_delete), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        },
+    )
 }
 
 @Composable
@@ -319,7 +347,7 @@ private fun HomeBand(
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(Forest)
+                .background(BrandPalette.Forest)
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
         ) {
@@ -332,10 +360,10 @@ private fun HomeBand(
                         .size(width = 42.dp, height = 33.dp)
                         // Three quick taps on the logo wipe everything at once.
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            val now = android.os.SystemClock.uptimeMillis()
-                            logoTaps = if (now - lastLogoTap < 500) logoTaps + 1 else 1
+                            val now = SystemClock.uptimeMillis()
+                            logoTaps = if (now - lastLogoTap < LOGO_TAP_WINDOW_MS) logoTaps + 1 else 1
                             lastLogoTap = now
-                            if (logoTaps >= 3) {
+                            if (logoTaps >= LOGO_TAPS_TO_WIPE) {
                                 logoTaps = 0
                                 onTripleTapLogo()
                             }
@@ -343,7 +371,7 @@ private fun HomeBand(
                 )
                 Text(
                     text = stringResource(R.string.brand_home_title),
-                    color = Ivory,
+                    color = BrandPalette.Ivory,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
@@ -407,7 +435,7 @@ private fun PublicRoom(
     val meshMessages by viewModel.messages.collectAsStateWithLifecycle()
     val channelMessages by viewModel.channelMessages.collectAsStateWithLifecycle()
     val current = (selected as? ChannelID.Location)?.channel
-    fun lastOf(geohash: String) = channelMessages["geo:$geohash"]?.lastOrNull { it.sender != "system" }
+    fun lastOf(geohash: String) = channelMessages[GEO_CHANNEL_PREFIX + geohash]?.lastOrNull { it.sender != UPSTREAM_SYSTEM_SENDER }
     val antenna by MeshmoLxmf.antenna.collectAsStateWithLifecycle()
     val antennaRoomOnline by MeshmoLxmf.roomOnline.collectAsStateWithLifecycle()
     val unread by viewModel.unreadChannelMessages.collectAsStateWithLifecycle()
@@ -418,19 +446,19 @@ private fun PublicRoom(
             text = stringResource(R.string.brand_rooms_section),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.ExtraBold,
-            color = if (brandIsDark()) Apricot else MaterialTheme.colorScheme.onBackground,
+            color = if (brandIsDark()) BrandPalette.Apricot else MaterialTheme.colorScheme.onBackground,
             modifier = Modifier
                 .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp)
                 .semantics { heading() },
         )
         RoomRow(
             icon = Icons.Filled.Bluetooth,
-            iconBackground = Forest,
-            iconTint = Apricot,
+            iconBackground = BrandPalette.Forest,
+            iconTint = BrandPalette.Apricot,
             title = stringResource(R.string.brand_room_title),
-            last = meshMessages.lastOrNull { it.sender != "system" },
+            last = meshMessages.lastOrNull { it.sender != UPSTREAM_SYSTEM_SENDER },
             network = stringResource(R.string.brand_rooms_bluetooth, meshCount),
-            networkColor = if (brandIsDark()) MaterialTheme.colorScheme.primary else Forest,
+            networkColor = if (brandIsDark()) MaterialTheme.colorScheme.primary else BrandPalette.Forest,
             onClick = { viewModel.selectLocationChannel(ChannelID.Mesh); openRoom() },
         )
         // "Plus loin", the public room carried by the antenna: only with an antenna linked
@@ -438,12 +466,12 @@ private fun PublicRoom(
         if (antenna != null || antennaRoomOnline) {
             RoomRow(
                 icon = brandAntennaIcon(),
-                iconBackground = Apricot,
-                iconTint = InkOnPaper,
+                iconBackground = BrandPalette.Apricot,
+                iconTint = BrandPalette.Ink,
                 title = stringResource(R.string.brand_far_room_title),
                 last = channelMessages[MeshmoRoomRules.CHANNEL]?.lastOrNull(),
                 network = stringResource(R.string.brand_antenna_title),
-                networkColor = if (brandIsDark()) Apricot else Rust,
+                networkColor = if (brandIsDark()) BrandPalette.Apricot else BrandPalette.Rust,
                 unread = unread[MeshmoRoomRules.CHANNEL] ?: 0,
                 onClick = { MeshmoRoomChat.open(); onOpenRoom() },
             )
@@ -451,26 +479,25 @@ private fun PublicRoom(
         if (current != null && current.geohash !in bookmarks) {
             RoomRow(
                 icon = Icons.Outlined.Public,
-                iconBackground = Apricot,
-                iconTint = InkOnPaper,
+                iconBackground = BrandPalette.Apricot,
+                iconTint = BrandPalette.Ink,
                 title = "#${current.geohash}",
                 last = lastOf(current.geohash),
                 network = stringResource(R.string.brand_rooms_internet, counts[current.geohash] ?: 0),
-                networkColor = if (brandIsDark()) Apricot else Rust,
+                networkColor = if (brandIsDark()) BrandPalette.Apricot else BrandPalette.Rust,
                 onClick = openRoom,
             )
         }
         bookmarks.forEach { bookmark ->
-            val level = GeohashChannelLevel.values().firstOrNull { it.precision == bookmark.length } ?: GeohashChannelLevel.CITY
             RoomRow(
                 icon = Icons.Filled.Star,
-                iconBackground = if (brandIsDark()) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFEDE8DC),
-                iconTint = Rust,
+                iconBackground = if (brandIsDark()) MaterialTheme.colorScheme.surfaceVariant else BrandPalette.Sand,
+                iconTint = BrandPalette.Rust,
                 title = bookmarkNames[bookmark] ?: "#$bookmark",
                 last = lastOf(bookmark),
                 network = stringResource(R.string.brand_rooms_internet, counts[bookmark] ?: 0),
-                networkColor = if (brandIsDark()) Apricot else Rust,
-                onClick = { locationManager.selectManual(GeohashChannel(level, bookmark)); openRoom() },
+                networkColor = if (brandIsDark()) BrandPalette.Apricot else BrandPalette.Rust,
+                onClick = { locationManager.selectManual(GeohashChannel(geohashLevel(bookmark), bookmark)); openRoom() },
             )
         }
     }
@@ -484,7 +511,7 @@ private fun RoomRow(
     title: String,
     last: BitchatMessage?,
     network: String,
-    networkColor: Color = Forest,
+    networkColor: Color = BrandPalette.Forest,
     unread: Int = 0,
     onClick: () -> Unit,
 ) {
@@ -511,7 +538,7 @@ private fun RoomRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = last?.let { stringResource(R.string.brand_rooms_preview, it.sender, previewText(it)) }
+                    text = last?.let { stringResource(R.string.brand_rooms_preview, it.sender, previewText(it.type, it.content)) }
                         ?: stringResource(R.string.brand_rooms_no_message),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
@@ -527,25 +554,34 @@ private fun RoomRow(
                 if (unread > 0) UnreadBadge(unread)
             }
         }
-        HorizontalDivider(
-            thickness = 1.dp,
-            color = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else Forest.copy(alpha = 0.12f),
-            modifier = Modifier.padding(start = 82.dp, end = 20.dp),
-        )
+        RowDivider()
     }
 }
 
-/** Media messages carry a file reference as content; name the kind of message instead. */
+/** The thin line under a row; it starts under the name, past the picture. */
 @Composable
-private fun previewText(message: BitchatMessage): String = when (message.type) {
+private fun RowDivider() {
+    HorizontalDivider(
+        thickness = 1.dp,
+        color = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else BrandPalette.Forest.copy(alpha = 0.12f),
+        modifier = Modifier.padding(start = 82.dp, end = 20.dp),
+    )
+}
+
+/**
+ * What a list shows of a message of [type]. Media messages carry a file reference as content
+ * upstream: the kind of message is named instead, and anything else shows [text].
+ */
+@Composable
+private fun previewText(type: BitchatMessageType, text: String): String = when (type) {
     BitchatMessageType.Audio -> stringResource(R.string.brand_preview_voice)
     BitchatMessageType.Image -> stringResource(R.string.brand_preview_photo)
     BitchatMessageType.File -> stringResource(R.string.brand_preview_file)
-    else -> message.content
+    else -> text
 }
 
 private fun shortTime(time: Long): String =
-    if (android.text.format.DateUtils.isToday(time)) DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(time))
+    if (DateUtils.isToday(time)) DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(time))
     else DateFormat.getDateInstance(DateFormat.SHORT).format(Date(time))
 
 /** One conversation on plain paper; a thin line separates it from the next. */
@@ -585,7 +621,7 @@ private fun ConversationRow(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (isPinned) {
-                        Icon(Icons.Filled.PushPin, contentDescription = stringResource(R.string.brand_info_symbol_pinned), tint = Color(0xFF9C4F1D), modifier = Modifier.size(13.dp))
+                        Icon(Icons.Filled.PushPin, contentDescription = stringResource(R.string.brand_info_symbol_pinned), tint = BrandPalette.Rust, modifier = Modifier.size(13.dp))
                     }
                     if (isMuted) {
                         Icon(Icons.Outlined.NotificationsOff, contentDescription = stringResource(R.string.brand_info_symbol_muted), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
@@ -603,7 +639,7 @@ private fun ConversationRow(
                 if (time > 0) {
                     Text(
                         text = shortTime(time),
-                        color = if (unread > 0) Color(0xFF9C4F1D) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (unread > 0) BrandPalette.Rust else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = if (unread > 0) FontWeight.SemiBold else FontWeight.Normal,
                     )
@@ -611,14 +647,7 @@ private fun ConversationRow(
                 if (unread > 0) UnreadBadge(unread)
             }
         }
-        if (showDivider) {
-            // Starts under the name, past the note, as in the approved mockup A.
-            HorizontalDivider(
-                thickness = 1.dp,
-                color = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else Forest.copy(alpha = 0.12f),
-                modifier = Modifier.padding(start = 82.dp, end = 20.dp),
-            )
-        }
+        if (showDivider) RowDivider()
     }
 }
 
@@ -630,29 +659,36 @@ private fun UnreadBadge(unread: Int) {
         modifier = Modifier
             .heightIn(min = 22.dp)
             .widthIn(min = 22.dp)
-            .background(Apricot, CircleShape)
+            .background(BrandPalette.Apricot, CircleShape)
             .padding(horizontal = 6.dp),
     ) {
-        Text(unread.toString(), color = InkOnPaper, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(unread.toString(), color = BrandPalette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 /** A person's paper note, used by the conversation header too. */
 @Composable
-internal fun BrandNote(name: String, size: androidx.compose.ui.unit.Dp) {
+internal fun BrandNote(name: String, size: Dp) {
     Billet(
         name = name,
-        variant = abs(name.hashCode()),
+        variant = brandNoteVariant(name),
         size = size,
-        dark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+        dark = brandIsDark(),
     )
 }
 
+/**
+ * Which note a person gets, from the hash of their name: 3 colours by 3 cuts, the same on
+ * every screen and on the iPhone client (`BrandNoteView.variant`). Never negative: the
+ * absolute value of Int.MIN_VALUE is itself negative, and a nickname can hash to it.
+ */
+internal fun brandNoteVariant(key: String): Int = abs(key.hashCode()).coerceAtLeast(0)
+
 /** Initial on a small torn paper note, slightly tilted like the notes in the asset pack. */
 @Composable
-private fun Billet(name: String, variant: Int, size: androidx.compose.ui.unit.Dp, dark: Boolean, modifier: Modifier = Modifier) {
+private fun Billet(name: String, variant: Int, size: Dp, dark: Boolean, modifier: Modifier = Modifier) {
     val color = variant % 3
-    val cut = variant % 3 + 1
+    val cut = variant / 3 % 3 + 1
     val image = when (color) {
         0 -> if (dark) "passmot_billet_foret_${cut}_dark" else "passmot_billet_foret_$cut"
         1 -> "passmot_billet_abricot_$cut"
@@ -668,7 +704,7 @@ private fun Billet(name: String, variant: Int, size: androidx.compose.ui.unit.Dp
                 .size(size)
                 .rotate(if (variant % 2 == 0) -4f else 3f),
         )
-        val ink = if (color == 0) Ivory else InkOnPaper
+        val ink = if (color == 0) BrandPalette.Ivory else BrandPalette.Ink
         if (isDefaultNickname(name)) {
             // Default "anonNNNN" names carry no initial worth showing: a plain silhouette instead.
             Icon(Icons.Filled.Person, contentDescription = null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(size * 0.5f))

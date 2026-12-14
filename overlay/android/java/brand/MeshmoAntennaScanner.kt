@@ -8,14 +8,9 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.location.LocationManager
-import android.os.Build
 import android.util.Log
-import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.bitchat.android.onboarding.PermissionManager
 import kotlinx.coroutines.CompletableDeferred
@@ -121,24 +116,12 @@ class MeshmoAntennaScanner(context: Context) {
         val device = runCatching { adapter()?.getRemoteDevice(address) }.getOrNull() ?: return false
         if (device.bondState == BluetoothDevice.BOND_BONDED) return true
         val result = CompletableDeferred<Boolean>()
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                val changed = if (Build.VERSION.SDK_INT >= 33) {
-                    intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-                } else {
-                    @Suppress("DEPRECATION") intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
-                }
-                if (changed?.address != address) return
-                when (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)) {
-                    BluetoothDevice.BOND_BONDED -> result.complete(true)
-                    BluetoothDevice.BOND_NONE -> result.complete(false)
-                }
+        val receiver = registerBondStateReceiver(app, address) { bondState ->
+            when (bondState) {
+                BluetoothDevice.BOND_BONDED -> result.complete(true)
+                BluetoothDevice.BOND_NONE -> result.complete(false)
             }
         }
-        ContextCompat.registerReceiver(
-            app, receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
         return try {
             val started = device.bondState == BluetoothDevice.BOND_BONDING || device.createBond()
             if (!started) false

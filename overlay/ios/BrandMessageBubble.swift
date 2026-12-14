@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Message bubble in the Passmot conversation style: solid apricot on the right for
+/// Message bubble in the Meshmo conversation style: solid apricot on the right for
 /// your own messages, plain paper with a hairline on the left for everyone else.
 struct BrandMessageBubble<Content: View>: View {
     let isSelf: Bool
@@ -8,7 +8,7 @@ struct BrandMessageBubble<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var fill: Color {
-        if isSelf { return Color(red: 243/255, green: 164/255, blue: 107/255) }
+        if isSelf { return BrandColor.apricot }
         return colorScheme == .dark ? BrandColor.graphiteCard : .white
     }
 

@@ -125,6 +125,8 @@ class MeshmoRouteLog(private val capacity: Int = 400) {
  * ([MeshmoLxmfStore]): BitChat's message storage is not touched.
  */
 object MeshmoRoutes {
+    /** Name of MessageRouter's route for a message handed to the Bluetooth mesh. */
+    const val MESH_ROUTE = "MESH"
     private val log = MeshmoRouteLog()
     private val io = Executors.newSingleThreadExecutor { Thread(it, "MeshmoRoutes").apply { isDaemon = true } }
     @Volatile private var store: MeshmoLxmfStore? = null
@@ -157,9 +159,8 @@ object MeshmoRoutes {
     }
 
     /** Called by ChatViewModel with the name of MessageRouter's route for a private message. */
-    @JvmStatic
     fun routed(messageId: String, route: String) {
-        if (route == "MESH") change(messageId) { routed(it, bluetooth = true) }
+        if (route == MESH_ROUTE) change(messageId) { routed(it, bluetooth = true) }
     }
 
     fun antennaQueued(messageId: String) = change(messageId) { antennaQueued(it) }

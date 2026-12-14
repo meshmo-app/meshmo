@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Passmot's settings, replacing bitchat's Settings/Info sheet. The preferences are bitchat's
+/// Meshmo's settings, replacing bitchat's Settings/Info sheet. The preferences are bitchat's
 /// own (same stores, same calls as `AppInfoView`); only their presentation changes.
 struct BrandSettingsView: View {
     var topologyProvider: (@MainActor () -> MeshTopologyDisplayModel)?
@@ -98,7 +98,7 @@ struct BrandSettingsView: View {
                         ) {
                             if bridgeService.isEnabled {
                                 if let cell = bridgeService.activeCell {
-                                    BrandSettingsNote(verbatim: String.localizedStringWithFormat(String(localized: "brand.settings.bridge.cell", table: "Brand"), cell))
+                                    BrandSettingsNote(verbatim: String.brandFormat("brand.settings.bridge.cell", cell))
                                 } else {
                                     BrandSettingsNote("brand.settings.bridge.no_cell")
                                 }
@@ -169,7 +169,7 @@ struct BrandSettingsView: View {
                 HStack {
                     Text("brand.settings.language", tableName: "Brand")
                         .font(.brand(size: 16, weight: .bold))
-                        .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                        .foregroundColor(BrandColor.text)
                     Spacer()
                     Group {
                         if languageOverride.isEmpty {
@@ -236,7 +236,7 @@ struct BrandSettingsView: View {
 
     private var versionLine: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        return String.localizedStringWithFormat(String(localized: "brand.settings.version", table: "Brand"), version)
+        return String.brandFormat("brand.settings.version", version)
     }
 }
 
@@ -318,7 +318,7 @@ struct BrandAdvancedSettingsView: View {
             }
             ForEach(customRelays, id: \.self) { relay in
                 HStack(spacing: 6) {
-                    relayText(relay, color: BrandSettingsStyle.text(colorScheme))
+                    relayText(relay, color: BrandColor.text)
                     Spacer(minLength: 4)
                     Button {
                         NostrRelaySettings.remove(relay)
@@ -340,7 +340,7 @@ struct BrandAdvancedSettingsView: View {
                         .onSubmit(addRelay)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(BrandSettingsStyle.field(colorScheme)))
+                        .background(RoundedRectangle(cornerRadius: 10).fill(BrandColor.field))
                     Button(action: addRelay) {
                         Text("brand.settings.relays.add", tableName: "Brand")
                             .font(.brand(size: 15, weight: .bold))
@@ -375,7 +375,7 @@ struct BrandAdvancedSettingsView: View {
             switch failure {
             case .malformed: relayError = String(localized: "brand.settings.relays.error.malformed", table: "Brand")
             case .alreadyPresent: relayError = String(localized: "brand.settings.relays.error.duplicate", table: "Brand")
-            case .limitReached: relayError = String.localizedStringWithFormat(String(localized: "brand.settings.relays.error.limit", table: "Brand"), NostrRelaySettings.maxCustomRelays)
+            case .limitReached: relayError = String.brandFormat("brand.settings.relays.error.limit", NostrRelaySettings.maxCustomRelays)
             }
         }
     }
@@ -408,7 +408,6 @@ struct BrandAdvancedSettingsView: View {
 enum BrandSettingsStyle {
     static let forest = BrandColor.band
     static let ivory = BrandColor.ivory
-    static let ink = BrandColor.ink
     static let rust = BrandColor.rust
     static let muted = BrandColor.muted
     static let faint = BrandColor.faint
@@ -416,8 +415,6 @@ enum BrandSettingsStyle {
 
     static func page(_ scheme: ColorScheme) -> Color { scheme == .dark ? BrandColor.graphite : ivory }
     static func card(_ scheme: ColorScheme) -> Color { scheme == .dark ? BrandColor.graphiteCard : .white }
-    static func field(_ scheme: ColorScheme) -> Color { BrandColor.field }
-    static func text(_ scheme: ColorScheme) -> Color { BrandColor.text }
     static let line = BrandColor.line
 }
 
@@ -426,7 +423,6 @@ struct BrandSettingsBand: View {
     let title: LocalizedStringKey
     var onClose: (() -> Void)?
     var onBack: (() -> Void)?
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -450,12 +446,7 @@ struct BrandSettingsBand: View {
             .padding(.bottom, 16)
             .background(BrandSettingsStyle.forest.ignoresSafeArea(edges: .top))
 
-            Image(colorScheme == .dark ? "passmot_bandeau_bord_dark" : "passmot_bandeau_bord")
-                .resizable(resizingMode: .tile)
-                .frame(height: 20)
-                // Overlap the band by a point so no hairline shows between them.
-                .padding(.top, -1)
-                .accessibilityHidden(true)
+            BrandTornEdge()
         }
     }
 
@@ -468,6 +459,20 @@ struct BrandSettingsBand: View {
                 .background(Circle().fill(BrandSettingsStyle.ivory.opacity(0.14)))
         }
         .accessibilityLabel(Text(label, tableName: "Brand"))
+    }
+}
+
+/// The torn paper edge that hangs under a forest band.
+struct BrandTornEdge: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Image(colorScheme == .dark ? "passmot_bandeau_bord_dark" : "passmot_bandeau_bord")
+            .resizable(resizingMode: .tile)
+            .frame(height: 20)
+            // Overlap the band by a point so no hairline shows between them.
+            .padding(.top, -1)
+            .accessibilityHidden(true)
     }
 }
 
@@ -533,7 +538,6 @@ struct BrandSettingsToggle<Extra: View>: View {
     let hint: LocalizedStringKey
     @Binding var isOn: Bool
     let extra: Extra
-    @Environment(\.colorScheme) private var colorScheme
 
     init(title: LocalizedStringKey, hint: LocalizedStringKey, isOn: Binding<Bool>, @ViewBuilder extra: () -> Extra) {
         self.title = title
@@ -548,7 +552,7 @@ struct BrandSettingsToggle<Extra: View>: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title, tableName: "Brand")
                         .font(.brand(size: 16, weight: .bold))
-                        .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                        .foregroundColor(BrandColor.text)
                     BrandSettingsNote(hint)
                 }
             }
@@ -565,14 +569,13 @@ struct BrandSettingsLink: View {
     let hint: LocalizedStringKey
     /// A short value before the chevron, such as a count.
     var value: String? = nil
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title, tableName: "Brand")
                     .font(.brand(size: 16, weight: .bold))
-                    .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                    .foregroundColor(BrandColor.text)
                 BrandSettingsNote(hint)
             }
             Spacer()
@@ -635,11 +638,12 @@ struct BrandAppearancePicker: View {
     }
 }
 
-/// Passmot's website pages, in the phone's language: help and abuse reports, terms, contact.
+/// Meshmo's website pages, in the phone's language: help and abuse reports, terms, contact.
 enum BrandSite {
+    private static let origin = "https://meshmo.app"
     static let contactURL = URL(string: "mailto:contact@meshmo.app")!
     private static var isFrench: Bool { Locale.preferredLanguages.first?.hasPrefix("fr") ?? false }
     static var helpPath: String { isFrench ? "/aide/" : "/en/help/" }
     static var termsPath: String { isFrench ? "/conditions/" : "/en/terms/" }
-    static func url(_ path: String) -> URL { URL(string: "https://meshmo.app" + path)! }
+    static func url(_ path: String) -> URL { URL(string: origin + path)! }
 }

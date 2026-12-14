@@ -32,22 +32,22 @@ Validations des builds précédents (Bluetooth seul) : [build 5](docs/VALIDATION
 ```
 brand.env        nom, version et identifiants d'installation
 upstream.lock    dépôts, tags et commits upstream
-overlay/         fichiers ajoutés (thème, textes, illustration, tests)
+overlay/         fichiers ajoutés (écrans, thème, textes, images, transport Reticulum/LXMF en Python, tests)
 patches/         modifications des fichiers upstream, appliquées dans l'ordre de patches/*/series
 scripts/         préparation, vérification, build
-tests/           tests Python des scripts
+tests/           tests Python du renommage des textes et du transport Reticulum/LXMF
 ```
 
 ## Construire
 
-Prérequis communs : Git, Python 3.9+.
+Il faut Git et Python 3.9 ou plus récent. Les tests Python et `scripts/room_peer.py` demandent aussi les paquets `rns` 1.6.2 et `lxmf` 1.3.2. Par plateforme :
 
 - Android : JDK 21, SDK Android 37, build-tools 37.0.0. Le JDK d'Android Studio est utilisé par défaut, `PASSMOT_JAVA_HOME` permet d'en choisir un autre.
-- iOS : Xcode 26.5, iOS 16.0 minimum. La préparation télécharge CPython 3.13 (BeeWare) et les paquets Reticulum/LXMF fixés dans `overlay/ios-python/`, vérifie leurs empreintes SHA-256 et les garde dans `build/cache/ios-python/`.
+- iOS : Xcode 26.5, iOS 16.0 minimum. La préparation télécharge CPython 3.13 (BeeWare) puis, avec pip, les paquets Reticulum/LXMF fixés dans `overlay/ios-python/`, vérifie leurs empreintes SHA-256 et les garde dans `build/cache/ios-python/`.
 
 ```sh
 python3 -B -m unittest discover -s tests -v
-./scripts/build-android.sh debug
+./scripts/build-android.sh debug --source /chemin/vers/bitchat-android
 ./scripts/build-ios.sh --ios-target device
 ./scripts/build-ios.sh --ios-target simulator
 ```
@@ -72,10 +72,13 @@ Si le clone SwiftPM échoue sur une connexion lente, `scripts/seed-ios-dependenc
 `scripts/verify.py` s'exécute à chaque préparation et à chaque build. Il échoue si :
 
 - un fichier upstream est modifié hors de la liste autorisée, ou supprimé ;
-- un fichier réseau, protocole ou crypto diffère du commit verrouillé, sauf les exceptions contrôlées par empreinte avant et après patch (`patches/*/*-reviewed-hashes.json`, listées dans `scripts/protocol_inventory.py`) ;
+- un fichier réseau, protocole ou crypto diffère du commit verrouillé, sauf les modifications contrôlées par empreinte avant et après patch (`patches/*/*-reviewed-hashes.json`, listées dans `scripts/protocol_inventory.py`) ;
 - les versions de rns et LXMF ne sont pas celles attendues ;
 - l'identité générée ne correspond pas à `brand.env` ;
-- le projet iOS contient une autre phase de script que l'installation du runtime Python.
+- le projet iOS contient une autre phase de script que l'installation du runtime Python ;
+- `provenance.json` manque à côté d'une source déjà préparée, ou un fichier préparé ne correspond plus à l'empreinte qui y est enregistrée.
+
+Il refuse aussi de s'exécuter avec `python3 -O` ou `PYTHONOPTIMIZE`, qui désactiveraient ses contrôles.
 
 À côté de chaque `source/`, la préparation écrit `provenance.json` (entrées, empreintes, outils, résultat), `protocol-inventory.json` et `upstream-diff.patch`.
 
@@ -85,13 +88,11 @@ python3 -B scripts/verify.py android build/android-xxxx/source
 ./scripts/test-ios.sh build/ios-xxxx/source IDENTIFIANT_SIMULATEUR
 ```
 
-Échange LXMF entre le simulateur et un pair Python local (TCP, sans antenne) : lancer `python3 scripts/lxmf_loopback.py --port 47820`, puis relancer les tests avec `TEST_RUNNER_MESHMO_LXMF_PEER=<adresse affichée>@47820` dans l'environnement. Sans cette variable, `BrandMeshLoopbackTests` est ignoré. À la première exécution, l'identité de test calcule sa preuve de travail (1 à 2 minutes), ce qui peut dépasser les 120 secondes du pair Python : il suffit alors de relancer, la preuve reste enregistrée.
-
 Salon public par antenne entre le simulateur et un pair Python local : lancer `python3 scripts/room_peer.py --port 47830`, puis relancer les tests avec `TEST_RUNNER_MESHMO_ROOM_PEER=47830`. Le pair publie un message signé toutes les 3 secondes et attend 5 minutes la réponse du simulateur : le lancer une fois les tests compilés. Sans cette variable, `BrandRoomLoopbackTests` est ignoré.
 
 ## Suivre bitchat
 
-Essai du 2026-11-03 :
+Essai du 2026-11-03, sur les versions verrouillées et les séries de patches de cette date (25 patches iOS et 23 patches Android, contre 31 patches iOS et 27 patches Android au 2026-12-14) :
 
 - Sur la branche principale de bitchat (iOS `04995f6`, Android `998f168`, un changement après nos versions de chaque côté), les 25 patches iOS et les 23 patches Android s'appliquent sans conflit, et les deux apps compilent.
 - Sur la version précédente (iOS `v1.7.1`, trois mois et environ 45 000 lignes modifiées avant `v1.8.0`), 13 patches iOS sur 25 ne s'appliquent plus. Une grosse version de bitchat demande donc de refaire environ la moitié des patches iOS. Android `v2.1.0` accepte les 23 patches.
@@ -99,7 +100,6 @@ Essai du 2026-11-03 :
 ## Version pour Google Play
 
 `scripts/build-android.sh release` construit le bundle `app-release.aab` et le signe avec la clé d'envoi. La clé n'est jamais dans le dépôt : le fichier reste hors du dépôt (chemin dans `PASSMOT_UPLOAD_KEYSTORE`, sinon l'emplacement par défaut de `scripts/build.py`), et son mot de passe dans le trousseau macOS. Google Play garde la clé finale de l'app (signature par Google Play) ; perdre la clé d'envoi se répare en demandant une réinitialisation dans la Play Console.
-
 
 ## Limites
 

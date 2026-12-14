@@ -1,52 +1,14 @@
+diff --git a/app/src/main/java/com/bitchat/android/BitchatApplication.kt b/app/src/main/java/com/bitchat/android/BitchatApplication.kt
+index 50eec28..333a384 100644
 --- a/app/src/main/java/com/bitchat/android/BitchatApplication.kt
 +++ b/app/src/main/java/com/bitchat/android/BitchatApplication.kt
-@@ -1,6 +1,15 @@
- package com.bitchat.android
- 
- import android.app.Application
-+import android.bluetooth.BluetoothAdapter
-+import android.content.BroadcastReceiver
-+import android.content.Context
-+import android.content.Intent
-+import android.content.IntentFilter
-+import androidx.core.content.ContextCompat
-+import com.bitchat.android.service.MeshServiceHolder
-+import com.bitchat.android.mesh.BluetoothMeshService
-+import com.bitchat.android.ui.debug.DebugPreferenceManager
- import com.bitchat.android.nostr.RelayDirectory
- import com.bitchat.android.ui.theme.ThemePreferenceManager
- import com.bitchat.android.net.ArtiTorManager
-@@ -78,6 +87,34 @@
+@@ -78,6 +78,10 @@ class BitchatApplication : Application() {
          // Initialize mesh service preferences
          try { com.bitchat.android.service.MeshServicePreferences.init(this) } catch (_: Exception) { }
  
-+        // The adapter can restart while only the foreground service is running.
-+        ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
-+            private var pausedMesh: BluetoothMeshService? = null
-+
-+            override fun onReceive(context: Context, intent: Intent) {
-+                if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
-+                val mesh = MeshServiceHolder.meshService
-+                when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
-+                    BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
-+                        if (mesh != null && pausedMesh !== mesh && DebugPreferenceManager.getBleEnabled(true)) {
-+                            pausedMesh = mesh
-+                            mesh.setBleTransportEnabled(false)
-+                        }
-+                    }
-+                    BluetoothAdapter.STATE_ON -> {
-+                        val paused = pausedMesh
-+                        pausedMesh = null
-+                        // A shutdown or account reset can replace the service while Bluetooth is off.
-+                        if (mesh != null && mesh === paused && mesh.isReusable() &&
-+                            DebugPreferenceManager.getBleEnabled(true)
-+                        ) {
-+                            mesh.setBleTransportEnabled(true)
-+                        }
-+                    }
-+                }
-+            }
-+        }, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
++        // Meshmo: the Bluetooth transport follows the system Bluetooth switch
++        // (brand/BrandBluetoothReconnect.kt).
++        com.bitchat.android.brand.BrandBluetoothReconnect.register(this)
 +
          // Proactively start the foreground service to keep mesh alive
          try { com.bitchat.android.service.MeshForegroundService.start(this) } catch (_: Exception) { }

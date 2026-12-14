@@ -25,7 +25,7 @@ final class BrandMeshKeychain {
         case invalidItem
     }
 
-    private let service: String
+    let service: String
 
     init(service: String = BrandConfig.keychainService) {
         self.service = service

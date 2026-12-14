@@ -1,9 +1,12 @@
 import Foundation
 
 /// Random nicknames for the welcome screen: an animal and an adjective, in the app's language.
-/// French adjectives agree with the animal's gender. Every result fits the 24-character limit.
+/// French adjectives agree with the animal's gender. Every result fits `maxLength`.
 /// Same lists as the Android app (BrandNicknames.kt).
 enum BrandNicknames {
+    /// The longest name the welcome screen and the settings accept, in characters.
+    static let maxLength = 24
+
     private static let frenchAnimals: [(name: String, feminine: Bool)] = [
         ("Renard", false), ("Hibou", false), ("Héron", false), ("Blaireau", false),
         ("Lynx", false), ("Castor", false), ("Merle", false), ("Lièvre", false),

@@ -1,5 +1,5 @@
 diff --git a/bitchat/ViewModels/ChatMessageFormatter.swift b/bitchat/ViewModels/ChatMessageFormatter.swift
-index 8a5310c..46faa1a 100644
+index 8a5310c..2bc3332 100644
 --- a/bitchat/ViewModels/ChatMessageFormatter.swift
 +++ b/bitchat/ViewModels/ChatMessageFormatter.swift
 @@ -56,18 +56,23 @@ final class ChatMessageFormatter {
@@ -17,8 +17,8 @@ index 8a5310c..46faa1a 100644
 +        // Passmot: names keep the peer color; message text uses ink, dark on the apricot bubble.
 +        let nameColor: Color = isSelf ? .orange : peerColor(for: message, isDark: isDark)
 +        let baseColor: Color = isSelf
-+            ? Color(red: 16/255, green: 44/255, blue: 35/255)
-+            : (isDark ? Color(red: 246/255, green: 243/255, blue: 236/255) : Color(red: 23/255, green: 56/255, blue: 45/255))
++            ? BrandColor.ink
++            : (isDark ? BrandColor.ivory : Color(red: 23/255, green: 56/255, blue: 45/255))
  
          if message.sender != "system" {
              let (baseName, suffix) = message.sender.splitSuffix()
@@ -116,7 +116,7 @@ index 8a5310c..46faa1a 100644
              }
  
 -            let timestamp = AttributedString(" [\(message.formattedTimestamp)]")
-+            let timestamp = AttributedString("  \(message.formattedTimestamp.prefix(5))")
++            let timestamp = AttributedString("  \(message.timestamp.formatted(date: .omitted, time: .shortened))")
              var timestampStyle = AttributeContainer()
 -            timestampStyle.foregroundColor = Color.gray.opacity(0.7)
 +            timestampStyle.foregroundColor = baseColor.opacity(0.55)
@@ -131,7 +131,7 @@ index 8a5310c..46faa1a 100644
              result.append(content.mergingAttributes(contentStyle))
  
 -            let timestamp = AttributedString(" [\(message.formattedTimestamp)]")
-+            let timestamp = AttributedString("  \(message.formattedTimestamp.prefix(5))")
++            let timestamp = AttributedString("  \(message.timestamp.formatted(date: .omitted, time: .shortened))")
              var timestampStyle = AttributeContainer()
              timestampStyle.foregroundColor = Color.gray.opacity(0.5)
              timestampStyle.font = .bitchatSystem(size: 10, design: design)

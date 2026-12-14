@@ -21,58 +21,52 @@ struct BrandDiagnosticsCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            DisclosureGroup(isExpanded: $expanded) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(LocalizedStringKey(state.helpKey), tableName: "Brand")
-                        .font(.body)
-                    Text("brand.diagnostic.scope", tableName: "Brand")
-                        .font(.footnote)
-                    Text("brand.diagnostic.background", tableName: "Brand")
-                        .font(.footnote)
-                    Text("brand.bitchat_notice.body", tableName: "Brand")
-                    Text("brand.bitchat_notice.fix_ios", tableName: "Brand")
-                    Button { showAntenna = true } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "antenna.radiowaves.left.and.right").accessibilityHidden(true)
-                            Text("brand.antenna.title", tableName: "Brand")
-                        }
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(LocalizedStringKey(state.helpKey), tableName: "Brand")
+                    .font(.body)
+                Text("brand.diagnostic.scope", tableName: "Brand")
+                    .font(.footnote)
+                Text("brand.diagnostic.background", tableName: "Brand")
+                    .font(.footnote)
+                Text("brand.bitchat_notice.body", tableName: "Brand")
+                Text("brand.bitchat_notice.fix_ios", tableName: "Brand")
+                Button { showAntenna = true } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "antenna.radiowaves.left.and.right").accessibilityHidden(true)
+                        Text("brand.antenna.title", tableName: "Brand")
+                    }
+                    .frame(minHeight: 44)
+                }
+                #if os(iOS)
+                Button(action: SystemSettings.bluetooth.open) {
+                    Text("brand.diagnostic.settings", tableName: "Brand")
                         .frame(minHeight: 44)
-                    }
-                    #if os(iOS)
-                    Button {
-                        if let url = URL(string: UIApplication.openSettingsURLString) {
-                            UIApplication.shared.open(url)
-                        }
-                    } label: {
-                        Text("brand.diagnostic.settings", tableName: "Brand")
-                            .frame(minHeight: 44)
-                    }
-                    #endif
                 }
-                .foregroundColor(BrandColor.text)
-                .padding(.top, 8)
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("brand.diagnostic.title", tableName: "Brand")
-                        .font(.headline)
-                    Text(LocalizedStringKey(state.titleKey), tableName: "Brand")
-                        .font(.subheadline)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if mesh.radioState == "online" {
-                        HStack(spacing: 4) {
-                            Image(systemName: "antenna.radiowaves.left.and.right").accessibilityHidden(true)
-                            Text("brand.antenna.home_linked", tableName: "Brand")
-                        }
-                        .font(.brand(size: 14, weight: .bold))
-                        .foregroundColor(BrandColor.rust)
-                    }
-                }
-                .foregroundColor(BrandColor.text)
-                .padding(.vertical, 6)
+                #endif
             }
-            .tint(BrandColor.accent)
+            .foregroundColor(BrandColor.text)
+            .padding(.top, 8)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("brand.diagnostic.title", tableName: "Brand")
+                    .font(.headline)
+                Text(LocalizedStringKey(state.titleKey), tableName: "Brand")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                if mesh.isRadioOnline {
+                    HStack(spacing: 4) {
+                        Image(systemName: "antenna.radiowaves.left.and.right").accessibilityHidden(true)
+                        Text("brand.antenna.home_linked", tableName: "Brand")
+                    }
+                    .font(.brand(size: 14, weight: .bold))
+                    .foregroundColor(BrandColor.rust)
+                }
+            }
+            .foregroundColor(BrandColor.text)
+            .padding(.vertical, 6)
         }
+        .tint(BrandColor.accent)
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 16).fill(BrandColor.card))
         .padding(.horizontal, 16)

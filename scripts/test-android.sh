@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SOURCE="${1:?Usage: test-android.sh <prepared-source-directory>}"
 python3 -B "$ROOT/scripts/verify.py" android "$SOURCE"
+# Same defaults as scripts/build.py.
 export JAVA_HOME="${PASSMOT_JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 cd "$SOURCE"

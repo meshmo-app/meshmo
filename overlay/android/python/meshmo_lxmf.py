@@ -9,7 +9,6 @@ Options (JSON object):
     debug_tcp_port     optional; debug builds only, TCP server on 127.0.0.1
     rnode              optional radio profile, see meshmo_rnode.RADIO_KEYS
     announce_interval  seconds between announces
-    send_timeout       seconds a message may wait for a path once stamps are ready
 """
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -28,17 +27,36 @@ import meshmo_rnode
 import meshmo_room
 
 META_KEY = "passmot.message-id.v1"
+# A UUID in its text form, as the message id travels in the meta field.
+UUID_TEXT_LENGTH = 36
 DEBUG_TCP_HOST = "127.0.0.1"
+# Ports an app may listen on without privileges.
+DEBUG_TCP_PORTS = range(1024, 65536)
 STAMP_VALUE = "23.5"
 ADDRESS_LENGTH = 32
 STATUS_POLL_S = 1.0
+DEFAULT_ANNOUNCE_INTERVAL_S = 900
+MIN_ANNOUNCE_INTERVAL_S = 30
+# A private message repeats the announce only when the last one is older than this.
+RESEND_ANNOUNCE_AFTER_S = 5 * 60
 # A message waits at most this long for this phone's first announce stamp.
 STAMP_WAIT_S = 15 * 60
+STAMP_POLL_S = 1
+# Then at most this long for a path to its recipient.
+SEND_TIMEOUT_S = 180
+PATH_POLL_S = 0.5
+# Path requests use airtime on LoRa: the wait between two of them doubles up to a maximum.
+PATH_REQUEST_FIRST_WAIT_S = 5
+PATH_REQUEST_MAX_WAIT_S = 60
+# Messages that may wait for a stamp or a path at the same time.
+SEND_WORKERS = 2
 # Address exchange v2 (docs/LXMF-ADDRESS-EXCHANGE.md): type, version, delivery hash, RNS
 # public key, then an Ed25519 signature binding the address to both Noise static keys.
 EXCHANGE_TYPE = 0xFA
 EXCHANGE_VERSION = 0x02
 EXCHANGE_CONTEXT = b"meshmo-lxmf-bind-v2"
+# Prefix of the marker under which Reticulum remembers an exchanged identity.
+EXCHANGE_MARKER = b"meshmo-lxmf-address-exchange"
 EXCHANGE_HASH_LENGTH = 16
 EXCHANGE_KEY_LENGTH = 64
 EXCHANGE_SIGNATURE_LENGTH = 64
@@ -54,12 +72,17 @@ def received_id(message):
     meta = message.fields.get(LXMF.FIELD_CUSTOM_META) if isinstance(message.fields, dict) else None
     if isinstance(meta, dict):
         value = meta.get(META_KEY)
-        if isinstance(value, str) and len(value) == 36:
+        if isinstance(value, str) and len(value) == UUID_TEXT_LENGTH:
             try:
                 return str(UUID(value)).upper()
             except ValueError:
                 pass
     return message.hash.hex()
+
+
+def announce_is_due(last_announce, now):
+    """True when a private message should be preceded by a new announce."""
+    return last_announce is None or now - last_announce >= RESEND_ANNOUNCE_AFTER_S
 
 
 def valid_address(address):
@@ -88,7 +111,7 @@ def exchange_signed_data(sender_noise_key, recipient_noise_key, destination_hash
     return EXCHANGE_CONTEXT + sender_noise_key + recipient_noise_key + destination_hash
 
 
-def exchange_payload(identity, sender_noise_key, recipient_noise_key):
+def sign_exchange(identity, sender_noise_key, recipient_noise_key):
     """The 146-byte exchange v2 that identity sends over the Noise session between both keys."""
     destination_hash = RNS.Destination.hash(identity, "lxmf", "delivery")
     signature = identity.sign(exchange_signed_data(sender_noise_key, recipient_noise_key, destination_hash))
@@ -161,7 +184,7 @@ def remember_exchange(destination_hash, public_key):
     known = RNS.Identity.recall(destination_hash)
     # Keep an announce already heard for this key: it carries the stamp cost.
     if known is None or known.get_public_key() != public_key:
-        marker = RNS.Identity.full_hash(b"meshmo-lxmf-address-exchange" + destination_hash)
+        marker = RNS.Identity.full_hash(EXCHANGE_MARKER + destination_hash)
         RNS.Identity.remember(marker, destination_hash, public_key)
     return destination_hash.hex()
 
@@ -190,7 +213,7 @@ def build_config(options):
         if options.get("debug") is not True:
             raise ValueError("The TCP interface exists in debug builds only")
         port = int(port)
-        if not 1024 <= port <= 65535:
+        if port not in DEBUG_TCP_PORTS:
             raise ValueError("Invalid debug TCP port")
         lines += ["[[Meshmo debug TCP]]", "type = TCPServerInterface", "enabled = Yes",
                   f"listen_ip = {DEBUG_TCP_HOST}", f"listen_port = {port}"]
@@ -201,12 +224,13 @@ def build_config(options):
 
 
 def load_identity(key):
+    """The stored identity, or a new one when key is None."""
     if key is None:
-        return RNS.Identity(), True
+        return RNS.Identity()
     identity = RNS.Identity.from_bytes(bytes(key))
     if identity is None:
         raise ValueError("Stored LXMF identity is invalid")
-    return identity, False
+    return identity
 
 
 class Peer:
@@ -222,12 +246,12 @@ class Peer:
             meshmo_rnode.install_loader(interfaces)
             meshmo_rnode.attach_stream(rnode_link)
 
-        self.identity, self.created = load_identity(identity_key)
+        self.identity = load_identity(identity_key)
         self.callback = callback
-        self.announce_interval = max(30, int(options.get("announce_interval", 900)))
-        self.send_timeout = max(30, int(options.get("send_timeout", 180)))
+        self.announce_interval = max(MIN_ANNOUNCE_INTERVAL_S,
+                                     int(options.get("announce_interval", DEFAULT_ANNOUNCE_INTERVAL_S)))
         self.stopped = threading.Event()
-        self.outbox = ThreadPoolExecutor(max_workers=2)
+        self.outbox = ThreadPoolExecutor(max_workers=SEND_WORKERS)
 
         loglevel = RNS.LOG_INFO if options.get("debug") is True else RNS.LOG_ERROR
         # Reticulum and LXMRouter install signal handlers: construct them on the
@@ -240,6 +264,7 @@ class Peer:
         # Public antenna room (docs/PUBLIC-ROOM-ANTENNA.md), on from the start of the transport.
         self.room = meshmo_room.Room(self.identity, self._room_received)
         self._status = None
+        self.last_announce = None
         self._stats = None
         threading.Thread(target=self._run, daemon=True, name="MeshmoLxmfStatus").start()
 
@@ -263,7 +288,7 @@ class Peer:
         """Our signed exchange v2 for the Noise session between both static keys."""
         if self.stopped.is_set():
             return None
-        return exchange_payload(self.identity, own_noise_key, remote_noise_key)
+        return sign_exchange(self.identity, own_noise_key, remote_noise_key)
 
     def accept_signed_exchange(self, payload, sender_noise_key, own_noise_key):
         """Address (hex) of a valid exchange v2 received over Noise, now reachable, or None."""
@@ -305,6 +330,7 @@ class Peer:
     def announce(self):
         # Without a stamp, Reticulum queues the announce and computes the stamp
         # in the background; it is persisted once found.
+        self.last_announce = time.monotonic()
         self.router.announce(self.local.hash)
 
     def _run(self):
@@ -372,10 +398,10 @@ class Peer:
                 if time.monotonic() > stamp_deadline:
                     self.callback.delivery(message_id, False)
                     return
-                time.sleep(1)
-            deadline = time.monotonic() + self.send_timeout
+                time.sleep(STAMP_POLL_S)
+            deadline = time.monotonic() + SEND_TIMEOUT_S
             next_request = 0
-            interval = 5
+            interval = PATH_REQUEST_FIRST_WAIT_S
             while True:
                 if self.stopped.is_set() or not self.callback.pending(message_id):
                     return
@@ -397,19 +423,20 @@ class Peer:
                     self.callback.delivery(message_id, False)
                     return
                 if now >= next_request:
-                    # Path requests use airtime on LoRa: back off.
                     RNS.Transport.request_path(destination_hash)
                     next_request = now + interval
-                    interval = min(interval * 2, 60)
-                time.sleep(0.5)
+                    interval = min(interval * 2, PATH_REQUEST_MAX_WAIT_S)
+                time.sleep(PATH_POLL_S)
             destination = RNS.Destination(identity, RNS.Destination.OUT, RNS.Destination.SINGLE,
                                           "lxmf", "delivery")
             message = LXMF.LXMessage(destination, self.local, text, fields=wire_fields(message_id),
                                      desired_method=method)
             message.register_delivery_callback(lambda _: self.callback.delivery(message_id, True))
             message.register_failed_callback(lambda _: self.callback.delivery(message_id, False))
-            # A receiver needs our signed announce to verify the first message.
-            self.announce()
+            # A receiver needs our signed announce to verify the first message; repeating it
+            # before every message would double the airtime.
+            if announce_is_due(self.last_announce, time.monotonic()):
+                self.announce()
             self.router.handle_outbound(message)
         except Exception as e:
             RNS.log(f"LXMF send failed: {e}", RNS.LOG_ERROR)

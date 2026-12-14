@@ -12,24 +12,30 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
+/** A back swipe travels at least this many times farther sideways than up or down. */
+private const val HORIZONTAL_RATIO = 1.5f
+/** Where a back swipe may start, from the left edge, and how far it must travel. */
+private val EDGE_WIDTH = 28.dp
+private val BACK_DISTANCE = 80.dp
+
 internal class BrandBackSwipe(startX: Float, edgeWidth: Float, private val slop: Float, private val distance: Float) {
     private var cancelled = startX < 0 || startX > edgeWidth
     private var dragging = false
 
     fun move(x: Float, y: Float, pointers: Int = 1): Boolean {
         if (pointers != 1 || x < -slop || (abs(y) > slop && abs(y) > abs(x))) cancelled = true
-        if (!cancelled && x > slop && x > abs(y) * 1.5f) dragging = true
+        if (!cancelled && x > slop && x > abs(y) * HORIZONTAL_RATIO) dragging = true
         return !cancelled && dragging
     }
 
-    fun release(x: Float, y: Float): Boolean = !cancelled && dragging && x >= distance && x > abs(y) * 1.5f
+    fun release(x: Float, y: Float): Boolean = !cancelled && dragging && x >= distance && x > abs(y) * HORIZONTAL_RATIO
 }
 
 fun Modifier.brandEdgeSwipeBack(enabled: Boolean = true, onBack: () -> Unit): Modifier = composed {
     val callback by rememberUpdatedState(onBack)
     val density = LocalDensity.current
-    val edge = with(density) { 28.dp.toPx() }
-    val distance = with(density) { 80.dp.toPx() }
+    val edge = with(density) { EDGE_WIDTH.toPx() }
+    val distance = with(density) { BACK_DISTANCE.toPx() }
     pointerInput(enabled, edge, distance) {
         if (!enabled) return@pointerInput
         awaitEachGesture {

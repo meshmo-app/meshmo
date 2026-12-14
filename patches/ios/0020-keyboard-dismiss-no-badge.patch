@@ -1,8 +1,8 @@
 diff --git a/bitchat/Views/ContentHeaderView.swift b/bitchat/Views/ContentHeaderView.swift
-index 527e343..8f5fbcd 100644
+index 5c2ab95..6dbf101 100644
 --- a/bitchat/Views/ContentHeaderView.swift
 +++ b/bitchat/Views/ContentHeaderView.swift
-@@ -182,43 +182,7 @@ struct ContentHeaderView: View {
+@@ -182,36 +182,7 @@ struct ContentHeaderView: View {
                      )
                  }
  
@@ -16,20 +16,13 @@ index 527e343..8f5fbcd 100644
 -                    let badgeColor: Color = {
 -                        switch locationChannelsModel.selectedChannel {
 -                        case .mesh:
--                            return palette.secondary
+-                            return Color(hue: 0.60, saturation: 0.85, brightness: 0.82)
 -                        case .location:
 -                            return palette.locationAccent
 -                        }
 -                    }()
 -
--                    Group {
--                        // Passmot: the local room shows a plain globe instead of "#mesh".
--                        if case .mesh = locationChannelsModel.selectedChannel {
--                            Image(systemName: "globe")
--                        } else {
--                            Text(badgeText)
--                        }
--                    }
+-                    Text(badgeText)
 -                        .bitchatFont(size: 14)
 -                        .foregroundColor(badgeColor)
 -                        .lineLimit(headerLineLimit)

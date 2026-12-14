@@ -25,11 +25,14 @@ struct BrandSwipeRow<Content: View>: View {
 
     @State private var offset: CGFloat = 0
     @State private var dragStart: CGFloat?
-    /// Set when a horizontal drag starts; a tap arriving with the same touch is ignored.
+    /// When the last horizontal drag ended; a tap arriving with the same touch is ignored.
     @State private var lastDragEnd = Date.distantPast
 
     private let noteWidth: CGFloat = 92
     private let noteHeight: CGFloat = 66
+    /// A tap this soon after a drag belongs to the drag.
+    private let tapGuard: TimeInterval = 0.3
+    private let settle = Animation.spring(response: 0.3, dampingFraction: 0.85)
     private var leadingWidth: CGFloat { CGFloat(leading.count) * (noteWidth + 4) + 8 }
     private var trailingWidth: CGFloat { CGFloat(trailing.count) * (noteWidth + 4) + 8 }
 
@@ -52,7 +55,7 @@ struct BrandSwipeRow<Content: View>: View {
                 .background(background)
                 .offset(x: offset)
                 .onTapGesture {
-                    guard dragStart == nil, Date().timeIntervalSince(lastDragEnd) > 0.3 else { return }
+                    guard dragStart == nil, Date().timeIntervalSince(lastDragEnd) > tapGuard else { return }
                     if offset != 0 { close() } else { onTap() }
                 }
                 .accessibilityAddTraits(.isButton)
@@ -69,7 +72,7 @@ struct BrandSwipeRow<Content: View>: View {
                             guard dragStart != nil else { return }
                             dragStart = nil
                             lastDragEnd = Date()
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            withAnimation(settle) {
                                 if offset > leadingWidth / 2 {
                                     offset = leadingWidth
                                 } else if offset < -trailingWidth / 2 {
@@ -78,7 +81,11 @@ struct BrandSwipeRow<Content: View>: View {
                                     offset = 0
                                 }
                             }
-                            openRowID = offset == 0 ? (openRowID == rowID ? nil : openRowID) : rowID
+                            if offset != 0 {
+                                openRowID = rowID
+                            } else if openRowID == rowID {
+                                openRowID = nil
+                            }
                         }
                 )
         }
@@ -89,7 +96,7 @@ struct BrandSwipeRow<Content: View>: View {
     }
 
     private func close() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { offset = 0 }
+        withAnimation(settle) { offset = 0 }
         if openRowID == rowID { openRowID = nil }
     }
 

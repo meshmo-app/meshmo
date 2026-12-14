@@ -1,3 +1,4 @@
+import BitLogger
 import Combine
 import Foundation
 
@@ -35,7 +36,10 @@ enum BrandRoomCodec {
     private static let context = Data("meshmo-room-v1".utf8)
     private static let keySize = 64
     private static let signatureSize = 64
-    private static let headerSize = 1 + 16 + 8 + keySize + 1
+    // Version byte, 16-byte id, 8-byte timestamp, public key, nickname length.
+    private static let timestampOffset = 1 + 16
+    private static let keyOffset = timestampOffset + 8
+    private static let headerSize = keyOffset + keySize + 1
 
     struct Decoded: Equatable {
         let id: UUID
@@ -43,11 +47,6 @@ enum BrandRoomCodec {
         let publicKey: Data
         let nickname: String
         let text: String
-    }
-
-    /// Our RNS public key: X25519 then Ed25519, from the 64-byte private identity.
-    static func publicKey(identity: Data) throws -> Data {
-        try BrandRNSIdentity.publicKey(identity)
     }
 
     /// The nickname cut to 24 bytes without splitting a character.
@@ -78,7 +77,7 @@ enum BrandRoomCodec {
 
     static func encode(identity: Data, id: UUID, timestamp: UInt64, nickname: String, text: String) throws -> Data? {
         guard identity.count == 64,
-              let body = body(publicKey: try publicKey(identity: identity), id: id, timestamp: timestamp,
+              let body = body(publicKey: try BrandRNSIdentity.publicKey(identity), id: id, timestamp: timestamp,
                               nickname: nickname, text: text) else { return nil }
         return body + (try BrandRNSIdentity.sign(context + body, identity: identity))
     }
@@ -93,13 +92,13 @@ enum BrandRoomCodec {
         let textEnd = bytes.count - signatureSize
         guard nickLength <= maxNickname, (1...maxText).contains(textEnd - textStart) else { return nil }
         let body = Data(bytes[0..<textEnd])
-        let publicKey = Data(bytes[25..<(25 + keySize)])
+        let publicKey = Data(bytes[keyOffset..<(keyOffset + keySize)])
         guard BrandRNSIdentity.verify(Data(bytes[textEnd...]), for: context + body, publicKey: publicKey),
               let nickname = String(bytes: bytes[headerSize..<textStart], encoding: .utf8),
               let text = String(bytes: bytes[textStart..<textEnd], encoding: .utf8) else { return nil }
         let id = UUID(uuid: (bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8],
                              bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15], bytes[16]))
-        let timestamp = bytes[17..<25].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        let timestamp = bytes[timestampOffset..<keyOffset].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
         return Decoded(id: id, timestamp: timestamp, publicKey: publicKey, nickname: nickname, text: text)
     }
 }
@@ -122,7 +121,7 @@ final class BrandRoom: ObservableObject {
     static let seenCapacity = 1000
     static let shownCapacity = 500
     static let noticeDuration: TimeInterval = 5
-    private static let shortAddress = 4
+    private static let shortAddressLength = 4
 
     /// What the composer may do with a text, in Android's order (MeshmoRoomRules.Gate).
     enum Gate: Equatable { case ready, offline, preparing, empty, tooLong, command, wait }
@@ -142,6 +141,10 @@ final class BrandRoom: ObservableObject {
     var identity: Data?
     private let sendPacket: (Data) -> Void
     private var keychain: BrandMeshKeychain?
+    /// False until the stored item has been read: nothing is saved over a Keychain item that
+    /// could not be read. The blocked keys and their notes are two items.
+    private var storedBlocksLoaded = false
+    private var storedNotesLoaded = false
     private var seen: [String] = []
     private var seenSet: Set<String> = []
     private var authorTimes: [Data: [Date]] = [:]
@@ -179,7 +182,7 @@ final class BrandRoom: ObservableObject {
             ![Unicode.GeneralCategory.control, .format].contains($0.properties.generalCategory)
         }
         let clean = String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
-        let short = String(address.prefix(shortAddress))
+        let short = String(address.prefix(shortAddressLength))
         if clean.isEmpty { return short }
         let lowered = clean.lowercased()
         let taken = ([ownNickname ?? ""] + contactNames).map { $0.lowercased() }.filter { !$0.isEmpty }
@@ -195,7 +198,7 @@ final class BrandRoom: ObservableObject {
 
     /// Names a room nickname must not pass for: our favorites and the people in Bluetooth range.
     static func contactNames() -> [String] {
-        let nearby = (BrandMesh.shared.transport.eventDelegate as? ChatViewModel)?.meshService.getPeerNicknames().values
+        let nearby = BrandMesh.shared.chatViewModel?.meshService.getPeerNicknames().values
         return FavoritesPersistenceService.shared.favorites.values.map(\.peerNickname) + (nearby.map(Array.init) ?? [])
     }
 
@@ -206,12 +209,36 @@ final class BrandRoom: ObservableObject {
 
     func attach(_ keychain: BrandMeshKeychain) {
         self.keychain = keychain
-        blocked = Set(((try? keychain.roomBlocked()) ?? []).compactMap { Data(hexString: $0) })
-        var notes: [Data: BrandAntennaBlockNote] = [:]
-        for (hex, note) in (try? keychain.roomBlockedNotes()) ?? [:] {
-            if let key = Data(hexString: hex), blocked.contains(key) { notes[key] = note }
+        blocked = []
+        blockedNotes = [:]
+        storedBlocksLoaded = false
+        storedNotesLoaded = false
+        loadStoredBlocks()
+    }
+
+    /// Adds the stored blocks, then their notes, to the ones in memory, once each. After a
+    /// Keychain read error the stored item stays as it is and the next block or unblock
+    /// reads it again.
+    private func loadStoredBlocks() {
+        guard let keychain else { return }
+        do {
+            if !storedBlocksLoaded {
+                blocked.formUnion(try keychain.roomBlocked().compactMap { Data(hexString: $0) })
+                // Messages that arrived while the stored blocks were unknown.
+                if messages.contains(where: { blocked.contains($0.publicKey) }) {
+                    messages.removeAll { blocked.contains($0.publicKey) }
+                }
+                storedBlocksLoaded = true
+            }
+            if !storedNotesLoaded {
+                for (hex, note) in try keychain.roomBlockedNotes() {
+                    if let key = Data(hexString: hex), blocked.contains(key), blockedNotes[key] == nil { blockedNotes[key] = note }
+                }
+                storedNotesLoaded = true
+            }
+        } catch {
+            SecureLogger.error("Blocked room authors not read: \(error)", category: .session)
         }
-        blockedNotes = notes
     }
 
     /// The blocked key behind an LXMF address, if its owner is blocked.
@@ -261,7 +288,7 @@ final class BrandRoom: ObservableObject {
         guard let data = try? BrandRoomCodec.encode(identity: identity, id: id,
                                                     timestamp: UInt64(now.timeIntervalSince1970 * 1000),
                                                     nickname: nickname, text: trimmed),
-              let publicKey = try? BrandRoomCodec.publicKey(identity: identity) else {
+              let publicKey = try? BrandRNSIdentity.publicKey(identity) else {
             notice = .failed
             return gate
         }
@@ -295,6 +322,7 @@ final class BrandRoom: ObservableObject {
     /// Hides this author's messages, now and later, in the room and by antenna in private.
     /// The note keeps the name shown at that moment for the blocked people screen.
     func block(_ publicKey: Data, note: BrandAntennaBlockNote? = nil) {
+        loadStoredBlocks()
         blocked.insert(publicKey)
         if let note { blockedNotes[publicKey] = note }
         messages.removeAll { $0.publicKey == publicKey }
@@ -303,14 +331,24 @@ final class BrandRoom: ObservableObject {
 
     /// Shows this author's messages again from now on; the ones hidden while blocked stay gone.
     func unblock(_ publicKey: Data) {
+        loadStoredBlocks()
         guard blocked.remove(publicKey) != nil else { return }
         blockedNotes.removeValue(forKey: publicKey)
         saveBlocked()
     }
 
     private func saveBlocked() {
-        try? keychain?.saveRoomBlocked(blocked.map { $0.hexEncodedString() }.sorted())
-        try? keychain?.saveRoomBlockedNotes(Dictionary(uniqueKeysWithValues: blockedNotes.map { ($0.key.hexEncodedString(), $0.value) }))
+        guard let keychain else { return }
+        do {
+            if storedBlocksLoaded {
+                try keychain.saveRoomBlocked(blocked.map { $0.hexEncodedString() }.sorted())
+            }
+            if storedNotesLoaded {
+                try keychain.saveRoomBlockedNotes(Dictionary(uniqueKeysWithValues: blockedNotes.map { ($0.key.hexEncodedString(), $0.value) }))
+            }
+        } catch {
+            SecureLogger.error("Blocked room authors not saved: \(error)", category: .session)
+        }
     }
 
     /// Panic wipe: the blocked keys go with the other Keychain items.
@@ -338,12 +376,10 @@ final class BrandRoom: ObservableObject {
         }
     }
 
-    @discardableResult
-    private func remember(_ id: String) -> Bool {
-        guard seenSet.insert(id).inserted else { return false }
+    private func remember(_ id: String) {
+        guard seenSet.insert(id).inserted else { return }
         seen.append(id)
         if seen.count > Self.seenCapacity { seenSet.remove(seen.removeFirst()) }
-        return true
     }
 
     #if DEBUG

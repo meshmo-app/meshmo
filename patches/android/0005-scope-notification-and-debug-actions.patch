@@ -1,3 +1,5 @@
+diff --git a/app/src/debug/AndroidManifest.xml b/app/src/debug/AndroidManifest.xml
+index e84ea5d..1eb939a 100644
 --- a/app/src/debug/AndroidManifest.xml
 +++ b/app/src/debug/AndroidManifest.xml
 @@ -12,7 +12,7 @@
@@ -9,9 +11,11 @@
              </intent-filter>
          </receiver>
      </application>
+diff --git a/app/src/debug/java/com/bitchat/android/testhook/TestHookReceiver.kt b/app/src/debug/java/com/bitchat/android/testhook/TestHookReceiver.kt
+index 3f549d5..ba99e5b 100644
 --- a/app/src/debug/java/com/bitchat/android/testhook/TestHookReceiver.kt
 +++ b/app/src/debug/java/com/bitchat/android/testhook/TestHookReceiver.kt
-@@ -23,7 +23,7 @@
+@@ -23,7 +23,7 @@ class TestHookReceiver : BroadcastReceiver() {
  
      companion object {
          const val TAG = "TestHook"
@@ -20,9 +24,11 @@
          private const val DEFAULT_OVERALL_TIMEOUT_MS = 180_000L
      }
  
+diff --git a/app/src/main/java/com/bitchat/android/ui/NotificationManager.kt b/app/src/main/java/com/bitchat/android/ui/NotificationManager.kt
+index 2b77075..4be96b3 100644
 --- a/app/src/main/java/com/bitchat/android/ui/NotificationManager.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/NotificationManager.kt
-@@ -60,9 +60,9 @@
+@@ -60,9 +60,9 @@ class NotificationManager(
          const val EXTRA_SENDER_NICKNAME = "sender_nickname"
          const val EXTRA_GEOHASH = "geohash"
          const val ACTION_REPLY_TO_CONVERSATION =

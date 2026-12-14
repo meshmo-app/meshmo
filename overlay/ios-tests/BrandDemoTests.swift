@@ -1,3 +1,5 @@
+// The demo mode only exists in Debug builds, and so do its tests.
+#if DEBUG
 import BitFoundation
 import CoreBluetooth
 import XCTest
@@ -89,3 +91,4 @@ final class BrandDemoTests: XCTestCase {
         if case .none = transport.getNoiseSessionState(for: karim) {} else { XCTFail("Karim is out of range") }
     }
 }
+#endif

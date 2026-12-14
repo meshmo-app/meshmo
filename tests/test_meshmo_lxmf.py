@@ -5,7 +5,9 @@ Needs rns 1.6.2 and lxmf 1.3.2 (no network, no Reticulum instance):
 """
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "overlay/android/python"))
@@ -13,7 +15,6 @@ sys.path.insert(0, str(ROOT / "overlay/android/python"))
 import LXMF  # noqa: E402
 import RNS  # noqa: E402
 import meshmo_lxmf as lxmf  # noqa: E402
-import meshmo_rnode as rnode  # noqa: E402
 
 # Shared vector, also in docs/LXMF-ADDRESS-EXCHANGE.md and in the Kotlin tests.
 VECTOR_PRIVATE_KEY = bytes(range(64))
@@ -36,7 +37,7 @@ class ExchangeV2(unittest.TestCase):
         self.identity = RNS.Identity.from_bytes(VECTOR_PRIVATE_KEY)
 
     def test_shared_vector_is_reproduced_byte_for_byte(self):
-        payload = lxmf.exchange_payload(self.identity, VECTOR_SENDER_NOISE, VECTOR_RECIPIENT_NOISE)
+        payload = lxmf.sign_exchange(self.identity, VECTOR_SENDER_NOISE, VECTOR_RECIPIENT_NOISE)
         self.assertEqual(len(payload), 146)
         self.assertEqual(lxmf.EXCHANGE_LENGTH, 146)
         self.assertEqual(payload.hex(), VECTOR_PAYLOAD)
@@ -78,7 +79,7 @@ class ExchangeV2(unittest.TestCase):
     def test_fresh_identity_round_trip(self):
         identity = RNS.Identity()
         own, remote = RNS.Identity.get_random_hash() * 2, RNS.Identity.get_random_hash() * 2
-        payload = lxmf.exchange_payload(identity, own, remote)
+        payload = lxmf.sign_exchange(identity, own, remote)
         checked = lxmf.exchange_verify(payload, own, remote)
         self.assertEqual(checked[0], RNS.Destination.hash(identity, "lxmf", "delivery"))
         self.assertEqual(checked[1], identity.get_public_key())
@@ -91,6 +92,13 @@ class ReceivedTime(unittest.TestCase):
         self.assertEqual(lxmf.received_time_ms(1_900_000_000, now), now)
         for bad in (float("nan"), float("inf"), -1, 0, None, "x"):
             self.assertEqual(lxmf.received_time_ms(bad, now), now, bad)
+
+
+class AnnounceBeforeMessage(unittest.TestCase):
+    def test_a_recent_announce_is_not_repeated(self):
+        self.assertTrue(lxmf.announce_is_due(None, 10.0), "Never announced yet")
+        self.assertFalse(lxmf.announce_is_due(1000.0, 1000.0 + lxmf.RESEND_ANNOUNCE_AFTER_S - 1))
+        self.assertTrue(lxmf.announce_is_due(1000.0, 1000.0 + lxmf.RESEND_ANNOUNCE_AFTER_S))
 
 
 class DeliveryMethod(unittest.TestCase):
@@ -112,40 +120,87 @@ class DeliveryMethod(unittest.TestCase):
         self.assertEqual(seen, {True, False})
 
 
-class AirtimeLimits(unittest.TestCase):
-    def test_both_echoes_are_required(self):
-        self.assertTrue(rnode.airtime_limits_confirmed(10.0, 25.0))
-        for long_limit, short_limit in ((None, 25.0), (10.0, None), (None, None), (100.0, 25.0),
-                                        (10.0, 100.0), (25.0, 10.0), (9.99, 25.0)):
-            self.assertFalse(rnode.airtime_limits_confirmed(long_limit, short_limit), (long_limit, short_limit))
+class MessageId(unittest.TestCase):
+    HASH = bytes(range(32))
+    ID = "11111111-2222-3333-4444-555555555555"
 
-    def test_validation_fails_closed_without_the_echoes(self):
-        upstream = rnode.RNodeInterface.validateRadioState
-        rnode.RNodeInterface.validateRadioState = lambda self: True
-        self.addCleanup(setattr, rnode.RNodeInterface, "validateRadioState", upstream)
-        wait = rnode.AIRTIME_ECHO_WAIT_S
-        rnode.AIRTIME_ECHO_WAIT_S = 0.1
-        self.addCleanup(setattr, rnode, "AIRTIME_ECHO_WAIT_S", wait)
+    def message(self, fields):
+        return SimpleNamespace(fields=fields, hash=self.HASH)
 
-        def interface(long_limit, short_limit):
-            radio = object.__new__(rnode.MeshmoRNodeInterface)
-            radio.txpower, radio.r_txpower = 22, 22
-            radio.r_lt_alock, radio.r_st_alock = long_limit, short_limit
-            radio.name = "test"
-            return radio
+    def test_id_travels_in_the_meta_field_in_uppercase(self):
+        self.assertEqual(lxmf.wire_fields(self.ID), {LXMF.FIELD_CUSTOM_META: {lxmf.META_KEY: self.ID}})
+        self.assertEqual(lxmf.wire_fields("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+                         {LXMF.FIELD_CUSTOM_META: {lxmf.META_KEY: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"}})
+        with self.assertRaises(ValueError):
+            lxmf.wire_fields("not a uuid")
 
-        self.assertTrue(interface(10.0, 25.0).validateRadioState())
-        self.assertFalse(interface(None, None).validateRadioState())
-        self.assertFalse(interface(10.0, None).validateRadioState())
-        self.assertFalse(interface(100.0, 25.0).validateRadioState())
+    def test_received_id_is_read_back(self):
+        self.assertEqual(lxmf.received_id(self.message(lxmf.wire_fields(self.ID))), self.ID)
+        lowercase = {LXMF.FIELD_CUSTOM_META: {lxmf.META_KEY: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}}
+        self.assertEqual(lxmf.received_id(self.message(lowercase)), "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")
 
-    def test_profile_must_ask_for_the_required_limits(self):
-        profile = {"frequency": 869525000, "bandwidth": 250000, "txpower": 22, "spreadingfactor": 11,
-                   "codingrate": 5, "airtime_limit_long": 10.0, "airtime_limit_short": 25.0}
-        self.assertEqual(rnode.check_radio(profile)["airtime_limit_long"], 10.0)
-        for key, value in (("airtime_limit_long", 50.0), ("airtime_limit_short", 100.0)):
+    def test_anything_else_falls_back_to_the_message_hash(self):
+        for fields in ({}, None, [], "text", 7, {LXMF.FIELD_CUSTOM_META: "text"},
+                       {LXMF.FIELD_CUSTOM_META: {lxmf.META_KEY: 7}},
+                       {LXMF.FIELD_CUSTOM_META: {lxmf.META_KEY: "z" * 36}},
+                       {LXMF.FIELD_CUSTOM_META: {lxmf.META_KEY: self.ID[:-1]}}):
+            self.assertEqual(lxmf.received_id(self.message(fields)), self.HASH.hex(), fields)
+
+
+class Address(unittest.TestCase):
+    def test_only_32_lowercase_hex_digits(self):
+        self.assertTrue(lxmf.valid_address(VECTOR_ADDRESS))
+        for address in (VECTOR_ADDRESS.upper(), VECTOR_ADDRESS[:-1], VECTOR_ADDRESS + "0", "g" * 32,
+                        "aabbccdd aabbccdd aabbccdd aabbcc", "", None, bytes.fromhex(VECTOR_ADDRESS)):
+            self.assertFalse(lxmf.valid_address(address), address)
+
+
+class Configuration(unittest.TestCase):
+    RADIO = {"frequency": 869525000, "bandwidth": 250000, "txpower": 22, "spreadingfactor": 11,
+             "codingrate": 5, "airtime_limit_long": 10.0, "airtime_limit_short": 25.0}
+
+    def test_no_interface_and_no_transport_by_default(self):
+        self.assertEqual(lxmf.build_config({}), (
+            "[reticulum]\nshare_instance = No\nenable_transport = No\npanic_on_interface_error = No\n"
+            "[stamps]\ndestination_value = 23.5\n[interfaces]\n"))
+
+    def test_tcp_interface_exists_in_debug_builds_only(self):
+        for options in ({"debug_tcp_port": 42424}, {"debug": False, "debug_tcp_port": 42424},
+                        {"debug": "true", "debug_tcp_port": 42424}):
             with self.assertRaises(ValueError):
-                rnode.check_radio({**profile, key: value})
+                lxmf.build_config(options)
+        config = lxmf.build_config({"debug": True, "debug_tcp_port": 42424})
+        self.assertIn("type = TCPServerInterface\nenabled = Yes\nlisten_ip = 127.0.0.1\nlisten_port = 42424\n", config)
+
+    def test_debug_port_must_be_unprivileged(self):
+        for port in (0, 80, 1023, 65536):
+            with self.assertRaises(ValueError):
+                lxmf.build_config({"debug": True, "debug_tcp_port": port})
+        for port in (1024, 65535):
+            self.assertIn(f"listen_port = {port}\n", lxmf.build_config({"debug": True, "debug_tcp_port": port}))
+
+    def test_radio_profile_becomes_the_radio_interface(self):
+        config = lxmf.build_config({"rnode": self.RADIO})
+        self.assertIn("[[Meshmo RNode]]\ntype = MeshmoRNodeInterface\n", config)
+        self.assertIn("txpower = 22\n", config)
+        self.assertNotIn("TCPServerInterface", config)
+        with self.assertRaises(ValueError):
+            lxmf.build_config({"rnode": {**self.RADIO, "txpower": 23}})
+
+
+class StoredIdentity(unittest.TestCase):
+    def test_stored_key_gives_the_same_identity(self):
+        identity = lxmf.load_identity(VECTOR_PRIVATE_KEY)
+        self.assertEqual(identity.get_public_key().hex(), VECTOR_PUBLIC_KEY)
+        self.assertEqual(RNS.Destination.hash(identity, "lxmf", "delivery").hex(), VECTOR_ADDRESS)
+
+    def test_no_key_gives_a_new_identity(self):
+        self.assertNotEqual(lxmf.load_identity(None).get_private_key(), lxmf.load_identity(None).get_private_key())
+
+    def test_invalid_key_is_refused(self):
+        # Reticulum logs the refusal as an error.
+        with mock.patch.object(RNS, "loglevel", RNS.LOG_NONE), self.assertRaises(ValueError):
+            lxmf.load_identity(b"short")
 
 
 if __name__ == "__main__":

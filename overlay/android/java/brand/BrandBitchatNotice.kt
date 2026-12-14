@@ -1,10 +1,7 @@
 package com.bitchat.android.brand
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -26,9 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -37,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bitchat.android.R
 
 private const val BITCHAT_PACKAGE = "com.bitchat.droid"
@@ -61,7 +57,7 @@ fun BrandBitchatNoticeCard(modifier: Modifier = Modifier) {
     }
     if (!visible) return
 
-    val rust = Color(0xFF9C4F1D)
+    val rust = BrandPalette.Rust
     val colors = MaterialTheme.colorScheme
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -74,7 +70,7 @@ fun BrandBitchatNoticeCard(modifier: Modifier = Modifier) {
     ) {
         Text(
             stringResource(R.string.brand_bitchat_notice_title),
-            color = if (colors.background.luminanceIsDark()) Color(0xFFF3A46B) else rust,
+            color = if (brandIsDark()) BrandPalette.Apricot else rust,
             fontSize = 16.sp,
             fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.semantics { heading() },
@@ -83,7 +79,7 @@ fun BrandBitchatNoticeCard(modifier: Modifier = Modifier) {
         Text(stringResource(R.string.brand_bitchat_notice_fix), color = colors.onSurfaceVariant, fontSize = 15.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
             Button(
-                onClick = { openBitchatSettings(context) },
+                onClick = { openSystemSettings(context, BrandSystemSettings.APP_DETAILS, packageName = BITCHAT_PACKAGE) },
                 colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
             ) {
@@ -101,8 +97,6 @@ fun BrandBitchatNoticeCard(modifier: Modifier = Modifier) {
         }
     }
 }
-
-private fun Color.luminanceIsDark(): Boolean = (0.299f * red + 0.587f * green + 0.114f * blue) < 0.5f
 
 private fun shouldShow(context: Context): Boolean {
     val snoozedUntil = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(SNOOZED_UNTIL, 0L)
@@ -124,9 +118,3 @@ private fun isBitchatInstalled(context: Context): Boolean =
     } catch (_: PackageManager.NameNotFoundException) {
         false
     }
-
-private fun openBitchatSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", BITCHAT_PACKAGE, null))
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { context.startActivity(intent) }
-}

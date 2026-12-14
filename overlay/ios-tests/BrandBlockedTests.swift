@@ -1,5 +1,6 @@
 import BitFoundation
 import Foundation
+import Security
 import XCTest
 @testable import bitchat
 
@@ -176,5 +177,47 @@ final class BrandBlockedTests: XCTestCase {
 
         keychain.destroy()
         XCTAssertTrue(try keychain.roomBlockedNotes().isEmpty, "The panic wipe removes the notes")
+    }
+
+    func testUnreadableStoredBlocksAreNeverReplaced() throws {
+        let service = "app.meshmo.tests.blocked.\(UUID().uuidString)"
+        let keychain = BrandMeshKeychain(service: service)
+        defer { keychain.destroy() }
+        let item: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: "passmot.room-blocked.v1",
+        ]
+        func stored() -> Data? {
+            var result: AnyObject?
+            let query = item.merging([kSecReturnData as String: true]) { _, new in new }
+            guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+            return result as? Data
+        }
+        let unreadable = Data("not json".utf8)
+        let unreadableItem = item.merging([kSecValueData as String: unreadable]) { _, new in new }
+        XCTAssertEqual(SecItemAdd(unreadableItem as CFDictionary, nil), errSecSuccess)
+
+        let room = BrandRoom(sendPacket: { _ in })
+        room.attach(keychain)
+        XCTAssertTrue(room.blocked.isEmpty)
+        room.block(lea, note: BrandAntennaBlockNote(name: "Léa", fromConversation: false))
+        XCTAssertEqual(room.blocked, [lea], "The block holds in memory")
+        XCTAssertEqual(stored(), unreadable, "A read error never leads to a replacement")
+        XCTAssertTrue(try keychain.roomBlockedNotes().isEmpty, "Nor to a note beside a list that was not saved")
+
+        // Once the item reads again, the people it lists are blocked beside the ones blocked meanwhile.
+        XCTAssertEqual(SecItemDelete(item as CFDictionary), errSecSuccess)
+        try keychain.saveRoomBlocked([old.hexEncodedString()])
+        room.unblock(anonymous)
+        XCTAssertEqual(room.blocked, [lea, old], "Read again, even when the unblock itself changes nothing")
+        room.block(anonymous)
+        XCTAssertEqual(try Set(keychain.roomBlocked()), Set([lea, old, anonymous].map { $0.hexEncodedString() }))
+        XCTAssertEqual(try keychain.roomBlockedNotes(), [lea.hexEncodedString(): BrandAntennaBlockNote(name: "Léa", fromConversation: false)])
+
+        room.unblock(old)
+        let reloaded = BrandRoom(sendPacket: { _ in })
+        reloaded.attach(keychain)
+        XCTAssertEqual(reloaded.blocked, [lea, anonymous])
     }
 }

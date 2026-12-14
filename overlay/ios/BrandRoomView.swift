@@ -19,7 +19,7 @@ struct BrandRoomView: View {
     /// Ticks once a second while the 30 s spacing runs.
     @State private var now = Date()
 
-    private var online: Bool { mesh.radioState == "online" }
+    private var online: Bool { mesh.isRadioOnline }
 
     private var addressReady: Bool {
         if case .running = mesh.status { return true }
@@ -53,21 +53,8 @@ struct BrandRoomView: View {
         .background(BrandColor.page.ignoresSafeArea())
         .sheet(item: $selected) { message in
             BrandRoomActions(message: message, name: name(of: message), onDone: { selected = nil },
-                             onWritePrivately: {
-                                 switch try? mesh.openScanned(message.address) {
-                                 case .conversation(let peerID):
-                                     selected = nil
-                                     openConversation(peerID)
-                                     return nil
-                                 case .linked(let name): return name
-                                 case nil: return nil
-                                 }
-                             },
-                             onBlock: {
-                                 room.block(message.publicKey, note: BrandAntennaBlockNote(
-                                     name: BrandAntennaBlock.noteName(message.nickname), fromConversation: false))
-                                 selected = nil
-                             })
+                             onWritePrivately: { writePrivately(to: message) },
+                             onBlock: { block(message) })
         }
         .task(id: room.notice) {
             guard room.notice != nil else { return }
@@ -82,7 +69,25 @@ struct BrandRoomView: View {
             }
             now = Date()
         }
+    }
 
+    /// Opens the private conversation with the author, or returns the name of the Bluetooth
+    /// contact their address already belongs to.
+    private func writePrivately(to message: BrandRoomMessage) -> String? {
+        switch try? mesh.openScanned(message.address) {
+        case .conversation(let peerID):
+            selected = nil
+            openConversation(peerID)
+            return nil
+        case .linked(let name): return name
+        case nil: return nil
+        }
+    }
+
+    private func block(_ message: BrandRoomMessage) {
+        room.block(message.publicKey, note: BrandAntennaBlockNote(
+            name: BrandAntennaBlock.noteName(message.nickname), fromConversation: false))
+        selected = nil
     }
 
     private var header: some View {
@@ -256,7 +261,7 @@ private struct BrandRoomActions: View {
                 action(icon: "antenna.radiowaves.left.and.right", title: "brand.far_room.write_private",
                        hint: "brand.far_room.write_private_hint") { linkedName = onWritePrivately() }
                 if let linkedName {
-                    Text(verbatim: String(format: String(localized: "brand.lxmf.address_linked", table: "Brand"), linkedName))
+                    Text(verbatim: String.brandFormat("brand.lxmf.address_linked", linkedName))
                         .font(.brand(size: 13, weight: .semibold))
                         .foregroundColor(BrandColor.rust)
                         .fixedSize(horizontal: false, vertical: true)

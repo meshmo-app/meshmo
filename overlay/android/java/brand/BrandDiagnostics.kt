@@ -10,21 +10,18 @@ import android.location.LocationManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.Icon
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,10 +30,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
@@ -68,23 +69,41 @@ private fun readBrandRadio(context: Context): BrandRadioSnapshot {
         location != null && LocationManagerCompat.isLocationEnabled(location))
 }
 
+/** A page of the phone's settings the app sends people to. */
+internal enum class BrandSystemSettings { BLUETOOTH, LOCATION, APP_DETAILS }
+
 /**
- * Observes OS settings and existing peer counts; never starts a second BLE scanner.
- * [antennaLinked] adds the long-range line, which opens the antenna screen like the
- * "Antenna" button of the details.
+ * Opens [page]; [packageName] is the app whose page [BrandSystemSettings.APP_DETAILS] shows.
+ * A phone that lacks the page ignores the tap. [newTask] opens it outside the app's own task.
  */
+internal fun openSystemSettings(
+    context: Context,
+    page: BrandSystemSettings,
+    packageName: String = context.packageName,
+    newTask: Boolean = true,
+) {
+    val intent = when (page) {
+        BrandSystemSettings.BLUETOOTH -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+        BrandSystemSettings.LOCATION -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+        BrandSystemSettings.APP_DETAILS ->
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+    }
+    if (newTask) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
+}
+
+/** Calls [onChange] when the screen resumes and when Bluetooth or location is switched. */
 @Composable
-fun BrandDiagnosticsCard(peerCount: Int, antennaLinked: Boolean = false, onOpenAntenna: (() -> Unit)? = null) {
+internal fun RadioSettingsEffect(onChange: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    var snapshot by remember { mutableStateOf(readBrandRadio(context)) }
-    var expanded by remember { mutableStateOf(false) }
+    val currentOnChange by rememberUpdatedState(onChange)
     DisposableEffect(context, owner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) snapshot = readBrandRadio(context)
+            if (event == Lifecycle.Event.ON_RESUME) currentOnChange()
         }
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) { snapshot = readBrandRadio(context) }
+            override fun onReceive(context: Context, intent: Intent) = currentOnChange()
         }
         owner.lifecycle.addObserver(observer)
         val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply {
@@ -96,6 +115,19 @@ fun BrandDiagnosticsCard(peerCount: Int, antennaLinked: Boolean = false, onOpenA
             context.unregisterReceiver(receiver)
         }
     }
+}
+
+/**
+ * Observes OS settings and existing peer counts; never starts a second BLE scanner.
+ * [antennaLinked] adds the long-range line, which opens the antenna screen like the
+ * "Antenna" button of the details.
+ */
+@Composable
+fun BrandDiagnosticsCard(peerCount: Int, antennaLinked: Boolean = false, onOpenAntenna: (() -> Unit)? = null) {
+    val context = LocalContext.current
+    var snapshot by remember { mutableStateOf(readBrandRadio(context)) }
+    var expanded by remember { mutableStateOf(false) }
+    RadioSettingsEffect { snapshot = readBrandRadio(context) }
     val state = brandRadioState(snapshot.available, snapshot.authorized, snapshot.enabled, snapshot.locationEnabled, peerCount)
     val (title, help) = when (state) {
         BrandRadioState.UNAVAILABLE -> R.string.brand_diagnostic_unavailable to R.string.brand_diagnostic_unavailable_help
@@ -145,12 +177,14 @@ fun BrandDiagnosticsCard(peerCount: Int, antennaLinked: Boolean = false, onOpenA
                 Text(stringResource(R.string.brand_bitchat_notice_body))
                 Text(stringResource(R.string.brand_bitchat_notice_fix))
                 TextButton(onClick = {
-                    val action = when (state) {
-                        BrandRadioState.OFF -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
-                        BrandRadioState.LOCATION_OFF -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
-                        else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                    }
-                    context.startActivity(action.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    openSystemSettings(
+                        context,
+                        when (state) {
+                            BrandRadioState.OFF -> BrandSystemSettings.BLUETOOTH
+                            BrandRadioState.LOCATION_OFF -> BrandSystemSettings.LOCATION
+                            else -> BrandSystemSettings.APP_DETAILS
+                        },
+                    )
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.brand_diagnostic_settings))
                 }

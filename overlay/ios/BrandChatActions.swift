@@ -40,8 +40,7 @@ struct BrandChatActions: ViewModifier {
                 titleVisibility: .visible
             ) {
                 Button(String(localized: "brand.action.delete", table: "Brand"), role: .destructive) {
-                    if pinned.isPinned(key) { pinned.toggle(key) }
-                    peerListModel.brandDeleteChat(with: peerID)
+                    peerListModel.brandDeleteChatAndPin(with: peerID, pinned: pinned)
                 }
                 Button(String(localized: "brand.menu.cancel", table: "Brand"), role: .cancel) {}
             }
@@ -52,4 +51,18 @@ extension View {
     func brandChatActions(peerID: PeerID, hasUnread: Bool) -> some View {
         modifier(BrandChatActions(peerID: peerID, hasUnread: hasUnread))
     }
+}
+
+extension PeerListModel {
+    /// Deletes the conversation with this person; a deleted conversation does not stay pinned.
+    func brandDeleteChatAndPin(with peerID: PeerID, pinned: BrandPinnedChats) {
+        let key = brandIdentityKey(for: peerID)
+        if pinned.isPinned(key) { pinned.toggle(key) }
+        brandDeleteChat(with: peerID)
+    }
+}
+
+extension BitchatMessage {
+    /// A line bitchat itself wrote into the conversation, not a person.
+    var brandIsSystem: Bool { sender == "system" }
 }

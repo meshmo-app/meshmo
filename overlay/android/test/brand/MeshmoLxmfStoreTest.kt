@@ -131,6 +131,39 @@ class MeshmoLxmfStoreTest {
     }
 
     @Test
+    fun `routes reach the store once delivered, and only the Bluetooth route of upstream counts`() {
+        val keys = store()
+        keys.updateRoutes(mapOf("old" to "b:1"), emptyList())
+        MeshmoRoutes.forget()
+        try {
+            MeshmoRoutes.attach { keys }
+            // attach() reads the store on its own thread: wait until the stored route is back.
+            val deadline = System.currentTimeMillis() + 5_000
+            while ("old" !in MeshmoRoutes.records.value && System.currentTimeMillis() < deadline) Thread.sleep(10)
+            assertEquals(MeshmoRouteRecord(bluetooth = true), MeshmoRoutes.records.value["old"])
+
+            MeshmoRoutes.routed("mesh", MeshmoRoutes.MESH_ROUTE)
+            MeshmoRoutes.routed("nostr", "NOSTR")
+            MeshmoRoutes.antennaQueued("pending")
+            MeshmoRoutes.antennaQueued("antenna")
+            MeshmoRoutes.antennaResult("antenna", delivered = true, alreadyDelivered = false)
+            MeshmoRoutes.receivedByAntenna("received")
+            assertEquals(setOf("old", "mesh", "pending", "antenna", "received"), MeshmoRoutes.records.value.keys)
+        } finally {
+            // forget() returns once the writes queued before it have landed.
+            MeshmoRoutes.forget()
+        }
+        assertTrue(MeshmoRoutes.records.value.isEmpty())
+        val byAntenna = MeshmoRouteRecord(antenna = MeshmoRouteRecord.Antenna.DELIVERED)
+        val byBluetooth = MeshmoRouteRecord(bluetooth = true)
+        // A route still pending is not worth keeping across restarts.
+        assertEquals(
+            mapOf("old" to byBluetooth, "mesh" to byBluetooth, "antenna" to byAntenna, "received" to byAntenna),
+            store().routes().mapValues { MeshmoRouteRules.decode(it.value) },
+        )
+    }
+
+    @Test
     fun `scanned keys are kept only while their address is linked`() {
         val keys = store()
         val key = ByteArray(64) { (it + 1).toByte() }

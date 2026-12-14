@@ -1,4 +1,5 @@
 diff --git a/bitchat/App/AppRuntime.swift b/bitchat/App/AppRuntime.swift
+index d33b465..9d756c5 100644
 --- a/bitchat/App/AppRuntime.swift
 +++ b/bitchat/App/AppRuntime.swift
 @@ -51,7 +51,19 @@ final class AppRuntime: ObservableObject {
@@ -80,6 +81,7 @@ diff --git a/bitchat/App/AppRuntime.swift b/bitchat/App/AppRuntime.swift
          case .background:
              record(.scenePhaseChanged(.background))
 diff --git a/bitchat/BitchatApp.swift b/bitchat/BitchatApp.swift
+index a244c76..829ec39 100644
 --- a/bitchat/BitchatApp.swift
 +++ b/bitchat/BitchatApp.swift
 @@ -63,7 +63,7 @@ struct BitchatApp: App {

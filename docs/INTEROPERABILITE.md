@@ -6,23 +6,30 @@ Sur iOS, la configuration Debug de bitchat utilise un UUID Bluetooth de test (`�
 
 ## Ce qui est verrouillé
 
-`scripts/verify.py` refuse toute différence hors de la liste autorisée. `scripts/protocol_inventory.py` compare octet par octet les fichiers des dossiers suivants au commit upstream :
+`scripts/verify.py` refuse toute différence hors de la liste autorisée. Avec `scripts/protocol_inventory.py`, il compare octet par octet les fichiers des dossiers suivants au commit upstream :
 
-- Android : `protocol/`, `crypto/`, `noise/`, `mesh/`, `nostr/`, `sync/`, `services/`, `wifiaware/`
+- Android : `protocol/`, `crypto/`, `noise/`, `mesh/`, `nostr/`, `sync/`, `services/`, `wifi-aware/`, `identity/`, `net/`, `model/`
 - iOS : `Noise/`, `Protocols/`, `Nostr/`, `Sync/`, `Services/`
 
-Exceptions contrôlées :
+Exceptions contrôlées par empreinte avant et après patch (`patches/<plateforme>/*-reviewed-hashes.json`) :
 
 - Android, `BluetoothGattServerManager.kt` et `BluetoothGattClientManager.kt` (patch `0008`). Upstream récupère l'advertiser et le scanner Bluetooth une seule fois, à la construction. Si Bluetooth n'est pas encore prêt à ce moment, l'app reste muette jusqu'au redémarrage. Le patch les récupère à chaque démarrage. Les empreintes avant et après sont fixées dans `patches/android/0008-reviewed-hashes.json`. Aucun UUID ni format ne change.
 - Android, `MessageRouter.kt` et `BluetoothMeshService.kt` (patch `0028`). Un DM en attente conserve son identifiant lors des nouvelles tentatives Bluetooth. La file prend en compte l’accusé authentifié du destinataire. Les empreintes des 2 fichiers figurent dans `patches/android/0028-reviewed-hashes.json`.
-- iOS, `KeychainManager.swift` : raccordement du service de trousseau à `BrandConfig`.
+- Android, `MessageHandler.kt` et `BluetoothMeshService.kt` (patch `0030`). Un texte clair Noise de type `0xFA`, l'échange d'adresse LXMF, est remis au code Meshmo avant le décodage `NoisePayload`, et l'adresse part chiffrée par la session Noise en cours. Les autres charges utiles, Noise et Nostr ne changent pas. Pour `BluetoothMeshService.kt`, l'empreinte de départ est celle laissée par le patch `0028`.
+- Android, `ChatViewModel.kt` et `PrivateChatManager.kt` (patch `0029`), hors des dossiers ci-dessus mais fixés par empreinte. Un message privé est d'abord proposé au transport LXMF et ne contourne `MessageRouter` que si la conversation passe uniquement par LXMF. Un message reçu par LXMF est enregistré comme un message reçu par Nostr. L'effacement d'urgence efface aussi les données LXMF. Chaque patch qui touche ces 2 fichiers a son maillon : `0014` (textes des messages système sur les personnes bloquées) puis `0029` pour `PrivateChatManager.kt`, et `0029`, `0031` (route affichée), `0032` (salon par antenne) et `0033` (accès aux listes de blocage) pour `ChatViewModel.kt`.
+- iOS, `KeychainManager.swift` (patch `0001`). Le patch raccorde le service et le groupe de trousseau à l'identité Meshmo, par 2 constantes. Empreintes dans `patches/ios/0001-reviewed-hashes.json`.
+- iOS, `ChatViewModelBootstrapper.swift` (patches `0030` et `0031`), hors des dossiers ci-dessus mais fixé par empreinte, avec un maillon par patch. Le `0030` fait entrer le transport LXMF dans le routeur de messages, après Bluetooth et avant Nostr, et le démarre avec les services. Le `0031` y démarre l'échange d'adresse.
+- iOS, `BLENoisePacketHandler.swift` et `BLEService.swift` (patch `0031`). Même interception du type `0xFA` que sur Android, lecture seule de la clé statique du pair et de la nôtre pour la signature, envoi par le chiffrement de session existant.
+- iOS, `SecureIdentityStateManager.swift` (patch `0033`), hors des dossiers ci-dessus mais fixé par empreinte. Une lecture de la liste des identités bloquées, sans écriture.
+
+Aucun fichier de ces dossiers n'est modifié sans empreinte, sur Android comme sur iOS.
 
 Restent aussi inchangés : les QR `bitchat://verify`, les identifiants Nostr `bitchat1:`, les domaines cryptographiques, les UUID de découverte et les liens internes `bitchat://user` et `bitchat://geohash`.
 
 ## Tests automatisés
 
-1. `python3 -B -m unittest discover -s tests -v` : renommage des textes sans toucher aux identifiants techniques.
-2. `scripts/verify.py <android|ios> <source>` : différences autorisées, identité, empreintes.
+1. `python3 -B -m unittest discover -s tests -v` : renommage des textes sans toucher aux identifiants techniques, formats de l'échange d'adresse LXMF et du salon par antenne (avec `rns` 1.6.2 et `lxmf` 1.3.2 installés).
+2. `scripts/verify.py <android|ios> <source>` : différences autorisées, fichiers de protocole inchangés, identité, empreintes.
 3. `scripts/test-android.sh <source>` : classes ciblées, dont `MessageRouterTest` (reprise des DM en attente), `BinaryProtocolTest`, `PacketPayloadLimitsWireContractTest`, `NoiseExternalVectorTest` (vecteurs Cacophony/Noise-C), `PacketRelayManagerTest`, la politique APK et `BluetoothHandleLifecycleTest`. Les 5 tests de ce dernier échouent sur upstream et passent avec le patch.
 4. iOS, sur simulateur : `PacketsTests`, `PacketPayloadCapInteropTests`, `NoiseProtocolTests`, `VerificationServiceTests`, `NostrProtocolTests`.
 

@@ -1,6 +1,8 @@
+diff --git a/app/src/main/java/com/bitchat/android/util/ApkDownloadSource.kt b/app/src/main/java/com/bitchat/android/util/ApkDownloadSource.kt
+index 14a872f..c244570 100644
 --- a/app/src/main/java/com/bitchat/android/util/ApkDownloadSource.kt
 +++ b/app/src/main/java/com/bitchat/android/util/ApkDownloadSource.kt
-@@ -43,20 +43,8 @@
+@@ -43,20 +43,8 @@ data class ApkDownloadSource(
  internal object DefaultApkDownloadSources {
      const val GITHUB_ID = "github-releases"
  
@@ -23,9 +25,19 @@
  }
  
  /**
+diff --git a/app/src/main/java/com/bitchat/android/util/GitHubReleaseClient.kt b/app/src/main/java/com/bitchat/android/util/GitHubReleaseClient.kt
+index d00122d..fcdc75b 100644
 --- a/app/src/main/java/com/bitchat/android/util/GitHubReleaseClient.kt
 +++ b/app/src/main/java/com/bitchat/android/util/GitHubReleaseClient.kt
-@@ -83,6 +83,10 @@
+@@ -27,6 +27,7 @@ internal interface LatestReleaseProvider {
+ internal class GitHubReleaseClient(
+     context: Context,
+     private val apiUrl: String = GITHUB_API_URL,
++    private val releasesEnabled: Boolean = DefaultApkDownloadSources.all.isNotEmpty(),
+     private val nowMillis: () -> Long = System::currentTimeMillis,
+     private val routedClient: () -> OkHttpProvider.RoutedClient = OkHttpProvider::routedHttpClient,
+     private val awaitRoute: suspend () -> Boolean = {
+@@ -83,6 +84,10 @@ internal class GitHubReleaseClient(
      private val mutex = Mutex()
  
      override suspend fun latestRelease(): Result<ReleaseSnapshot> = withContext(Dispatchers.IO) {
@@ -36,3 +48,39 @@
          mutex.withLock {
              val cached = readCache()
              val now = nowMillis()
+diff --git a/app/src/test/kotlin/com/bitchat/android/util/ApkDownloadSourceTest.kt b/app/src/test/kotlin/com/bitchat/android/util/ApkDownloadSourceTest.kt
+index e14a968..2696868 100644
+--- a/app/src/test/kotlin/com/bitchat/android/util/ApkDownloadSourceTest.kt
++++ b/app/src/test/kotlin/com/bitchat/android/util/ApkDownloadSourceTest.kt
+@@ -22,17 +22,8 @@ class ApkDownloadSourceTest {
+     private val now = 1_700_000_000_000L
+ 
+     @Test
+-    fun `default source downloads the stable latest universal asset directly`() {
+-        assertEquals(
+-            "https://github.com/permissionlesstech/bitchat-android/releases/latest/" +
+-                "download/bitchat-android-universal.apk",
+-            DefaultApkDownloadSources.all.single().latestApkUrls.first()
+-        )
+-        assertEquals(
+-            "https://github.com/permissionlesstech/bitchat-android/releases/latest/" +
+-                "download/app-universal-release.apk",
+-            DefaultApkDownloadSources.all.single().latestApkUrls[1]
+-        )
++    fun `no remote APK download source is configured`() {
++        assertTrue(DefaultApkDownloadSources.all.isEmpty())
+     }
+ 
+     @Test
+diff --git a/app/src/test/kotlin/com/bitchat/android/util/GitHubReleaseClientTest.kt b/app/src/test/kotlin/com/bitchat/android/util/GitHubReleaseClientTest.kt
+index 6377752..983ca5e 100644
+--- a/app/src/test/kotlin/com/bitchat/android/util/GitHubReleaseClientTest.kt
++++ b/app/src/test/kotlin/com/bitchat/android/util/GitHubReleaseClientTest.kt
+@@ -182,6 +182,7 @@ class GitHubReleaseClientTest {
+ 
+     private fun client() = GitHubReleaseClient(
+         context = context,
++        releasesEnabled = true,
+         apiUrl = server.url("/releases/latest").toString(),
+         nowMillis = { nowMillis },
+         routedClient = {

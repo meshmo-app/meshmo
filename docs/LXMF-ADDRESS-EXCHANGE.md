@@ -77,7 +77,7 @@ L'écran Antenne montre ce code (« Montrer mon code ») et le lit (« Scanner u
 
 - `overlay/android/java/brand/MeshmoLxmfExchange.kt` : format, QR, règle « une fois par génération », envoi et réception.
 - `overlay/android/java/brand/BrandAntenna.kt` et `MeshmoLxmf.acceptScanned` : écrans du code QR et rattachement d'une adresse scannée.
-- `overlay/android/python/meshmo_lxmf.py` : `exchange_payload` (signature), `exchange_verify`, `exchange_matches`, `remember_exchange`, `Peer.exchange_payload`, `Peer.accept_signed_exchange`, `Peer.accept_exchange` (QR et salon).
+- `overlay/android/python/meshmo_lxmf.py` : `sign_exchange` (signature), `exchange_verify`, `exchange_matches`, `remember_exchange`, `Peer.exchange_payload`, `Peer.accept_signed_exchange`, `Peer.accept_exchange` (QR et salon).
 - `patches/android/0030-lxmf-address-exchange.patch` : interception de `0xFA` dans `mesh/MessageHandler.kt` et envoi de texte clair déjà encodé dans `mesh/BluetoothMeshService.kt`. Empreintes revues dans `0030-reviewed-hashes.json`.
 
 ## Limites

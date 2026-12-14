@@ -1,5 +1,5 @@
 diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetViews.swift
-index 0c455d4..944ae78 100644
+index 9fff3ad..3ba6888 100644
 --- a/bitchat/Views/ContentSheetViews.swift
 +++ b/bitchat/Views/ContentSheetViews.swift
 @@ -424,16 +424,8 @@ private struct ContentPeopleListView: View {

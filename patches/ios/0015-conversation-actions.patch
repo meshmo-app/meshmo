@@ -1,11 +1,11 @@
 diff --git a/bitchat/App/PeerListModel.swift b/bitchat/App/PeerListModel.swift
-index ac45702..39a354b 100644
+index ac45702..ca91f81 100644
 --- a/bitchat/App/PeerListModel.swift
 +++ b/bitchat/App/PeerListModel.swift
-@@ -317,6 +317,38 @@ final class PeerListModel: ObservableObject {
-     /// mirrored under both an ephemeral and a stable peer ID collapse to
-     /// one row per identity (newest activity wins), matching how the
-     /// private-chat coordinators consolidate on open.
+@@ -312,6 +312,38 @@ final class PeerListModel: ObservableObject {
+         if self.allChatRows != allChatRows { self.allChatRows = allChatRows }
+     }
+ 
 +    // MARK: - Passmot conversation actions (Brand/BrandPeopleList.swift, Brand/BrandHome.swift)
 +
 +    /// One key per person across their ephemeral and stable chat mirrors.
@@ -38,6 +38,6 @@ index ac45702..39a354b 100644
 +        }
 +    }
 +
-     private func buildRecentChatRows(
-         meshRows: [MeshPeerRow],
-         geohashPeople: [GeohashPersonRow]
+     /// Direct conversations with people absent from the rosters above:
+     /// the offline passerby DM, the geoDM from a channel since left. Rows
+     /// mirrored under both an ephemeral and a stable peer ID collapse to

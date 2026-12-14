@@ -25,7 +25,7 @@ STRING_RE = re.compile(r'<string\s+name="([^"]+)"([^>]*)>(.*?)</string>', re.S)
 NAME_RE = re.compile(r'(?:(?<=\\n)|(?<![\w./@-]))[Bb]it[Cc]hat(?![\w:/-]|\.\w)')
 USERS_RE = re.compile(r'(?<![\w./@-])bitchatters\b')
 FORMAT_RE = re.compile(r'%[0-9$.*-]*[a-zA-Z]')
-COPY = json.loads((Path(__file__).resolve().parents[1] / 'overlay/android/copy.json').read_text(encoding='utf-8'))
+COPY_PATH = Path(__file__).resolve().parents[1] / 'overlay/android/copy.json'
 
 
 def brand(text: str, name: str, users: str | None) -> str:
@@ -44,10 +44,11 @@ def main() -> int:
         "values-fr": safe(os.environ.get("BRAND_USERS_FR", "")),
     }
     default = {key: text for key, _, text in STRING_RE.findall((src / "values/strings.xml").read_text(encoding="utf-8"))} if (src / "values/strings.xml").exists() else {}
+    copy_by_dir = json.loads(COPY_PATH.read_text(encoding="utf-8"))
     total = 0
     for f in sorted(src.glob("values*/strings.xml")):
         overrides = []
-        copy = COPY.get(f.parent.name, {})
+        copy = copy_by_dir.get(f.parent.name, {})
         for key, attrs, text in STRING_RE.findall(f.read_text(encoding="utf-8")):
             # Legal attributions stay verbatim. Technical tokens are excluded by NAME_RE.
             if any(word in key.lower() for word in ('license', 'copyright', 'credit', 'attribution')):

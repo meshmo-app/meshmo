@@ -23,7 +23,7 @@ struct BrandGlass<S: Shape>: ViewModifier {
         content
             .background(shape.fill(.ultraThinMaterial))
             .overlay(shape.stroke(Color.brandAdaptive(light: Color.white.opacity(0.7), dark: Color.white.opacity(0.12)), lineWidth: 1))
-            .shadow(color: Color(red: 16/255, green: 44/255, blue: 35/255).opacity(0.14), radius: 7, y: 4)
+            .shadow(color: BrandColor.ink.opacity(0.14), radius: 7, y: 4)
     }
 }
 
@@ -34,7 +34,7 @@ struct BrandComposerAction: ViewModifier {
     func body(content: Content) -> some View {
         content
             .font(.brand(size: 18, weight: .semibold))
-            .foregroundColor(Color(red: 246/255, green: 243/255, blue: 236/255))
+            .foregroundColor(BrandColor.ivory)
             .frame(width: 44, height: 44)
             .background(Circle().fill(color))
             .contentShape(Circle())

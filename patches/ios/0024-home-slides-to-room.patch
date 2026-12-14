@@ -1,43 +1,21 @@
-diff --git a/bitchat/Views/ContentHeaderView.swift b/bitchat/Views/ContentHeaderView.swift
-index 89b3357..62d008d 100644
---- a/bitchat/Views/ContentHeaderView.swift
-+++ b/bitchat/Views/ContentHeaderView.swift
-@@ -50,7 +50,7 @@ struct ContentHeaderView: View {
-                     return nil
-                 }(),
-                 inRange: peerListModel.reachableMeshPeerCount + bridgeService.bridgedPeerCount,
--                onBack: { BrandHomeState.shared.isPresented = true },
-+                onBack: { BrandHomeState.shared.returnHome() },
-                 onSelectRoom: { appChromeModel.isLocationChannelsSheetPresented = true }
-             )
- 
 diff --git a/bitchat/Views/ContentView.swift b/bitchat/Views/ContentView.swift
-index 540e2c8..b5b4832 100644
+index b5ceb8c..7d93625 100644
 --- a/bitchat/Views/ContentView.swift
 +++ b/bitchat/Views/ContentView.swift
-@@ -230,10 +230,20 @@ struct ContentView: View {
+@@ -230,6 +230,12 @@ struct ContentView: View {
  
      var body: some View {
          mainContent
 +            // Passmot: the room comes in from the right as home slides away (Brand/BrandHome.swift),
 +            // and a swipe from the left edge leads back home.
 +            .offset(x: brandHome.roomShift * 120)
-+            .simultaneousGesture(
-+                DragGesture(minimumDistance: 15).onEnded { value in
-+                    if !brandHome.isPresented, value.startLocation.x < 24, value.translation.width > 80 {
-+                        brandHome.returnHome()
-+                    }
-+                }
-+            )
++            .brandEdgeSwipeBack(enabled: !brandHome.isPresented) {
++                brandHome.returnHome()
++            }
              .overlay {
                  if brandHome.isPresented {
                      BrandHomeView(
--                        onOpenRoom: { brandHome.isPresented = false },
-+                        onOpenRoom: { brandHome.openRoom() },
-                         onOpenChat: { peerID in
-                             peerListModel.startConversation(with: peerID)
-                             showSidebar = true
-@@ -241,6 +251,7 @@ struct ContentView: View {
+@@ -241,6 +247,7 @@ struct ContentView: View {
                          onWrite: { showSidebar = true },
                          onOpenSettings: { appChromeModel.presentAppInfo() }
                      )

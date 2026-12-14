@@ -33,7 +33,6 @@ class MeshmoAntennaTest {
         val uart = UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
         val other = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
         assertEquals(uart, MeshmoAntennaRules.UART_SERVICE)
-        assertEquals(MeshmoRNodeLink.SERVICE, MeshmoAntennaRules.UART_SERVICE)
         assertTrue(MeshmoAntennaRules.isAntenna(null, listOf(other, uart)))
         assertTrue(MeshmoAntennaRules.isAntenna("RNode 3F2A", emptyList()))
         assertFalse(MeshmoAntennaRules.isAntenna("Headphones", listOf(other)))

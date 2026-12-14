@@ -1,14 +1,15 @@
 diff --git a/app/src/main/java/com/bitchat/android/onboarding/PermissionExplanationScreen.kt b/app/src/main/java/com/bitchat/android/onboarding/PermissionExplanationScreen.kt
-index 42cba66..6d1b9e7 100644
+index 42cba66..376b916 100644
 --- a/app/src/main/java/com/bitchat/android/onboarding/PermissionExplanationScreen.kt
 +++ b/app/src/main/java/com/bitchat/android/onboarding/PermissionExplanationScreen.kt
-@@ -36,6 +36,10 @@ fun PermissionExplanationScreen(
+@@ -36,6 +36,11 @@ fun PermissionExplanationScreen(
      permissionCategories: List<PermissionCategory>,
      onContinue: () -> Unit
  ) {
 +    // Passmot: three-step welcome (brand/BrandWelcome.kt) calling the same onContinue,
 +    // so the onboarding state machine and permission requests stay upstream.
 +    com.bitchat.android.brand.BrandOnboarding(modifier, onContinue)
++    // "if (true)" leaves the upstream body below untouched, without an unreachable-code warning.
 +    if (true) return
      val colorScheme = MaterialTheme.colorScheme
      val scrollState = rememberScrollState()

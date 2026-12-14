@@ -1,16 +1,3 @@
-diff --git a/bitchat/BitchatApp.swift b/bitchat/BitchatApp.swift
-index 7533e47..61cfd0e 100644
---- a/bitchat/BitchatApp.swift
-+++ b/bitchat/BitchatApp.swift
-@@ -33,6 +33,8 @@ struct BitchatApp: App {
-     var body: some Scene {
-         WindowGroup {
-             ContentView()
-+                // Passmot: the ivory paper design is light-only for now.
-+                .preferredColorScheme(.light)
-                 .environment(\.appTheme, AppTheme(rawValue: appThemeRawValue) ?? .matrix)
-                 .environmentObject(runtime.publicChatModel)
-                 .environmentObject(runtime.privateInboxModel)
 diff --git a/bitchat/Views/Components/MeshEmptyStateView.swift b/bitchat/Views/Components/MeshEmptyStateView.swift
 index 4b4fe26..aad3076 100644
 --- a/bitchat/Views/Components/MeshEmptyStateView.swift

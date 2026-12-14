@@ -1,13 +1,11 @@
 diff --git a/bitchat/BitchatApp.swift b/bitchat/BitchatApp.swift
-index 70e2c1e..ce6c973 100644
+index 3ec62e3..a244c76 100644
 --- a/bitchat/BitchatApp.swift
 +++ b/bitchat/BitchatApp.swift
-@@ -42,8 +42,8 @@ struct BitchatApp: App {
+@@ -42,6 +42,8 @@ struct BitchatApp: App {
      var body: some Scene {
          WindowGroup {
              ContentView()
--                // Passmot: the ivory paper design is light-only for now.
--                .preferredColorScheme(.light)
 +                // Passmot: light, dark (graphite) or the phone's choice, set in Passmot's settings.
 +                .modifier(BrandAppearanceModifier())
                  .environment(\.appTheme, AppTheme(rawValue: appThemeRawValue) ?? .matrix)

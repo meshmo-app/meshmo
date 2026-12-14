@@ -146,7 +146,7 @@ private fun AttachTile(icon: ImageVector, title: String, modifier: Modifier, onC
             .padding(vertical = 14.dp, horizontal = 6.dp),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp).background(colors.primary, CircleShape)) {
-            Icon(icon, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFF3A46B), modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = null, tint = BrandPalette.Apricot, modifier = Modifier.size(22.dp))
         }
         Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
     }

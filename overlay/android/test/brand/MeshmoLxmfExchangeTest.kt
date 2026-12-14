@@ -212,6 +212,36 @@ class MeshmoLxmfExchangeTest {
     }
 
     @Test
+    fun `a scanned address opens its own conversation, or names the contact that has it`() {
+        val keys = store()
+        MeshmoLxmf.store = keys
+        MeshmoLxmf.links = null
+        try {
+            val conversation = "lxmf_$addressHex"
+            assertEquals(MeshmoLxmf.Scan.Open(conversation), MeshmoLxmf.acceptScanned(context, address))
+            assertEquals(mapOf(conversation to addressHex), keys.links())
+            assertArrayEquals(unhex(publicKeyHex), keys.scannedKeys().getValue(addressHex))
+            // Scanned again: the same conversation.
+            assertEquals(MeshmoLxmf.Scan.Open(conversation), MeshmoLxmf.acceptScanned(context, address))
+
+            // An address a Bluetooth contact already has is named, never opened in its place.
+            val otherKey = ByteArray(64) { (it + 1).toByte() }
+            val other = MeshmoLxmfAddress(MeshmoLxmfAddressCodec.deliveryHash(otherKey), otherKey)
+            val alice = contact(1)
+            assertEquals(MeshmoLxmfLinks.Bound.STORED, MeshmoLxmf.links(context).bindExchange(alice, other.hex, keep = true))
+            assertEquals(MeshmoLxmf.Scan.LinkedTo(alice), MeshmoLxmf.acceptScanned(context, other))
+            assertNull(keys.address("lxmf_${other.hex}"))
+
+            // A hash that does not belong to the key is refused.
+            val forged = MeshmoLxmfAddress(unhex(addressHex), otherKey)
+            assertEquals(MeshmoLxmf.Scan.Refused, MeshmoLxmf.acceptScanned(context, forged))
+        } finally {
+            MeshmoLxmf.store = null
+            MeshmoLxmf.links = null
+        }
+    }
+
+    @Test
     fun `QR form parses and validates`() {
         val qr = MeshmoLxmfAddressCodec.qr(address)
         assertEquals("meshmo://lxmf?d=$addressHex&k=$publicKeyHex", qr)

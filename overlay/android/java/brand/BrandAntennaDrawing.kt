@@ -23,12 +23,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-private val AntennaForest = Color(0xFF174B3C)
-private val AntennaApricot = Color(0xFFF3A46B)
-private val AntennaIvory = Color(0xFFF6F3EC)
-private val AntennaInk = Color(0xFF102C23)
 
-// Mast, head and two waves, from the approved mockup (viewBox 24 x 24, stroked).
+// Mast, head and two waves (viewBox 24 x 24, stroked).
 private const val ICON_MAST = "M12 22V11"
 private const val ICON_HEAD = "M12 6a2 2 0 1 0 0 4a2 2 0 1 0 0 -4"
 private const val ICON_WAVES = "M7.8 12.2a6 6 0 0 1 0 -8.4M16.2 3.8a6 6 0 0 1 0 8.4"
@@ -72,20 +68,20 @@ internal fun BrandAntennaDrawing(description: String, modifier: Modifier = Modif
     ) {
         scale(size.width / 320f, pivot = Offset.Zero) {
             // Phone and its screen.
-            drawRoundRect(AntennaForest, Offset(30f, 40f), Size(54f, 100f), CornerRadius(10f))
-            drawRoundRect(AntennaIvory, Offset(38f, 52f), Size(38f, 66f), CornerRadius(4f))
+            drawRoundRect(BrandPalette.Forest, Offset(30f, 40f), Size(54f, 100f), CornerRadius(10f))
+            drawRoundRect(BrandPalette.Ivory, Offset(38f, 52f), Size(38f, 66f), CornerRadius(4f))
             // Bluetooth link.
             drawLine(
-                AntennaForest, Offset(94f, 90f), Offset(128f, 90f), strokeWidth = 3f, cap = StrokeCap.Round,
+                BrandPalette.Forest, Offset(94f, 90f), Offset(128f, 90f), strokeWidth = 3f, cap = StrokeCap.Round,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 8f)),
             )
             // Radio box, its display and mast.
-            drawRoundRect(AntennaApricot, Offset(138f, 76f), Size(62f, 64f), CornerRadius(8f))
-            drawRoundRect(AntennaInk, Offset(148f, 88f), Size(42f, 22f), CornerRadius(3f))
-            drawLine(AntennaInk, Offset(184f, 76f), Offset(184f, 22f), strokeWidth = 5f, cap = StrokeCap.Round)
-            drawCircle(AntennaInk, 6f, Offset(184f, 20f))
+            drawRoundRect(BrandPalette.Apricot, Offset(138f, 76f), Size(62f, 64f), CornerRadius(8f))
+            drawRoundRect(BrandPalette.Ink, Offset(148f, 88f), Size(42f, 22f), CornerRadius(3f))
+            drawLine(BrandPalette.Ink, Offset(184f, 76f), Offset(184f, 22f), strokeWidth = 5f, cap = StrokeCap.Round)
+            drawCircle(BrandPalette.Ink, 6f, Offset(184f, 20f))
             // Waves going far.
-            drawPath(waves, AntennaForest, style = Stroke(4f, cap = StrokeCap.Round))
+            drawPath(waves, BrandPalette.Forest, style = Stroke(4f, cap = StrokeCap.Round))
         }
     }
 }

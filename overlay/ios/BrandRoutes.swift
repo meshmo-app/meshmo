@@ -1,4 +1,5 @@
 import BitFoundation
+import BitLogger
 import Combine
 import Foundation
 
@@ -79,6 +80,9 @@ final class BrandRoutes: ObservableObject {
 
     private var order: [String] = []
     private var store: BrandMeshKeychain?
+    /// False until the stored routes have been read: nothing is saved over a Keychain item
+    /// that could not be read.
+    private var storedRoutesLoaded = false
 
     init() {}
 
@@ -86,12 +90,29 @@ final class BrandRoutes: ObservableObject {
     func attach(_ keychain: BrandMeshKeychain) {
         guard store == nil else { return }
         store = keychain
-        for (id, code) in (try? keychain.routes()) ?? [:] {
+        loadStoredRoutes()
+    }
+
+    /// Adds the stored routes to the ones in memory, as the oldest. After a Keychain read
+    /// error the stored item stays as it is and the next change reads it again.
+    private func loadStoredRoutes() {
+        guard let store, !storedRoutesLoaded else { return }
+        let stored: [String: String]
+        do {
+            stored = try store.routes()
+        } catch {
+            SecureLogger.error("Delivery routes not read: \(error)", category: .session)
+            return
+        }
+        var restored: [String] = []
+        for (id, code) in stored {
             guard let record = BrandRouteRules.decode(code), records[id] == nil else { continue }
             records[id] = record
-            order.append(id)
+            restored.append(id)
         }
+        order.insert(contentsOf: restored, at: 0)
         trim()
+        storedRoutesLoaded = true
     }
 
     /// Whether the latest exchange with this conversation went by antenna, whichever of its
@@ -125,6 +146,7 @@ final class BrandRoutes: ObservableObject {
         order.removeAll()
         antennaPeers.removeAll()
         store = nil
+        storedRoutesLoaded = false
     }
 
     private func change(_ id: String, _ update: (inout BrandRouteRecord) -> Void) {
@@ -147,7 +169,12 @@ final class BrandRoutes: ObservableObject {
     }
 
     private func persist() {
-        guard let store else { return }
-        try? store.saveRoutes(records.compactMapValues(BrandRouteRules.encode))
+        loadStoredRoutes()
+        guard let store, storedRoutesLoaded else { return }
+        do {
+            try store.saveRoutes(records.compactMapValues(BrandRouteRules.encode))
+        } catch {
+            SecureLogger.error("Delivery routes not saved: \(error)", category: .session)
+        }
     }
 }

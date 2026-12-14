@@ -1,8 +1,8 @@
 diff --git a/app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt b/app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt
-index 8aae6de..cff8ed9 100644
+index 24fa7cb..28c61b0 100644
 --- a/app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt
 +++ b/app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt
-@@ -1230,6 +1230,38 @@ class BluetoothMeshService(private val context: Context) : TransportBridgeServic
+@@ -1218,6 +1218,38 @@ class BluetoothMeshService(private val context: Context) : TransportBridgeServic
          }
      }
      
@@ -42,7 +42,7 @@ index 8aae6de..cff8ed9 100644
       * Send broadcast announce with TLV-encoded identity announcement - exactly like iOS
       */
 diff --git a/app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt b/app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt
-index 9434fc6..26adeda 100644
+index ce6b9d4..6f074e7 100644
 --- a/app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt
 +++ b/app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt
 @@ -81,6 +81,12 @@ class MessageHandler(private val myPeerID: String, private val appContext: andro

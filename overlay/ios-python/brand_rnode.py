@@ -29,8 +29,6 @@ CMD_DETECT = 0x08
 CMD_ST_ALOCK = 0x0B
 CMD_LT_ALOCK = 0x0C
 CMD_READY = 0x0F
-CMD_STAT_RSSI = 0x23
-CMD_STAT_SNR = 0x24
 CMD_STAT_CHTM = 0x25
 CMD_STAT_BAT = 0x27
 CMD_ERROR = 0x90
@@ -57,7 +55,24 @@ FREQUENCY_TOLERANCE_HZ = 100
 # Without CMD_READY for this long, the next packet goes anyway: an antenna that never
 # answers must not block the interface.
 READY_TIMEOUT = 15.0
+READY_CHECK_INTERVAL = 1.0
 QUEUE_LIMIT = 32
+
+# Largest packet Reticulum exchanges with an RNode, as in its own RNodeInterface.
+HW_MTU = 508
+# Longest frame the decoder keeps: the command byte and one packet, with room to spare.
+MAX_FRAME_LENGTH = 1024
+# CMD_STAT_BAT carries the battery state, then its charge in percent.
+BATTERY_STATS_LENGTH = 2
+MAX_BATTERY_PERCENT = 100
+# CMD_STAT_CHTM carries 11 bytes; the third and fourth are the long-window airtime.
+CHANNEL_STATS_LENGTH = 11
+LONG_AIRTIME = slice(2, 4)
+# The RNode protocol carries airtime figures as hundredths of a percent.
+AIRTIME_UNITS_PER_PERCENT = 100
+# Battery and airtime before the antenna has reported them.
+NO_BATTERY = -1
+NO_STATS = (NO_BATTERY, -1.0)
 
 
 def radio_settings(requested=None):
@@ -79,8 +94,7 @@ def frame(command, payload=b""):
 class KISSDecoder:
     """Turns a byte stream into (command, payload) frames, whatever the chunking."""
 
-    def __init__(self, limit=1024):
-        self.limit = limit
+    def __init__(self):
         self.reset()
 
     def reset(self):
@@ -92,7 +106,8 @@ class KISSDecoder:
         frames = []
         for byte in data:
             if byte == FEND:
-                if self.in_frame and self.buffer:
+                # A frame that ends inside an escape sequence has lost a byte: it is dropped.
+                if self.in_frame and self.buffer and not self.escaped:
                     frames.append((self.buffer[0], bytes(self.buffer[1:])))
                 self.buffer = bytearray()
                 self.in_frame = True
@@ -111,14 +126,14 @@ class KISSDecoder:
                 self.escaped = True
             else:
                 self.buffer.append(byte)
-            if len(self.buffer) > self.limit:
+            if len(self.buffer) > MAX_FRAME_LENGTH:
                 self.reset()
         return frames
 
 
 def airtime_lock(percent):
     """An airtime limit as the RNode protocol carries it: hundredths of a percent."""
-    return int(round(percent * 100))
+    return int(round(percent * AIRTIME_UNITS_PER_PERCENT))
 
 
 def configuration_frames(settings):
@@ -136,22 +151,23 @@ def configuration_frames(settings):
 
 
 class RNodeBLEInterface(Interface):
-    HW_MTU = 508
     DEFAULT_IFAC_SIZE = 8
 
     def __init__(self, write, on_state, settings=None, on_stats=None):
         super().__init__()
+        # Interface.__init__ leaves HW_MTU empty, and Reticulum measures every packet it
+        # receives against it.
+        self.HW_MTU = HW_MTU
         self.name = "RNode over Bluetooth"
         self.owner = RNS.Transport
         self.IN = True
-        self.OUT = False
         self.online = False
         self.write = write
         self.on_state = on_state
         # Battery percent and long-window airtime percent, -1 until the antenna reports them
         # (as Reticulum's RNodeInterface reads CMD_STAT_BAT and CMD_STAT_CHTM). Display only.
         self.on_stats = on_stats
-        self.stats = (-1, -1.0)
+        self.stats = NO_STATS
         self.settings = radio_settings(settings)
         sf, bw, cr = self.settings["spreading_factor"], self.settings["bandwidth"], self.settings["coding_rate"]
         self.bitrate = sf * (4 / cr) / (2 ** sf / bw)
@@ -159,8 +175,6 @@ class RNodeBLEInterface(Interface):
         self.reported = {}
         self.detected = False
         self.connected = False
-        self.r_stat_rssi = None
-        self.r_stat_snr = None
         self.lock = threading.Lock()
         self.ready = True
         self.ready_since = 0.0
@@ -173,7 +187,7 @@ class RNodeBLEInterface(Interface):
             self.online = False
             self.detected = False
             self.reported = {}
-            self.stats = (-1, -1.0)
+            self.stats = NO_STATS
             self.decoder.reset()
             self._reset_flow()
         self.on_state("configuring", None)
@@ -220,16 +234,13 @@ class RNodeBLEInterface(Interface):
         elif command == CMD_READY:
             self._next_packet()
             return
-        elif command == CMD_STAT_RSSI and len(payload) == 1:
-            self.r_stat_rssi = payload[0] - 157
-        elif command == CMD_STAT_SNR and len(payload) == 1:
-            self.r_stat_snr = int.from_bytes(payload, "big", signed=True) * 0.25
-        elif command == CMD_STAT_BAT and len(payload) == 2:
-            battery = min(payload[1], 100) if payload[0] != BATTERY_STATE_UNKNOWN else -1
+        elif command == CMD_STAT_BAT and len(payload) == BATTERY_STATS_LENGTH:
+            battery = min(payload[1], MAX_BATTERY_PERCENT) if payload[0] != BATTERY_STATE_UNKNOWN else NO_BATTERY
             self._report_stats(battery, self.stats[1])
             return
-        elif command == CMD_STAT_CHTM and len(payload) == 11:
-            self._report_stats(self.stats[0], int.from_bytes(payload[2:4], "big") / 100.0)
+        elif command == CMD_STAT_CHTM and len(payload) == CHANNEL_STATS_LENGTH:
+            airtime = int.from_bytes(payload[LONG_AIRTIME], "big") / AIRTIME_UNITS_PER_PERCENT
+            self._report_stats(self.stats[0], airtime)
             return
         elif command == CMD_ERROR:
             self.on_state("error", f"Antenna error 0x{payload.hex()}")
@@ -264,7 +275,7 @@ class RNodeBLEInterface(Interface):
         if ready:
             self.on_state("online", None)
             # Figures reported while configuring show once the radio is on line.
-            if self.on_stats and self.stats != (-1, -1.0):
+            if self.on_stats and self.stats != NO_STATS:
                 self.on_stats(*self.stats)
 
     def process_outgoing(self, data):
@@ -279,7 +290,7 @@ class RNodeBLEInterface(Interface):
 
     def _flow_watchdog(self):
         while True:
-            time.sleep(1)
+            time.sleep(READY_CHECK_INTERVAL)
             with self.lock:
                 stalled = self.online and not self.ready and time.monotonic() - self.ready_since >= READY_TIMEOUT
             if stalled:

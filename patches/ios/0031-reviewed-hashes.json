@@ -6,5 +6,9 @@
   "bitchat/Services/BLE/BLEService.swift": {
     "upstream_sha256": "e135d554586bfb9b539b39cfbc75fbc763dc1ed0e89edf417e12b100c1a29277",
     "patched_sha256": "0e8538f9bc231c2398a70cb6ed520fea5899130b83e1b803ad0ba4736a951a7a"
+  },
+  "bitchat/ViewModels/ChatViewModelBootstrapper.swift": {
+    "upstream_sha256": "c17dc91f15c27319fa130ab3de6c7a62aa27ca0b02f94506e50b19bb728e2ab7",
+    "patched_sha256": "011d1d86e0b0b77656e5abeb5d79b588abe32ceafc02b486aec12df415ec2a08"
   }
 }

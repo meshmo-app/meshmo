@@ -24,8 +24,6 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
     var onBytes: (@Sendable (Data) -> Void)?
     /// True once both characteristics are ready, false when the link drops.
     var onLinkChange: (@Sendable (Bool) -> Void)?
-    /// Antennas seen while scanning: identifier, advertised name and signal strength (dBm).
-    var onDiscover: (@Sendable (UUID, String?, Int) -> Void)?
     /// Bluetooth state of this app's central manager.
     var onStateChange: (@Sendable (CBManagerState) -> Void)?
 
@@ -38,6 +36,9 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
     private var outgoing: [Data] = []
     private var awaitingWriteResponse = false
     private var wantsScan = false
+    /// Antennas seen while scanning: identifier, advertised name and signal strength (dBm).
+    /// Set and called on the link queue only.
+    private var onDiscover: (@Sendable (UUID, String?, Int) -> Void)?
     /// Waits between 2 failed connections, doubled each time up to a minute.
     private var retryDelay = BrandRNodeLink.firstRetryDelay
     private var retryScheduled = false
@@ -78,8 +79,10 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
         }
     }
 
-    func startScanning() {
+    /// Reports each antenna seen, on the link queue, until `stopScanning`.
+    func startScanning(onDiscover: @escaping @Sendable (UUID, String?, Int) -> Void) {
         queue.async { [self] in
+            self.onDiscover = onDiscover
             wantsScan = true
             if central?.state == .poweredOn { scan() }
         }
@@ -88,6 +91,7 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
     func stopScanning() {
         queue.async { [self] in
             wantsScan = false
+            onDiscover = nil
             central?.stopScan()
         }
     }

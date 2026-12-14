@@ -23,7 +23,7 @@ final class BrandBitchatNotice: ObservableObject {
         isVisible = false
     }
 
-    /// bitchat registers the `bitchat` URL scheme; Passmot declares it in LSApplicationQueriesSchemes.
+    /// bitchat registers the `bitchat` URL scheme; Meshmo declares it in LSApplicationQueriesSchemes.
     private static var isBitchatInstalled: Bool {
         #if os(iOS)
         guard let url = URL(string: "bitchat://") else { return false }
@@ -38,32 +38,26 @@ struct BrandBitchatNoticeCard: View {
     @ObservedObject private var notice = BrandBitchatNotice.shared
     @Environment(\.scenePhase) private var scenePhase
 
-    private let forest = Color(red: 23/255, green: 75/255, blue: 60/255)
-    private let ink = BrandColor.text
-    private let rust = BrandColor.rust
-    private let muted = BrandColor.muted
-    private let ivory = Color(red: 246/255, green: 243/255, blue: 236/255)
-
     var body: some View {
         Group {
             if notice.isVisible {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("brand.bitchat_notice.title", tableName: "Brand")
                         .font(.brand(size: 16, weight: .heavy))
-                        .foregroundColor(rust)
+                        .foregroundColor(BrandColor.rust)
                         .accessibilityAddTraits(.isHeader)
                     Text("brand.bitchat_notice.body", tableName: "Brand")
                         .font(.brand(size: 15))
-                        .foregroundColor(ink)
+                        .foregroundColor(BrandColor.text)
                     Text("brand.bitchat_notice.fix_ios", tableName: "Brand")
                         .font(.brand(size: 15))
-                        .foregroundColor(muted)
+                        .foregroundColor(BrandColor.muted)
                     Button { notice.dismiss() } label: {
                         Text("brand.bitchat_notice.ok", tableName: "Brand")
                             .font(.brand(size: 15, weight: .bold))
-                            .foregroundColor(ivory)
+                            .foregroundColor(BrandColor.ivory)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Capsule().fill(forest))
+                            .background(Capsule().fill(BrandColor.forest))
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 4)
@@ -71,7 +65,7 @@ struct BrandBitchatNoticeCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(14)
                 .background(RoundedRectangle(cornerRadius: 16).fill(BrandColor.card))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(rust.opacity(0.35), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(BrandColor.rust.opacity(0.35), lineWidth: 1))
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 4)

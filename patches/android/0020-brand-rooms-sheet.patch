@@ -1,8 +1,8 @@
 diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
-index 225d566..48fb12d 100644
+index b11e96a..238cee5 100644
 --- a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
-@@ -913,11 +913,11 @@ private fun ChatDialogs(
+@@ -932,11 +932,11 @@ private fun ChatDialogs(
      
      // Location channels sheet
      if (showLocationChannelsSheet) {

@@ -3,6 +3,7 @@ package com.bitchat.android.brand
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.bitchat.android.ui.DataManager
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,7 +32,7 @@ class BrandBlockedTest {
         override fun linked() = store.links().values.toSet()
         override fun addressOf(publicKey: String): String? =
             if (MeshmoRoomRules.isPublicKey(publicKey)) {
-                MeshmoLxmfAddressCodec.hex(MeshmoLxmfAddressCodec.deliveryHash(MeshmoRoomRules.hexBytes(publicKey)))
+                MeshmoLxmfAddressCodec.hex(MeshmoLxmfAddressCodec.deliveryHash(MeshmoLxmfAddressCodec.unhex(publicKey)))
             } else null
         override fun blockRoomAuthor(publicKey: String, nickname: String) =
             store.blockRoomAuthor(publicKey, nickname) && store.blockAddress(addressOf(publicKey)!!)
@@ -160,6 +161,45 @@ class BrandBlockedTest {
         assertTrue(upstream.isGeohashUserBlocked(areaKey))
         assertEquals(mapOf(roomKey to "Lou"), store.blockedRoomAuthors())
         assertEquals(setOf(roomAddress(roomKey), address), store.blockedAddresses())
+    }
+
+    @Test
+    fun `MeshmoLxmf blocks a room author with their address and keeps its own lists in step`() = runBlocking {
+        MeshmoLxmf.store = store
+        MeshmoLxmf.links = null
+        try {
+            // A wipe leaves empty lists in memory, whatever was read into them before.
+            MeshmoLxmf.forgetAll(context)
+            val generation = MeshmoLxmf.blockGeneration.value
+            val roomAddress = MeshmoLxmf.roomAuthorAddress(roomKey)
+            assertEquals(roomAddress(roomKey), roomAddress)
+
+            assertTrue(MeshmoLxmf.blockRoomAuthor(context, roomKey, "Lou"))
+            assertTrue(MeshmoLxmf.isBlocked(context, roomAddress))
+            assertEquals(mapOf(roomKey to "Lou"), store.blockedRoomAuthors())
+            assertEquals(setOf(roomAddress), store.blockedAddresses())
+            // Anything but a public key is refused, and nothing is written.
+            assertFalse(MeshmoLxmf.blockRoomAuthor(context, address, "Lou"))
+            assertEquals(setOf(roomKey), store.blockedRoomAuthors().keys)
+
+            assertTrue(MeshmoLxmf.blockAddress(context, address))
+            assertTrue(MeshmoLxmf.isBlocked(context, address))
+            assertFalse(MeshmoLxmf.blockAddress(context, "not-an-address"))
+
+            // Lifting the author's block lifts the one on their address, and no other.
+            assertTrue(MeshmoLxmf.unblockRoomAuthor(context, roomKey))
+            assertFalse(MeshmoLxmf.isBlocked(context, roomAddress))
+            assertTrue(MeshmoLxmf.isBlocked(context, address))
+            assertTrue(MeshmoLxmf.unblockAddress(context, address))
+            assertFalse(MeshmoLxmf.isBlocked(context, address))
+            assertTrue(store.blockedRoomAuthors().isEmpty())
+            assertTrue(store.blockedAddresses().isEmpty())
+            // Screens read the lists again after a change.
+            assertTrue(MeshmoLxmf.blockGeneration.value > generation)
+        } finally {
+            MeshmoLxmf.store = null
+            MeshmoLxmf.links = null
+        }
     }
 
     @Test

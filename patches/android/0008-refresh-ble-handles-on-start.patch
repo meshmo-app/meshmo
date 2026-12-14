@@ -1,5 +1,5 @@
 diff --git a/app/src/main/java/com/bitchat/android/mesh/BluetoothGattClientManager.kt b/app/src/main/java/com/bitchat/android/mesh/BluetoothGattClientManager.kt
-index d0532022..f85804b8 100644
+index d053202..f85804b 100644
 --- a/app/src/main/java/com/bitchat/android/mesh/BluetoothGattClientManager.kt
 +++ b/app/src/main/java/com/bitchat/android/mesh/BluetoothGattClientManager.kt
 @@ -44,7 +44,7 @@ class BluetoothGattClientManager(
@@ -56,7 +56,7 @@ index d0532022..f85804b8 100644
                  }
              } catch (e: Exception) {
 diff --git a/app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt b/app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt
-index ee35b163..9aee6cd7 100644
+index ee35b16..9aee6cd 100644
 --- a/app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt
 +++ b/app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt
 @@ -41,7 +41,7 @@ class BluetoothGattServerManager(

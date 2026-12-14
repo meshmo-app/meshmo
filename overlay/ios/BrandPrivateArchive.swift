@@ -1,4 +1,5 @@
 import BitFoundation
+import BitLogger
 import Combine
 import CryptoKit
 import Foundation
@@ -25,7 +26,7 @@ final class BrandPrivateArchive {
 
     private let database = BrandHistoryDatabase()
     private weak var store: ConversationStore?
-    private var stablePeerID: (PeerID) -> PeerID? = { _ in nil }
+    var stablePeerID: (PeerID) -> PeerID? = { _ in nil }
     /// Ephemeral → stable mappings seen this session, kept after the peer leaves range.
     private var knownStableIDs: [PeerID: PeerID] = [:]
     private var cancellable: AnyCancellable?
@@ -101,16 +102,24 @@ final class BrandPrivateArchive {
         }
     }
 
-    private func conversationKey(for id: ConversationID) -> String? {
+    /// The saved conversation a store conversation belongs to: the person's stable ID, nil for
+    /// what is not archived (rooms, groups, someone whose stable ID is unknown).
+    func conversationKey(for id: ConversationID) -> String? {
         guard case .direct(let handle) = id else { return nil }
         let peerID = handle.routingPeerID
         guard !peerID.isGroup else { return nil }
-        if peerID.isNoiseKeyHex || peerID.isGeoDM { return peerID.id }
+        if peerID.isNoiseKeyHex || peerID.isGeoDM || Self.isAntennaContact(peerID) { return peerID.id }
         if let stable = stablePeerID(peerID) {
             knownStableIDs[peerID] = stable
             return stable.id
         }
         return knownStableIDs[peerID]?.id
+    }
+
+    /// A conversation that only exists by antenna (`lxmf_<address>`): the address is its identity.
+    private static func isAntennaContact(_ peerID: PeerID) -> Bool {
+        let prefix = BrandLXMFTransport.scannedPrefix
+        return peerID.id.hasPrefix(prefix) && BrandLXMFTransport.isAddress(String(peerID.id.dropFirst(prefix.count)))
     }
 
     private func restore(into store: ConversationStore) {
@@ -147,6 +156,10 @@ final class BrandHistoryDatabase: @unchecked Sendable {
     private let queue = DispatchQueue(label: "passmot.private-history")
     private let cipher: BrandHistoryCipher
     private let storageURL: URL?
+    private var db: OpaquePointer?
+    private var writesSinceGlobalPrune = 0
+    /// One log line per run of failed encryptions, not one per message.
+    private var encryptionFailing = false
 
     init(url: URL? = BrandHistoryDatabase.databaseURL(), cipher: BrandHistoryCipher = BrandHistoryCipher()) {
         self.storageURL = url
@@ -163,8 +176,6 @@ final class BrandHistoryDatabase: @unchecked Sendable {
     deinit {
         if let db { sqlite3_close(db) }
     }
-    private var db: OpaquePointer?
-    private var writesSinceGlobalPrune = 0
 
     func loadAll() -> [SavedConversation] {
         queue.sync {
@@ -175,17 +186,28 @@ final class BrandHistoryDatabase: @unchecked Sendable {
             }
             var payloads: [String: [Data]] = [:]
             var order: [String] = []
+            var unreadable = 0
+            var lastError: Error?
             query(
                 "SELECT message_id, conversation_id, payload_ciphertext FROM private_messages "
                     + "ORDER BY sent_at, arrival_sequence"
             ) { row in
                 let messageID = Self.text(row, 0)
                 let conversationID = Self.text(row, 1)
-                guard let envelope = Self.blob(row, 2),
-                      let plain = try? cipher.decrypt(envelope, associatedData: Self.messageAad(messageID))
-                else { return }
+                guard let envelope = Self.blob(row, 2) else { return }
+                let plain: Data
+                do {
+                    plain = try cipher.decrypt(envelope, associatedData: Self.messageAad(messageID))
+                } catch {
+                    unreadable += 1
+                    lastError = error
+                    return
+                }
                 if payloads[conversationID] == nil { order.append(conversationID) }
                 payloads[conversationID, default: []].append(plain)
+            }
+            if let lastError {
+                SecureLogger.error("History: \(unreadable) saved messages not decrypted: \(lastError)", category: .session)
             }
             return order.map {
                 SavedConversation(conversationID: $0, isUnread: unread[$0] ?? false, payloads: payloads[$0] ?? [])
@@ -195,9 +217,18 @@ final class BrandHistoryDatabase: @unchecked Sendable {
 
     func upsert(messageID: String, conversationID: String, sentAt: Int64, payload: Data) {
         queue.async { [self] in
-            guard openIfNeeded(),
-                  let envelope = try? cipher.encrypt(payload, associatedData: Self.messageAad(messageID))
-            else { return }
+            guard openIfNeeded() else { return }
+            let envelope: Data
+            do {
+                envelope = try cipher.encrypt(payload, associatedData: Self.messageAad(messageID))
+                encryptionFailing = false
+            } catch {
+                if !encryptionFailing {
+                    SecureLogger.error("History: message not encrypted, not saved: \(error)", category: .session)
+                }
+                encryptionFailing = true
+                return
+            }
             let now = Int64(Date().timeIntervalSince1970 * 1000)
             transaction {
                 execute(
@@ -292,7 +323,9 @@ final class BrandHistoryDatabase: @unchecked Sendable {
         )
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
             | SQLITE_OPEN_FILEPROTECTION_COMPLETEUNTILFIRSTUSERAUTHENTICATION
-        guard sqlite3_open_v2(url.path, &db, flags, nil) == SQLITE_OK else {
+        let opened = sqlite3_open_v2(url.path, &db, flags, nil)
+        guard opened == SQLITE_OK else {
+            Self.logFailure("open", opened)
             sqlite3_close(db)
             db = nil
             return false
@@ -391,26 +424,32 @@ final class BrandHistoryDatabase: @unchecked Sendable {
         execute("COMMIT")
     }
 
-    @discardableResult
-    private func execute(_ sql: String, _ values: Value...) -> Bool {
-        var ok = false
+    private func execute(_ sql: String, _ values: Value...) {
         run(sql, values) { statement in
             var status = sqlite3_step(statement)
             while status == SQLITE_ROW { status = sqlite3_step(statement) }
-            ok = status == SQLITE_DONE
+            if status != SQLITE_DONE { Self.logFailure(Self.verb(sql), status) }
         }
-        return ok
     }
 
     private func query(_ sql: String, _ values: Value..., row: (OpaquePointer) -> Void) {
         run(sql, values) { statement in
-            while sqlite3_step(statement) == SQLITE_ROW { row(statement) }
+            var status = sqlite3_step(statement)
+            while status == SQLITE_ROW {
+                row(statement)
+                status = sqlite3_step(statement)
+            }
+            if status != SQLITE_DONE { Self.logFailure(Self.verb(sql), status) }
         }
     }
 
     private func run(_ sql: String, _ values: [Value], _ body: (OpaquePointer) -> Void) {
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else { return }
+        let prepared = sqlite3_prepare_v2(db, sql, -1, &statement, nil)
+        guard prepared == SQLITE_OK, let statement else {
+            Self.logFailure("prepare " + Self.verb(sql), prepared)
+            return
+        }
         defer { sqlite3_finalize(statement) }
         for (offset, value) in values.enumerated() {
             let index = Int32(offset + 1)
@@ -426,6 +465,16 @@ final class BrandHistoryDatabase: @unchecked Sendable {
             }
         }
         body(statement)
+    }
+
+    /// The first word of a statement ("INSERT", "DELETE"), all a log line says about it.
+    private static func verb(_ sql: String) -> String {
+        String(sql.prefix(while: { !$0.isWhitespace }))
+    }
+
+    /// SQLite's result code with its generic description: no statement text, no bound value.
+    private static func logFailure(_ step: String, _ code: Int32) {
+        SecureLogger.error("History database: \(step) failed, \(code) \(String(cString: sqlite3_errstr(code)))", category: .session)
     }
 
     private static func text(_ statement: OpaquePointer, _ column: Int32) -> String {

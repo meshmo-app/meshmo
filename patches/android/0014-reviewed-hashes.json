@@ -1,0 +1,6 @@
+{
+  "app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt": {
+    "upstream_sha256": "4a91d7221075e50dc5051ee6684e598ad5973214197912166d673292a9fa7ead",
+    "patched_sha256": "7b4333139d6a443a526b5d6e7a13ffc28f564b437d6294d69d691ae710561173"
+  }
+}

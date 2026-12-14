@@ -1,7 +1,8 @@
 diff --git a/app/src/main/java/com/bitchat/android/ui/ChatHeader.kt b/app/src/main/java/com/bitchat/android/ui/ChatHeader.kt
+index cbbeb38..761f7be 100644
 --- a/app/src/main/java/com/bitchat/android/ui/ChatHeader.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/ChatHeader.kt
-@@ -657,6 +657,9 @@
+@@ -657,6 +657,9 @@ fun ChatHeaderContent(
      val colorScheme = MaterialTheme.colorScheme
  
      when {
@@ -12,9 +13,10 @@ diff --git a/app/src/main/java/com/bitchat/android/ui/ChatHeader.kt b/app/src/ma
              // Channel header
              ChannelHeader(
 diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+index a13d26f..ab86391 100644
 --- a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
-@@ -261,7 +261,8 @@
+@@ -253,7 +253,8 @@ fun ChatScreen(viewModel: ChatViewModel) {
  
      // Determine whether to show media buttons (only hide in geohash location chats)
      val showMediaButtons = when {
@@ -24,7 +26,7 @@ diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/ma
          else -> selectedLocationChannel !is com.bitchat.android.geohash.ChannelID.Location
      }
  
-@@ -767,6 +768,8 @@
+@@ -750,6 +751,8 @@ fun ChatInputSection(
                  HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
              }
          }
@@ -33,7 +35,7 @@ diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/ma
          MessageInput(
              value = messageText,
              onValueChange = onMessageTextChange,
-@@ -939,8 +942,8 @@
+@@ -954,8 +957,8 @@ private fun ChatDialogs(
          )
      }
      
@@ -45,9 +47,10 @@ diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/ma
              isPresented = showUserSheet,
              onDismiss = onUserSheetDismiss,
 diff --git a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+index 04cbe4d..0cd10de 100644
 --- a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
-@@ -937,6 +937,8 @@
+@@ -961,6 +961,8 @@ class ChatViewModel(
              onAccepted(false)
              return
          }
@@ -57,9 +60,10 @@ diff --git a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt b/app/src
          // Check for commands
          if (content.startsWith("/")) {
 diff --git a/app/src/main/java/com/bitchat/android/ui/InputComponents.kt b/app/src/main/java/com/bitchat/android/ui/InputComponents.kt
+index 1e3f9ad..e311a4f 100644
 --- a/app/src/main/java/com/bitchat/android/ui/InputComponents.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/InputComponents.kt
-@@ -586,7 +586,9 @@
+@@ -586,7 +586,9 @@ fun MessageInput(
                  if (showSend) {
                      SendButton(
                          isAccented = latestSelectedPeer.value != null || latestChannel.value != null,

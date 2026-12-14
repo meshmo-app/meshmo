@@ -169,10 +169,10 @@ index 62d008d..81205b9 100644
                          )
                          .headerTapTarget()
 diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetViews.swift
-index 944ae78..42b0bb4 100644
+index 3ba6888..027f1f5 100644
 --- a/bitchat/Views/ContentSheetViews.swift
 +++ b/bitchat/Views/ContentSheetViews.swift
-@@ -520,7 +520,7 @@ private struct ContentPrivateChatSheetView: View {
+@@ -522,7 +522,7 @@ private struct ContentPrivateChatSheetView: View {
                              }) {
                                  Image(systemName: headerState.isFavorite ? "star.fill" : "star")
                                      .font(.bitchatSystem(size: 14))
@@ -181,7 +181,7 @@ index 944ae78..42b0bb4 100644
                                      // Same visual box + 44pt hit target as SheetCloseButton.
                                      .frame(width: 32, height: 32)
                                      .contentShape(Rectangle().inset(by: -6))
-@@ -721,7 +721,7 @@ private struct ContentPrivateHeaderInfoButton: View {
+@@ -724,7 +724,7 @@ private struct ContentPrivateHeaderInfoButton: View {
                      case .nostrAvailable:
                          Image(systemName: "globe")
                              .font(.bitchatSystem(size: 14))
@@ -190,7 +190,7 @@ index 944ae78..42b0bb4 100644
                              .accessibilityLabel(String(localized: "content.accessibility.available_nostr", comment: "Accessibility label for Nostr-available peer indicator"))
                      case .offline:
                          // Slashed variant of the connected glyph — offline as
-@@ -756,7 +756,7 @@ private struct ContentPrivateHeaderInfoButton: View {
+@@ -759,7 +759,7 @@ private struct ContentPrivateHeaderInfoButton: View {
                          .foregroundColor(
                              encryptionStatus == .noiseVerified || encryptionStatus == .noiseSecured
                              ? palette.primary

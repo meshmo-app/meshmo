@@ -34,9 +34,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bitchat.android.R
 import com.bitchat.android.ui.ChatViewModel
 
-
 /**
- * People in range, in the Passmot style: note, name, how they are reached and a write button.
+ * People in range, in the Meshmo style: note, name, how they are reached and a write button.
  * Favorites keep their star; blocking stays on the message actions.
  */
 @Composable
@@ -95,7 +94,7 @@ fun BrandPeopleSection(
                         Box(
                             Modifier
                                 .size(8.dp)
-                                .background(if (direct) Color(0xFF2E8B57) else Color(0xFFB8B49F), CircleShape)
+                                .background(if (direct) Color(0xFF2E8B57) else BrandPalette.Stone, CircleShape)
                         )
                         Text(
                             text = stringResource(if (direct) R.string.brand_people_direct else R.string.brand_people_relayed),

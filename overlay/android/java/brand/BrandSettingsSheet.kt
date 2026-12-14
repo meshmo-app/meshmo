@@ -1,15 +1,11 @@
 package com.bitchat.android.brand
 
+import android.content.ClipData
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.ui.draw.rotate
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,19 +20,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
@@ -45,18 +34,18 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,11 +56,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -102,25 +90,21 @@ import com.bitchat.android.ui.ChatViewModel
 import com.bitchat.android.ui.LanguagePreferenceManager
 import com.bitchat.android.ui.theme.ThemePreference
 import com.bitchat.android.ui.theme.ThemePreferenceManager
+import java.util.Locale
 
-private val SettingsBand = Color(0xFF174B3C)
 // The colors and building blocks marked internal are shared with the antenna screens.
-// Accents switch to their graphite counterparts in dark mode (mockup G).
-internal val SettingsForest: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFF8AC6A7) else SettingsBand
-internal val SettingsNight = Color(0xFF1C1E1D)
-internal val SettingsNightCard = Color(0xFF2A2D2B)
-internal val SettingsIvory = Color(0xFFF6F3EC)
-internal val SettingsInk = Color(0xFF102C23)
-internal val SettingsRust: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFFF3A46B) else Color(0xFF9C4F1D)
-internal val SettingsMuted: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFFA9AEAB) else Color(0xFF536357)
-private val SettingsFaint: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFF7F8582) else Color(0xFF8A8F86)
-internal val SettingsDanger: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color(0xFFFF8A80) else Color(0xFFB3261E)
-internal val SettingsLine: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else SettingsBand.copy(alpha = 0.1f)
+// Accents switch to their graphite counterparts in dark mode.
+internal val SettingsForest: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) BrandPalette.Mint else BrandPalette.Forest
+internal val SettingsRust: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) BrandPalette.Apricot else BrandPalette.Rust
+internal val SettingsMuted: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) BrandPalette.MutedOnNight else BrandPalette.MutedOnPaper
+private val SettingsFaint: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) BrandPalette.FaintOnNight else Color(0xFF8A8F86)
+internal val SettingsDanger: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) BrandPalette.DangerOnNight else BrandPalette.DangerOnPaper
+internal val SettingsLine: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else BrandPalette.Forest.copy(alpha = 0.1f)
 
 private enum class SettingsPage { Main, Advanced, Blocked }
 
 /**
- * Passmot's settings, replacing bitchat's About sheet. The preferences are bitchat's own (same
+ * Meshmo's settings, replacing bitchat's About sheet. The preferences are bitchat's own (same
  * managers, same calls as `AboutSheet`); only their presentation changes.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,7 +116,7 @@ fun BrandSettingsSheet(
 ) {
     var page by remember { mutableStateOf(SettingsPage.Main) }
     var showAntenna by remember { mutableStateOf(false) }
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dark = brandIsDark()
 
     val density = LocalDensity.current
     var bandHeight by remember { mutableStateOf(0.dp) }
@@ -143,7 +127,7 @@ fun BrandSettingsSheet(
         BackHandler(enabled = page != SettingsPage.Main) { page = SettingsPage.Main }
         Box(Modifier.fillMaxWidth()
             .brandEdgeSwipeBack(enabled = page != SettingsPage.Main) { page = SettingsPage.Main }
-            .background(if (dark) SettingsNight else SettingsIvory)) {
+            .background(if (dark) BrandPalette.Night else BrandPalette.Ivory)) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -183,10 +167,8 @@ private fun MainSettings(
     val spamFilterEnabled by SpamFilterPreferences.enabled.collectAsState()
     var backgroundEnabled by remember { mutableStateOf(MeshServicePreferences.isBackgroundEnabled(true)) }
     var liveVoiceEnabled by remember { mutableStateOf(LiveVoicePreferences.isEnabled(context)) }
-    val torProvider = remember { ArtiTorManager.getInstance() }
-    val torAvailable = remember { torProvider.isTorAvailable() }
-    val torStatus by torProvider.statusFlow.collectAsState()
-    var torMode by remember { mutableStateOf(TorPreferenceManager.get(context)) }
+    val tor = rememberBrandTorSwitch()
+    val torStatus by remember { ArtiTorManager.getInstance() }.statusFlow.collectAsState()
 
     SettingsSection(stringResource(R.string.brand_settings_me), dark) {
         BrandNameSetting(viewModel)
@@ -238,24 +220,21 @@ private fun MainSettings(
         SettingsToggle(
             title = stringResource(R.string.brand_settings_tor),
             hint = stringResource(R.string.brand_settings_tor_hint),
-            checked = torMode == TorMode.ON,
-            enabled = torAvailable,
+            checked = tor.on,
+            enabled = tor.available,
             dark = dark,
-            status = if (torMode == TorMode.ON) {
+            status = if (tor.on) {
                 when {
                     torStatus.running && torStatus.bootstrapPercent >= 100 -> SettingsForest
-                    torStatus.running -> Color(0xFFF3A46B)
+                    torStatus.running -> BrandPalette.Apricot
                     else -> SettingsDanger
                 }
             } else null,
-            onCheckedChange = { enabled ->
-                torMode = if (enabled) TorMode.ON else TorMode.OFF
-                TorPreferenceManager.set(context, torMode)
-            },
+            onCheckedChange = tor::switchTo,
         ) {
             when {
-                !torAvailable -> SettingsNote(stringResource(R.string.brand_rooms_sheet_tor_unavailable))
-                torMode != TorMode.ON -> SettingsNote(stringResource(R.string.brand_settings_tor_off), color = SettingsDanger)
+                !tor.available -> SettingsNote(stringResource(R.string.brand_rooms_sheet_tor_unavailable))
+                !tor.on -> SettingsNote(stringResource(R.string.brand_settings_tor_off), color = SettingsDanger)
             }
         }
         SettingsDivider()
@@ -384,7 +363,7 @@ private fun ShareAppSection(dark: Boolean) {
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "application/vnd.android.package-archive"
                         putExtra(Intent.EXTRA_STREAM, effect.apkUri)
-                        clipData = android.content.ClipData.newRawUri("", effect.apkUri)
+                        clipData = ClipData.newRawUri("", effect.apkUri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     val chooser = Intent.createChooser(intent, chooserTitle).apply {
@@ -509,203 +488,6 @@ private fun AdvancedSettings(dark: Boolean, onShowDebug: () -> Unit) {
     }
 }
 
-/**
- * The info page behind the "i" on home: the journey of a message in six cards, the questions
- * people ask, then the symbols Passmot's screens show.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun BrandInfosSheet(onDismiss: () -> Unit) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val density = LocalDensity.current
-    var bandHeight by remember { mutableStateOf(0.dp) }
-    val text = if (dark) SettingsIvory else SettingsInk
-    val cardColor = if (dark) SettingsNightCard else Color.White
-    val pager = rememberPagerState(pageCount = { InfoCards.size })
-    var openQuestion by remember { mutableStateOf<Int?>(null) }
-
-    BitchatBottomSheet(onDismissRequest = onDismiss) {
-        Box(Modifier.fillMaxWidth().background(if (dark) SettingsNight else SettingsIvory)) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(remember { ScrollState(0) })
-                    .padding(top = bandHeight, bottom = 32.dp),
-            ) {
-                InfoLabel(stringResource(R.string.brand_info_journey))
-                HorizontalPager(
-                    state = pager,
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    pageSpacing = 10.dp,
-                ) { index ->
-                    val card = InfoCards[index]
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(350.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(cardColor)
-                            .border(BorderStroke(1.dp, SettingsLine), RoundedCornerShape(20.dp))
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        BrandInfoDrawing(card.drawing)
-                        Text(
-                            text = stringResource(R.string.brand_info_step, index + 1, InfoCards.size).uppercase(),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp,
-                            color = SettingsRust,
-                        )
-                        Text(stringResource(card.title), fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 23.sp, color = text)
-                        Text(stringResource(card.body), fontSize = 14.sp, lineHeight = 19.sp, color = SettingsMuted)
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                ) {
-                    repeat(InfoCards.size) { index ->
-                        val selected = index == pager.currentPage
-                        Box(
-                            Modifier
-                                .size(width = if (selected) 22.dp else 8.dp, height = 8.dp)
-                                .clip(CircleShape)
-                                .background(if (selected) SettingsForest else Color(0xFFD4D1C6)),
-                        )
-                    }
-                }
-
-                InfoLabel(stringResource(R.string.brand_info_questions), top = 18.dp)
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    InfoQuestions.forEachIndexed { index, item ->
-                        val isOpen = openQuestion == index
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(cardColor)
-                                .border(BorderStroke(1.dp, SettingsLine), RoundedCornerShape(18.dp))
-                                .clickable { openQuestion = if (isOpen) null else index }
-                                .animateContentSize()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.Top) {
-                                Text(
-                                    stringResource(item.question),
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = text,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                val stamp = item.stamp
-                                if (isOpen && stamp != null) {
-                                    Stamp(stamp)
-                                } else {
-                                    Icon(
-                                        Icons.Filled.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        tint = SettingsRust,
-                                        modifier = Modifier.rotate(if (isOpen) 180f else 0f),
-                                    )
-                                }
-                            }
-                            if (isOpen) {
-                                item.drawing?.let { BrandInfoDrawing(it) }
-                                Text(stringResource(item.answer), fontSize = 14.sp, lineHeight = 19.sp, color = SettingsMuted)
-                            }
-                        }
-                    }
-                }
-
-                // Only the symbols Passmot's own screens show.
-                val symbols = listOf(
-                    Icons.Filled.Bluetooth to R.string.brand_info_symbol_mesh,
-                    Icons.Outlined.Public to R.string.brand_info_symbol_internet,
-                    Icons.Filled.Lock to R.string.brand_info_symbol_encrypted,
-                    Icons.Filled.Star to R.string.brand_info_symbol_favorite,
-                    Icons.Filled.PushPin to R.string.brand_info_symbol_pinned,
-                    Icons.Outlined.NotificationsOff to R.string.brand_info_symbol_muted,
-                )
-                SettingsSection(stringResource(R.string.brand_info_symbols), dark) {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                        symbols.chunked(2).forEach { pair ->
-                            Row {
-                                pair.forEach { (icon, label) ->
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f).padding(vertical = 5.dp),
-                                    ) {
-                                        Icon(icon, contentDescription = null, tint = SettingsForest, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(10.dp))
-                                        Text(stringResource(label), fontSize = 13.sp, color = text)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Box(Modifier.onSizeChanged { bandHeight = with(density) { it.height.toDp() } }) {
-                SettingsBand(stringResource(R.string.brand_info_title), dark, onClose = onDismiss)
-            }
-        }
-    }
-}
-
-private class InfoCard(val drawing: InfoDrawing, val title: Int, val body: Int)
-
-private val InfoCards = listOf(
-    InfoCard(InfoDrawing.Bluetooth, R.string.brand_info_card1, R.string.brand_info_card1_body),
-    InfoCard(InfoDrawing.Relays, R.string.brand_info_card2, R.string.brand_info_card2_body),
-    InfoCard(InfoDrawing.Sealed, R.string.brand_info_card3, R.string.brand_info_card3_body),
-    InfoCard(InfoDrawing.Zones, R.string.brand_info_card4, R.string.brand_info_card4_body),
-    InfoCard(InfoDrawing.Favorites, R.string.brand_info_card5, R.string.brand_info_card5_body),
-    InfoCard(InfoDrawing.Wipe, R.string.brand_info_card6, R.string.brand_info_card6_body),
-)
-
-/** Each answer may carry a yes/no stamp and one of the card drawings. */
-private class InfoQuestion(val question: Int, val answer: Int, val stamp: Boolean?, val drawing: InfoDrawing?)
-
-private val InfoQuestions = listOf(
-    InfoQuestion(R.string.brand_info_q1, R.string.brand_info_a1, false, InfoDrawing.Bluetooth),
-    InfoQuestion(R.string.brand_info_q2, R.string.brand_info_a2, false, InfoDrawing.Sealed),
-    InfoQuestion(R.string.brand_info_q3, R.string.brand_info_a3, false, null),
-    InfoQuestion(R.string.brand_info_q4, R.string.brand_info_a4, null, InfoDrawing.Relays),
-    InfoQuestion(R.string.brand_info_q5, R.string.brand_info_a5, null, InfoDrawing.Wipe),
-    InfoQuestion(R.string.brand_info_q6, R.string.brand_info_a6, true, null),
-)
-
-@Composable
-private fun InfoLabel(text: String, top: androidx.compose.ui.unit.Dp = 4.dp) {
-    Text(
-        text = text.uppercase(),
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.5.sp,
-        color = SettingsMuted,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = top, bottom = 8.dp).semantics { heading() },
-    )
-}
-
-/** A rubber stamp, as on a letter: OUI in forest, NON in brick. */
-@Composable
-private fun Stamp(yes: Boolean) {
-    val color = if (yes) SettingsForest else Color(0xFFB9452F)
-    Text(
-        text = stringResource(if (yes) R.string.brand_info_yes else R.string.brand_info_no),
-        fontSize = 17.sp,
-        fontWeight = FontWeight.Black,
-        letterSpacing = 1.sp,
-        color = color,
-        modifier = Modifier
-            .rotate(-10f)
-            .border(BorderStroke(3.dp, color), RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 1.dp),
-    )
-}
-
 // Building blocks
 
 @Composable
@@ -715,17 +497,17 @@ internal fun SettingsBand(title: String, dark: Boolean, onClose: (() -> Unit)? =
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SettingsBand)
+                .background(BrandPalette.Forest)
                 .padding(start = if (onBack != null) 8.dp else 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         ) {
             if (onBack != null) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.brand_settings_back), tint = SettingsIvory)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.brand_settings_back), tint = BrandPalette.Ivory)
                 }
             }
             Text(
                 text = title,
-                color = SettingsIvory,
+                color = BrandPalette.Ivory,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
@@ -734,9 +516,9 @@ internal fun SettingsBand(title: String, dark: Boolean, onClose: (() -> Unit)? =
             if (onClose != null) {
                 IconButton(
                     onClick = onClose,
-                    modifier = Modifier.clip(CircleShape).background(SettingsIvory.copy(alpha = 0.14f)),
+                    modifier = Modifier.clip(CircleShape).background(BrandPalette.Ivory.copy(alpha = 0.14f)),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.brand_settings_close), tint = SettingsIvory)
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.brand_settings_close), tint = BrandPalette.Ivory)
                 }
             }
         }
@@ -754,15 +536,44 @@ internal fun SettingsSection(title: String, dark: Boolean, content: @Composable 
         color = SettingsMuted,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp).semantics { heading() },
     )
+    SettingsCard(dark, content = content)
+}
+
+/** A white rounded card, as under a section label. */
+@Composable
+internal fun SettingsCard(dark: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier
+        modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (dark) SettingsNightCard else Color.White)
+            .background(if (dark) BrandPalette.NightCard else Color.White)
             .border(BorderStroke(1.dp, SettingsLine), RoundedCornerShape(16.dp)),
         content = content,
     )
+}
+
+/** bitchat's Tor preference, switched from the settings and from the room selector alike. */
+@Stable
+internal class BrandTorSwitch(val available: Boolean, initial: TorMode, private val save: (TorMode) -> Unit) {
+    var mode by mutableStateOf(initial)
+        private set
+    val on: Boolean get() = mode == TorMode.ON
+
+    fun switchTo(enabled: Boolean) {
+        mode = if (enabled) TorMode.ON else TorMode.OFF
+        save(mode)
+    }
+}
+
+@Composable
+internal fun rememberBrandTorSwitch(): BrandTorSwitch {
+    val context = LocalContext.current
+    return remember {
+        BrandTorSwitch(ArtiTorManager.getInstance().isTorAvailable(), TorPreferenceManager.get(context)) {
+            TorPreferenceManager.set(context, it)
+        }
+    }
 }
 
 @Composable
@@ -772,7 +583,7 @@ internal fun SettingsDivider() {
 
 @Composable
 internal fun SettingsTitle(text: String, dark: Boolean) {
-    Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (dark) SettingsIvory else SettingsInk)
+    Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (dark) BrandPalette.Ivory else BrandPalette.Ink)
 }
 
 @Composable
@@ -825,11 +636,11 @@ private fun SettingsToggle(
     }
 }
 
-/** Help and abuse reports, contact and terms, on Passmot's website in the phone's language. */
+/** Help and abuse reports, contact and terms, on Meshmo's website in the phone's language. */
 @Composable
 private fun HelpSection(dark: Boolean) {
     val uriHandler = LocalUriHandler.current
-    val french = java.util.Locale.getDefault().language == "fr"
+    val french = Locale.getDefault().language == "fr"
     val site = "https://meshmo.app"
     SettingsSection(stringResource(R.string.brand_settings_help_section), dark) {
         SettingsLink(
@@ -878,7 +689,7 @@ private fun Segmented(options: List<Pair<String, Boolean>>, dark: Boolean, onSel
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFFEDE8DC))
+            .background(if (dark) Color.White.copy(alpha = 0.08f) else BrandPalette.Sand)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -887,7 +698,7 @@ private fun Segmented(options: List<Pair<String, Boolean>>, dark: Boolean, onSel
                 text = label,
                 fontSize = 14.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (selected && dark) SettingsNight else if (selected || dark) SettingsIvory else SettingsInk,
+                color = if (selected && dark) BrandPalette.Night else if (selected || dark) BrandPalette.Ivory else BrandPalette.Ink,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .weight(1f)

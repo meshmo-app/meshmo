@@ -105,14 +105,14 @@ fun BrandAntennaMessageSheet(chat: BrandAntennaChat?, viewModel: ChatViewModel, 
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(if (dark) SettingsNight else SettingsIvory)
+                .background(if (dark) BrandPalette.Night else BrandPalette.Ivory)
                 .padding(top = 8.dp, bottom = 28.dp),
         ) {
             Text(
                 text = name,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (dark) SettingsIvory else SettingsInk,
+                color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -131,7 +131,7 @@ fun BrandAntennaMessageSheet(chat: BrandAntennaChat?, viewModel: ChatViewModel, 
                         .width(3.dp)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFFF3A46B)),
+                        .background(BrandPalette.Apricot),
                 )
                 Text(
                     text = message.content,
@@ -162,16 +162,20 @@ fun BrandAntennaMessageSheet(chat: BrandAntennaChat?, viewModel: ChatViewModel, 
                 onClick = {
                     chat.busy = true
                     scope.launch {
-                        val people = BrandBlockedPeople.of(context, viewModel)
-                        val blocked = withContext(Dispatchers.IO) {
-                            runCatching {
-                                val key = BrandBlockedPeople.publicKeyFor(context, chat.address)
-                                people.blockAntenna(chat.address, key, BrandBlockedRules.conversationName(title))
-                            }.getOrDefault(false)
+                        try {
+                            val people = BrandBlockedPeople.of(context, viewModel)
+                            val blocked = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val key = BrandBlockedPeople.publicKeyFor(context, chat.address)
+                                    people.blockAntenna(chat.address, key, BrandBlockedRules.conversationName(title))
+                                }.getOrDefault(false)
+                            }
+                            // Their messages already shown in the public room go too.
+                            if (blocked) MeshmoRoomChat.removeAuthor(chat.address)
+                        } finally {
+                            // Closing the sheet cancels this scope, and the flag outlives the sheet.
+                            chat.busy = false
                         }
-                        // Their messages already shown in the public room go too.
-                        if (blocked) MeshmoRoomChat.removeAuthor(chat.address)
-                        chat.busy = false
                         dismiss()
                     }
                 },
@@ -186,7 +190,7 @@ fun BrandAntennaBlockedBar(chat: BrandAntennaChat, viewModel: ChatViewModel, tit
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val dark = brandIsDark()
-    Column(Modifier.fillMaxWidth().background(if (dark) SettingsNightCard else Color.White)) {
+    Column(Modifier.fillMaxWidth().background(if (dark) BrandPalette.NightCard else Color.White)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(SettingsLine))
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -199,7 +203,7 @@ fun BrandAntennaBlockedBar(chat: BrandAntennaChat, viewModel: ChatViewModel, tit
                 text = stringResource(R.string.brand_antenna_chat_blocked_bar, antennaName(title, chat)),
                 fontSize = 14.sp,
                 lineHeight = 19.sp,
-                color = if (dark) SettingsIvory else SettingsInk,
+                color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
                 modifier = Modifier
                     .weight(1f)
                     .semantics { liveRegion = LiveRegionMode.Polite },
@@ -210,10 +214,14 @@ fun BrandAntennaBlockedBar(chat: BrandAntennaChat, viewModel: ChatViewModel, tit
                 onClick = {
                     chat.busy = true
                     scope.launch {
-                        withContext(Dispatchers.IO) {
-                            runCatching { BrandBlockedPeople.of(context, viewModel).unblockAntenna(chat.address) }
+                        try {
+                            withContext(Dispatchers.IO) {
+                                runCatching { BrandBlockedPeople.of(context, viewModel).unblockAntenna(chat.address) }
+                            }
+                        } finally {
+                            // The bar leaves the screen once unblocked, which cancels this scope.
+                            chat.busy = false
                         }
-                        chat.busy = false
                     }
                 },
             )

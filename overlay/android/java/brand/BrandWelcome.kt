@@ -1,5 +1,7 @@
 package com.bitchat.android.brand
 
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -43,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -72,10 +73,8 @@ import com.bitchat.android.R
 import com.bitchat.android.ui.ChatViewModel
 import com.bitchat.android.ui.DataManager
 
-private const val NICKNAME_MAX_LENGTH = 24
-
 /**
- * First-launch welcome in three steps: what Passmot is, the name people see, then Bluetooth.
+ * First-launch welcome in three steps: what Meshmo is, the name people see, then Bluetooth.
  * Pure UI inside the upstream permission screen: the last button calls the same
  * [onContinue] as upstream, so the onboarding state machine and permission requests are unchanged.
  */
@@ -109,7 +108,7 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
                     )
                     OutlinedTextField(
                         value = name,
-                        onValueChange = { name = it.take(NICKNAME_MAX_LENGTH) },
+                        onValueChange = { name = it.take(BrandNicknames.MAX_LENGTH) },
                         label = { Text(stringResource(R.string.brand_name_label)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
@@ -216,7 +215,14 @@ private const val NOTE_LEFT = 0.175f
 private const val NOTE_TOP = 0.21f
 private const val NOTE_WIDTH = 0.49f
 private const val NOTE_HEIGHT = 0.41f
-private val NoteInk = Color(0xFF174B3C)
+/** The name keeps a margin inside the note: it may fill this share of its width and height. */
+private const val NOTE_TEXT_SHARE = 0.9f
+/** Largest and smallest handwriting, as shares of the note's width. */
+private const val NOTE_LARGEST_TEXT = 0.36f
+private const val NOTE_SMALLEST_TEXT = 0.11f
+/** A name that had to shrink below this share of the largest size is tried on two lines. */
+private const val NOTE_WRAP_BELOW = 0.65f
+private const val NOTE_LINE_HEIGHT = 1.05f
 
 /**
  * The hand holding a blank note, with the nickname handwritten on it as it is typed.
@@ -256,8 +262,8 @@ private fun NameNote(name: String, placeholder: String) {
             ) {
                 Text(
                     text = text,
-                    style = NoteStyle.copy(fontSize = fit.fontSize, lineHeight = fit.fontSize * 1.05f),
-                    color = if (name.isBlank()) NoteInk.copy(alpha = 0.3f) else NoteInk,
+                    style = NoteStyle.copy(fontSize = fit.fontSize, lineHeight = fit.fontSize * NOTE_LINE_HEIGHT),
+                    color = if (name.isBlank()) BrandPalette.Forest.copy(alpha = 0.3f) else BrandPalette.Forest,
                     textAlign = TextAlign.Center,
                     maxLines = fit.lines,
                     softWrap = fit.lines > 1,
@@ -278,12 +284,12 @@ private fun rememberNoteFit(text: String, width: Dp, height: Dp): NoteFit {
     val density = LocalDensity.current
     return remember(text, width, height, density) {
         with(density) {
-            val maxWidth = (width * 0.9f).roundToPx()
-            val maxHeight = (height * 0.9f).roundToPx()
-            val largest = (width * 0.36f).toPx()
-            val smallest = (width * 0.11f).toPx()
+            val maxWidth = (width * NOTE_TEXT_SHARE).roundToPx()
+            val maxHeight = (height * NOTE_TEXT_SHARE).roundToPx()
+            val largest = (width * NOTE_LARGEST_TEXT).toPx()
+            val smallest = (width * NOTE_SMALLEST_TEXT).toPx()
             fun fits(sizePx: Float, lines: Int): Boolean {
-                val style = NoteStyle.copy(fontSize = sizePx.toSp(), lineHeight = (sizePx * 1.05f).toSp())
+                val style = NoteStyle.copy(fontSize = sizePx.toSp(), lineHeight = (sizePx * NOTE_LINE_HEIGHT).toSp())
                 val words = if (lines == 1) listOf(text) else text.split(' ')
                 // Every word must fit on its own line, so no word is ever cut in the middle.
                 val wordsFit = words.all {
@@ -297,7 +303,7 @@ private fun rememberNoteFit(text: String, width: Dp, height: Dp): NoteFit {
             }
             var size = largest
             while (size > smallest && !fits(size, 1)) size -= 1f
-            if (size < largest * 0.65f && text.contains(' ')) {
+            if (size < largest * NOTE_WRAP_BELOW && text.contains(' ')) {
                 var wrapped = largest
                 while (wrapped > smallest && !fits(wrapped, 2)) wrapped -= 1f
                 if (wrapped > size) return@remember NoteFit(wrapped.toSp(), 2)
@@ -327,11 +333,11 @@ private fun StepDots(current: Int, count: Int) {
  * Saves the chosen name through the live ChatViewModel when it exists, so the header and the
  * next announce use it; otherwise only persists it for the next launch. Blank keeps the default.
  */
-private fun applyNickname(context: android.content.Context, raw: String) {
+private fun applyNickname(context: Context, raw: String) {
     val name = raw.trim()
     if (name.isEmpty()) return
     var base = context
-    while (base !is ComponentActivity && base is android.content.ContextWrapper) base = base.baseContext
+    while (base !is ComponentActivity && base is ContextWrapper) base = base.baseContext
     val activity = base as? ComponentActivity
     val existing = activity?.let {
         runCatching {

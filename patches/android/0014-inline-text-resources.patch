@@ -1,5 +1,5 @@
 diff --git a/app/src/main/java/com/bitchat/android/BitchatApplication.kt b/app/src/main/java/com/bitchat/android/BitchatApplication.kt
-index b03bdd66..50eec286 100644
+index b03bdd6..50eec28 100644
 --- a/app/src/main/java/com/bitchat/android/BitchatApplication.kt
 +++ b/app/src/main/java/com/bitchat/android/BitchatApplication.kt
 @@ -12,6 +12,8 @@ class BitchatApplication : Application() {
@@ -11,23 +11,8 @@ index b03bdd66..50eec286 100644
  
          // Start the single process-wide power policy before transport components are constructed.
          com.bitchat.android.mesh.PowerManager.getInstance(this).start()
-diff --git a/app/src/main/java/com/bitchat/android/ui/AboutSheet.kt b/app/src/main/java/com/bitchat/android/ui/AboutSheet.kt
-index 4fc57029..958b8c26 100644
---- a/app/src/main/java/com/bitchat/android/ui/AboutSheet.kt
-+++ b/app/src/main/java/com/bitchat/android/ui/AboutSheet.kt
-@@ -555,8 +555,8 @@ fun AboutSheet(
- 
-                                     SettingsToggleRow(
-                                         icon = Icons.Filled.Mic,
--                                        title = "Live push-to-talk",
--                                        subtitle = "Play voice bursts live on the mesh; voice notes are always sent on release",
-+                                        title = com.bitchat.android.brand.BrandText.s(com.bitchat.android.R.string.brand_about_live_voice),
-+                                        subtitle = com.bitchat.android.brand.BrandText.s(com.bitchat.android.R.string.brand_about_live_voice_desc),
-                                         checked = liveVoiceEnabled,
-                                         onCheckedChange = { enabled ->
-                                             liveVoiceEnabled = enabled
 diff --git a/app/src/main/java/com/bitchat/android/ui/CommandProcessor.kt b/app/src/main/java/com/bitchat/android/ui/CommandProcessor.kt
-index 1cccfb19..b16920af 100644
+index 4a4dce8..933c622 100644
 --- a/app/src/main/java/com/bitchat/android/ui/CommandProcessor.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/CommandProcessor.kt
 @@ -20,16 +20,16 @@ class CommandProcessor(
@@ -75,7 +60,7 @@ index 1cccfb19..b16920af 100644
                  timestamp = Date(),
                  isRelay = false
              )
-@@ -107,7 +107,7 @@ class CommandProcessor(
+@@ -110,7 +110,7 @@ class CommandProcessor(
                      } else {
                          val systemMessage = BitchatMessage(
                              sender = "system",
@@ -84,7 +69,7 @@ index 1cccfb19..b16920af 100644
                              timestamp = Date(),
                              isRelay = false
                          )
-@@ -117,7 +117,7 @@ class CommandProcessor(
+@@ -120,7 +120,7 @@ class CommandProcessor(
              } else {
                  val systemMessage = BitchatMessage(
                      sender = "system",
@@ -93,7 +78,7 @@ index 1cccfb19..b16920af 100644
                      timestamp = Date(),
                      isRelay = false
                  )
-@@ -126,7 +126,7 @@ class CommandProcessor(
+@@ -129,7 +129,7 @@ class CommandProcessor(
          } else {
              val systemMessage = BitchatMessage(
                  sender = "system",
@@ -102,7 +87,7 @@ index 1cccfb19..b16920af 100644
                  timestamp = Date(),
                  isRelay = false
              )
-@@ -145,7 +145,7 @@ class CommandProcessor(
+@@ -148,7 +148,7 @@ class CommandProcessor(
                      val peerList = connectedPeers.joinToString(", ") { peerID ->
                          getPeerNickname(peerID, meshService)
                      }
@@ -111,7 +96,7 @@ index 1cccfb19..b16920af 100644
                  }
                  
                  is com.bitchat.android.geohash.ChannelID.Location -> {
-@@ -163,7 +163,7 @@ class CommandProcessor(
+@@ -166,7 +166,7 @@ class CommandProcessor(
                          }
                      }.joinToString(", ")
                      
@@ -120,7 +105,7 @@ index 1cccfb19..b16920af 100644
                  }
              }
          } else {
-@@ -172,13 +172,13 @@ class CommandProcessor(
+@@ -175,13 +175,13 @@ class CommandProcessor(
              val peerList = connectedPeers.joinToString(", ") { peerID ->
                  getPeerNickname(peerID, meshService)
              }
@@ -136,7 +121,7 @@ index 1cccfb19..b16920af 100644
              } else {
                  "$contextDescription: $peerList"
              },
-@@ -216,7 +216,7 @@ class CommandProcessor(
+@@ -219,7 +219,7 @@ class CommandProcessor(
          if (currentChannel == null) {
              val systemMessage = BitchatMessage(
                  sender = "system",
@@ -145,7 +130,7 @@ index 1cccfb19..b16920af 100644
                  timestamp = Date(),
                  isRelay = false
              )
-@@ -228,7 +228,7 @@ class CommandProcessor(
+@@ -231,7 +231,7 @@ class CommandProcessor(
              if(!channelManager.isChannelCreator(channel = currentChannel, peerID = peerID)){
                  val systemMessage = BitchatMessage(
                      sender = "system",
@@ -154,7 +139,7 @@ index 1cccfb19..b16920af 100644
                      timestamp = Date(),
                      isRelay = false
                  )
-@@ -239,7 +239,7 @@ class CommandProcessor(
+@@ -242,7 +242,7 @@ class CommandProcessor(
              channelManager.setChannelPassword(currentChannel, newPassword)
              val systemMessage = BitchatMessage(
                  sender = "system",
@@ -163,7 +148,7 @@ index 1cccfb19..b16920af 100644
                  timestamp = Date(),
                  isRelay = false
              )
-@@ -248,7 +248,7 @@ class CommandProcessor(
+@@ -251,7 +251,7 @@ class CommandProcessor(
          else{
              val systemMessage = BitchatMessage(
                  sender = "system",
@@ -172,7 +157,7 @@ index 1cccfb19..b16920af 100644
                  timestamp = Date(),
                  isRelay = false
              )
-@@ -280,7 +280,7 @@ class CommandProcessor(
+@@ -283,7 +283,7 @@ class CommandProcessor(
          } else {
              val systemMessage = BitchatMessage(
                  sender = "system",
@@ -181,7 +166,7 @@ index 1cccfb19..b16920af 100644
                  timestamp = Date(),
                  isRelay = false
              )
-@@ -341,7 +341,7 @@ class CommandProcessor(
+@@ -347,7 +347,7 @@ class CommandProcessor(
          } else {
              val systemMessage = BitchatMessage(
                  sender = "system",
@@ -190,7 +175,7 @@ index 1cccfb19..b16920af 100644
                  timestamp = Date(),
                  isRelay = false
              )
-@@ -352,9 +352,9 @@ class CommandProcessor(
+@@ -358,9 +358,9 @@ class CommandProcessor(
      private fun handleChannelsCommand() {
          val allChannels = channelManager.getJoinedChannelsList()
          val channelList = if (allChannels.isEmpty()) {
@@ -202,7 +187,7 @@ index 1cccfb19..b16920af 100644
          }
          
          val systemMessage = BitchatMessage(
-@@ -375,7 +375,7 @@ class CommandProcessor(
+@@ -381,7 +381,7 @@ class CommandProcessor(
      ) {
          val args = command.trim().split(Regex("\\s+")).drop(1)
          if (args.isEmpty()) {
@@ -211,7 +196,7 @@ index 1cccfb19..b16920af 100644
              return
          }
  
-@@ -384,7 +384,7 @@ class CommandProcessor(
+@@ -390,7 +390,7 @@ class CommandProcessor(
          val token = CashuTokenDecoder.bareToken(rawToken)
          val info = token?.let { CashuTokenDecoder.decode(it, strict = true) }
          if (token == null || info == null) {
@@ -220,7 +205,7 @@ index 1cccfb19..b16920af 100644
              return
          }
  
-@@ -402,8 +402,7 @@ class CommandProcessor(
+@@ -408,8 +408,7 @@ class CommandProcessor(
          } else {
              if (!publicConfirmed) {
                  addSystemMessage(
@@ -230,7 +215,7 @@ index 1cccfb19..b16920af 100644
                  )
                  return
              }
-@@ -426,7 +425,7 @@ class CommandProcessor(
+@@ -435,7 +434,7 @@ class CommandProcessor(
          }
  
          addSystemMessage(
@@ -239,7 +224,7 @@ index 1cccfb19..b16920af 100644
          )
      }
  
-@@ -458,7 +457,7 @@ class CommandProcessor(
+@@ -446,7 +445,7 @@ class CommandProcessor(
      private fun handleUnknownCommand(cmd: String) {
          val systemMessage = BitchatMessage(
              sender = "system",
@@ -248,7 +233,7 @@ index 1cccfb19..b16920af 100644
              timestamp = Date(),
              isRelay = false
          )
-@@ -505,9 +504,9 @@ class CommandProcessor(
+@@ -493,9 +492,9 @@ class CommandProcessor(
          // Add channel-specific commands if in a channel
          val channelCommands = if (state.getCurrentChannelValue() != null) {
              listOf(
@@ -262,7 +247,7 @@ index 1cccfb19..b16920af 100644
          } else {
              emptyList()
 diff --git a/app/src/main/java/com/bitchat/android/ui/GeohashViewModel.kt b/app/src/main/java/com/bitchat/android/ui/GeohashViewModel.kt
-index 48c8b605..441f9cad 100644
+index f559da4..20f1eb2 100644
 --- a/app/src/main/java/com/bitchat/android/ui/GeohashViewModel.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/GeohashViewModel.kt
 @@ -295,7 +295,7 @@ class GeohashViewModel(
@@ -284,7 +269,7 @@ index 48c8b605..441f9cad 100644
                  isRelay = false
              )
 diff --git a/app/src/main/java/com/bitchat/android/ui/InputComponents.kt b/app/src/main/java/com/bitchat/android/ui/InputComponents.kt
-index 1269fe6b..ba29d89d 100644
+index 1269fe6..ba29d89 100644
 --- a/app/src/main/java/com/bitchat/android/ui/InputComponents.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/InputComponents.kt
 @@ -762,7 +762,7 @@ private fun RecordingCancelButton(
@@ -297,7 +282,7 @@ index 1269fe6b..ba29d89d 100644
                  modifier = Modifier.size(ComposerIconSize)
              )
 diff --git a/app/src/main/java/com/bitchat/android/ui/LocationNotesSheetPresenter.kt b/app/src/main/java/com/bitchat/android/ui/LocationNotesSheetPresenter.kt
-index 9a8cf9e7..2355f43a 100644
+index 9a8cf9e..2355f43 100644
 --- a/app/src/main/java/com/bitchat/android/ui/LocationNotesSheetPresenter.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/LocationNotesSheetPresenter.kt
 @@ -80,7 +80,7 @@ private fun LocationNotesAcquiringSheet(
@@ -344,7 +329,7 @@ index 9a8cf9e7..2355f43a 100644
              }
  
 diff --git a/app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt b/app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt
-index 12678625..68b4c3e0 100644
+index 1267862..68b4c3e 100644
 --- a/app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt
 @@ -63,7 +63,7 @@ class PrivateChatManager(
@@ -420,7 +405,7 @@ index 12678625..68b4c3e0 100644
                  isRelay = false
              )
 diff --git a/app/src/main/java/com/bitchat/android/ui/VerificationSheet.kt b/app/src/main/java/com/bitchat/android/ui/VerificationSheet.kt
-index fca16399..adf9a31d 100644
+index fca1639..adf9a31 100644
 --- a/app/src/main/java/com/bitchat/android/ui/VerificationSheet.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/VerificationSheet.kt
 @@ -142,7 +142,7 @@ fun VerificationSheet(
@@ -442,7 +427,7 @@ index fca16399..adf9a31d 100644
                              fontSize = 14.sp
                          )
 diff --git a/app/src/main/java/com/bitchat/android/ui/media/AudioMessageItem.kt b/app/src/main/java/com/bitchat/android/ui/media/AudioMessageItem.kt
-index 0fc3b622..1f75740f 100644
+index 0fc3b62..1f75740 100644
 --- a/app/src/main/java/com/bitchat/android/ui/media/AudioMessageItem.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/media/AudioMessageItem.kt
 @@ -72,7 +72,7 @@ fun AudioMessageItem(

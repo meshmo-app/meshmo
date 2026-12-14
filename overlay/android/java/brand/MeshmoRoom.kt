@@ -131,9 +131,6 @@ object MeshmoRoomRules {
     fun withoutAuthor(messages: List<BitchatMessage>, address: String, generation: Int): List<BitchatMessage> =
         messages.filter { it.senderPeerID != MeshmoLxmfLinkRules.LXMF_CONTACT_PREFIX + address }
             .map { it.copy(id = relabel(it.id, generation)) }
-
-    fun hexBytes(text: String): ByteArray =
-        ByteArray(text.length / 2) { text.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 }
 
 /**
@@ -290,7 +287,7 @@ object MeshmoRoomChat {
         if (!MeshmoRoomRules.isRoom(message.channel)) return null
         val address = message.senderPeerID?.removePrefix(MeshmoLxmfLinkRules.LXMF_CONTACT_PREFIX) ?: return null
         val key = synchronized(authors) { authors[address] } ?: return null
-        return MeshmoLxmfAddress(MeshmoRoomRules.hexBytes(address), MeshmoRoomRules.hexBytes(key))
+        return MeshmoLxmfAddress(MeshmoLxmfAddressCodec.unhex(address), MeshmoLxmfAddressCodec.unhex(key))
     }
 
     /**

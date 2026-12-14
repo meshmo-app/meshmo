@@ -1,5 +1,5 @@
 diff --git a/bitchat/BitchatApp.swift b/bitchat/BitchatApp.swift
-index 61cfd0e..70e2c1e 100644
+index 4f7e16a..3ec62e3 100644
 --- a/bitchat/BitchatApp.swift
 +++ b/bitchat/BitchatApp.swift
 @@ -26,6 +26,15 @@ struct BitchatApp: App {

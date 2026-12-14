@@ -1,13 +1,13 @@
 diff --git a/bitchat/Views/ContentHeaderView.swift b/bitchat/Views/ContentHeaderView.swift
-index 70e352f..527e343 100644
+index 34858d6..5c2ab95 100644
 --- a/bitchat/Views/ContentHeaderView.swift
 +++ b/bitchat/Views/ContentHeaderView.swift
 @@ -50,7 +50,8 @@ struct ContentHeaderView: View {
                      return nil
                  }(),
                  inRange: peerListModel.reachableMeshPeerCount + bridgeService.bridgedPeerCount,
--                onBack: { BrandHomeState.shared.isPresented = true }
-+                onBack: { BrandHomeState.shared.isPresented = true },
+-                onBack: { BrandHomeState.shared.returnHome() }
++                onBack: { BrandHomeState.shared.returnHome() },
 +                onSelectRoom: { appChromeModel.isLocationChannelsSheetPresented = true }
              )
  

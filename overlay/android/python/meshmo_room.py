@@ -218,8 +218,6 @@ class Room:
             if self.last_sent is not None and now - self.last_sent < SEND_SPACING_S:
                 return TOO_SOON
             data = encode(self.identity, raw_id, self.wall_clock_ms(), nickname, text)
-            if len(data) > RNS.Packet.PLAIN_MDU:
-                return TOO_LONG
             # Our own message must not come back as someone else's.
             self.admission.remember(str(UUID(bytes=raw_id)).upper())
             if RNS.Packet(self.outgoing, data, create_receipt=False).send() is False:

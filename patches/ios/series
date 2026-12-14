@@ -19,14 +19,11 @@
 0019-room-title-selector.patch
 0020-keyboard-dismiss-no-badge.patch
 0021-brand-rooms-sheet.patch
-0022-short-local-time.patch
 0023-brand-settings.patch
 0024-home-slides-to-room.patch
 0025-palette-colors.patch
 0026-attach-menu.patch
 0027-appearance-setting.patch
-0028-chat-edge-swipe-back.patch
-0029-room-edge-swipe-direction.patch
 0030-lxmf-private-transport.patch
 0031-lxmf-address-exchange.patch
 0032-antenna-delivery-route.patch

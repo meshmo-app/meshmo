@@ -72,7 +72,7 @@ object BrandDemoSeeder {
                         line !== lastOwn -> Unit
                         conversation.route == BrandDemoScript.Route.ANTENNA ->
                             MeshmoRoutes.antennaResult(id, delivered = true, alreadyDelivered = false)
-                        else -> MeshmoRoutes.routed(id, "MESH")
+                        else -> MeshmoRoutes.routed(id, MeshmoRoutes.MESH_ROUTE)
                     }
                 }
             }

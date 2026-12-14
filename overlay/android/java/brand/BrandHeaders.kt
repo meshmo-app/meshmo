@@ -25,7 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -37,10 +37,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bitchat.android.R
+import com.bitchat.android.geohash.ChannelID
 import com.bitchat.android.ui.ChatViewModel
 
 /**
- * Public room header in the Passmot conversation style: back to home, room name, who is in range.
+ * Public room header in the Meshmo conversation style: back to home, room name, who is in range.
  * The location-channel and people controls come from upstream through [actions].
  */
 @Composable
@@ -55,17 +56,10 @@ fun BrandRoomHeader(
     val connectedPeers by viewModel.connectedPeers.collectAsStateWithLifecycle()
     val location by viewModel.selectedLocationChannel.collectAsStateWithLifecycle()
     val count = connectedPeers.count { it != viewModel.myPeerID }
-    val geohash = (location as? com.bitchat.android.geohash.ChannelID.Location)?.channel?.geohash
+    val geohash = (location as? ChannelID.Location)?.channel?.geohash
 
     HeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back_home), actions = actions) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(38.dp)
-                .background(Color(0xFFF3A46B), CircleShape),
-        ) {
-            Icon(Icons.Filled.Groups, contentDescription = null, tint = Color(0xFF102C23), modifier = Modifier.size(22.dp))
-        }
+        HeaderBadge(Icons.Filled.Groups)
         TitleBlock(
             title = geohash?.let { "#$it" } ?: stringResource(R.string.brand_room_title),
             subtitle = when {
@@ -86,14 +80,7 @@ fun BrandRoomHeader(
 @Composable
 fun BrandFarRoomHeader(height: Dp, onBack: () -> Unit) {
     HeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back_home), actions = {}) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(38.dp)
-                .background(Color(0xFFF3A46B), CircleShape),
-        ) {
-            Icon(brandAntennaIcon(), contentDescription = null, tint = Color(0xFF102C23), modifier = Modifier.size(22.dp))
-        }
+        HeaderBadge(brandAntennaIcon())
         Column(Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.brand_far_room_title),
@@ -134,14 +121,20 @@ fun BrandConversationHeader(
     blocked: Boolean = false,
     actions: @Composable RowScope.() -> Unit,
 ) {
-    val status = if (blocked) stringResource(R.string.brand_antenna_chat_blocked) else if (byAntenna) stringResource(R.string.brand_dm_status_antenna) else stringResource(when (brandPrivateStatus(sessionState, isConnected, overInternet)) {
-        BrandPrivateStatus.INTERNET -> R.string.brand_dm_status_internet
-        BrandPrivateStatus.SECURED -> R.string.brand_dm_status_encrypted_in_range
-        BrandPrivateStatus.ENCRYPTED_OFFLINE -> R.string.brand_dm_status_encrypted_offline
-        BrandPrivateStatus.CONNECTING -> R.string.brand_dm_status_connecting
-        BrandPrivateStatus.NEARBY -> R.string.brand_dm_status_in_range
-        BrandPrivateStatus.OFFLINE -> R.string.brand_dm_status_out_of_range
-    })
+    val status = stringResource(
+        when {
+            blocked -> R.string.brand_antenna_chat_blocked
+            byAntenna -> R.string.brand_dm_status_antenna
+            else -> when (brandPrivateStatus(sessionState, isConnected, overInternet)) {
+                BrandPrivateStatus.INTERNET -> R.string.brand_dm_status_internet
+                BrandPrivateStatus.SECURED -> R.string.brand_dm_status_encrypted_in_range
+                BrandPrivateStatus.ENCRYPTED_OFFLINE -> R.string.brand_dm_status_encrypted_offline
+                BrandPrivateStatus.CONNECTING -> R.string.brand_dm_status_connecting
+                BrandPrivateStatus.NEARBY -> R.string.brand_dm_status_in_range
+                BrandPrivateStatus.OFFLINE -> R.string.brand_dm_status_out_of_range
+            }
+        }
+    )
     HeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back), actions = actions) {
         val detailsLabel = stringResource(R.string.verify_title)
         Row(
@@ -169,8 +162,8 @@ fun BrandConversationHeader(
                     modifier = Modifier.semantics { heading() },
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!blocked && (sessionState == "established" || byAntenna)) {
-                        Icon(Icons.Filled.Lock, contentDescription = null, tint = Color(0xFF9C4F1D), modifier = Modifier.size(12.dp))
+                    if (!blocked && (sessionState == NOISE_SESSION_ESTABLISHED || byAntenna)) {
+                        Icon(Icons.Filled.Lock, contentDescription = null, tint = BrandPalette.Rust, modifier = Modifier.size(12.dp))
                     }
                     Text(
                         text = status,
@@ -182,6 +175,19 @@ fun BrandConversationHeader(
                 }
             }
         }
+    }
+}
+
+/** The round apricot mark of a room, left of its name. */
+@Composable
+private fun HeaderBadge(icon: ImageVector) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(38.dp)
+            .background(BrandPalette.Apricot, CircleShape),
+    ) {
+        Icon(icon, contentDescription = null, tint = BrandPalette.Ink, modifier = Modifier.size(22.dp))
     }
 }
 

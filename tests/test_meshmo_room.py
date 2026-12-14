@@ -190,6 +190,28 @@ class ReceiveRules(unittest.TestCase):
         self.assertFalse(self.admit(message(RNS.Identity())))
 
 
+class AuthorMemory(unittest.TestCase):
+    def test_only_the_500_most_recent_authors_are_tracked(self):
+        clock = Clock()
+        admission = room.Admission(clock)
+
+        def post(author):
+            clock.now += room.AUTHOR_WINDOW_S
+            key = author.to_bytes(room.KEY_LENGTH, "big")
+            return admission.admit(room.Message(id=f"{author}-{clock.now}", timestamp=0, public_key=key,
+                                                address="", nickname="", text="x"))
+
+        for author in range(room.MAX_TRACKED_AUTHORS):
+            self.assertTrue(post(author))
+        # Author 0 writes again and so is the most recent; one more author pushes author 1 out.
+        self.assertTrue(post(0))
+        self.assertTrue(post(room.MAX_TRACKED_AUTHORS))
+        tracked = set(admission.authors)
+        self.assertEqual(len(tracked), room.MAX_TRACKED_AUTHORS)
+        self.assertIn((0).to_bytes(room.KEY_LENGTH, "big"), tracked)
+        self.assertNotIn((1).to_bytes(room.KEY_LENGTH, "big"), tracked)
+
+
 class FakeDestination:
     IN, OUT, PLAIN = 1, 2, 3
 
@@ -208,6 +230,7 @@ class RoomFlow(unittest.TestCase):
         # Close to the default message timestamp: older messages are refused.
         self.wall = VECTOR_TIMESTAMP + 60_000
         self.sent = []
+        self.radio_takes_packets = True
         self.received = []
         self.real_destination, self.real_packet = RNS.Destination, RNS.Packet
         test = self
@@ -219,8 +242,10 @@ class RoomFlow(unittest.TestCase):
                 self.data = data
 
             def send(self):
-                test.sent.append(self.data)
-                return None
+                if test.radio_takes_packets:
+                    test.sent.append(self.data)
+                    return None
+                return False
 
         fake_destination = FakeDestination
         fake_destination.hash = staticmethod(self.real_destination.hash)
@@ -278,6 +303,13 @@ class RoomFlow(unittest.TestCase):
         self.assertEqual(self.sent, [])
         # A refusal does not start the 30 s wait.
         self.assertEqual(self.room.post("a" * 240, "Ana", "11111111-2222-3333-4444-555555555555"), room.SENT)
+
+    def test_post_that_cannot_leave_does_not_start_the_wait(self):
+        self.radio_takes_packets = False
+        self.assertEqual(self.room.post("hello", "Ana", "11111111-2222-3333-4444-555555555555"), room.FAILED)
+        self.radio_takes_packets = True
+        self.assertEqual(self.room.post("hello", "Ana", "11111111-2222-3333-4444-666666666666"), room.SENT)
+        self.assertEqual(len(self.sent), 1)
 
     def test_own_message_heard_back_is_not_delivered(self):
         self.room.post("hello", "Ana", "11111111-2222-3333-4444-555555555555")

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.Keep
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationManagerCompat
 import com.bitchat.android.BuildConfig
 import com.bitchat.android.service.AppShutdownCoordinator
@@ -36,15 +37,15 @@ import java.util.concurrent.Executors
  *
  * Kotlin owns secrets and policy: the LXMF identity key and the contact links live in
  * encrypted preferences ([MeshmoLxmfStore]), storage lives in filesDir. Reticulum allows
- * one instance per process, so after [stop] or [forgetAll] the transport stays down until
- * the app process restarts. Linking, changing or forgetting the antenna does not stop it:
+ * one instance per process, so after [forgetAll] or a failed start the transport stays down
+ * until the app process restarts. Linking, changing or forgetting the antenna does not stop it:
  * only the radio's byte stream is swapped ([linkAntenna], [forgetAntenna]).
  */
 object MeshmoLxmf {
     private const val TAG = "MeshmoLxmf"
     private const val STORAGE_DIR = "meshmo-lxmf"
     /** Debug builds only: a file holding a port enables a TCP interface on 127.0.0.1. */
-    const val DEBUG_TCP_MARKER = "meshmo-lxmf-debug-tcp-port"
+    private const val DEBUG_TCP_MARKER = "meshmo-lxmf-debug-tcp-port"
     private const val DEBUG_ANNOUNCE_INTERVAL_SECONDS = 30
     private const val MAX_BUFFERED_INCOMING = 200
     private const val WIPE_TIMEOUT_MS = 15_000L
@@ -94,18 +95,20 @@ object MeshmoLxmf {
     @Volatile private var debugTcp = false
     @Volatile private var reportedStats = RadioStats()
     @Volatile private var pythonRadio = "none"
-    @Volatile private var store: MeshmoLxmfStore? = null
-    @Volatile private var links: MeshmoLxmfLinks? = null
-    /** Bumped by [forgetAll]. A start that began before it neither stores an identity nor runs. */
+    /** Guards [updateRadio] and [publishStats], which the worker, a coroutine and Python threads all call. */
+    private val radioLock = Any()
+    @Volatile @VisibleForTesting internal var store: MeshmoLxmfStore? = null
+    @Volatile @VisibleForTesting internal var links: MeshmoLxmfLinks? = null
     private val wipeLock = Any()
+    /** Bumped by [forgetAll]. A start that began before it neither stores an identity nor runs. */
     @Volatile private var wipeGeneration = 0
-    /** LXMF addresses whose private messages are dropped; null until read from the store. */
-    @Volatile private var blockedAddresses: Set<String>? = null
+    /** LXMF addresses whose private messages are dropped. */
+    private val blockedAddresses = BlockList("LXMF") { it.blockedAddresses() }
     /** This phone's address and Reticulum public key while running, for the address exchange. */
     @Volatile private var ownAddress: MeshmoLxmfAddress? = null
     private val pending = ConcurrentHashMap<String, String>()
-    /** Public keys blocked in the public antenna room; null until read from the store. */
-    @Volatile private var roomBlocked: Set<String>? = null
+    /** Public keys blocked in the public antenna room. */
+    private val roomBlocked = BlockList("room") { it.blockedRoomAuthors().keys.toSet() }
     private val buffered = ArrayDeque<Incoming>()
 
     private val _engine = MutableStateFlow(Engine.STOPPED)
@@ -174,8 +177,6 @@ object MeshmoLxmf {
             .onFailure { Log.e(TAG, "Cannot read LXMF settings", it) }
     }
 
-    fun start(context: Context, options: Options) = worker.execute { startOnWorker(context, options) }
-
     private fun startOnWorker(context: Context, options: Options) {
         try {
             buildOnWorker(context, options)
@@ -195,7 +196,7 @@ object MeshmoLxmf {
             val keys = store(app)
             links(app)
             // Read once here, off the main thread; received messages are checked against it.
-            blockedAddresses(keys)
+            blockedAddresses.get(keys)
             val key = keys.identityKey()
             val dir = storageDir(app)
             // Without a stored identity, any storage left behind belongs to no one.
@@ -235,12 +236,12 @@ object MeshmoLxmf {
             linkWatcher = radioLink?.let { l -> scope.launch { l.state.collect { updateRadio() } } }
             val address = requireNotNull(instance.get("address")).toString()
             val publicKey = instance.callAttr("public_key").toJava(ByteArray::class.java)
-            ownAddress = MeshmoLxmfAddress(hexBytes(address), publicKey)
+            ownAddress = MeshmoLxmfAddress(MeshmoLxmfAddressCodec.unhex(address), publicKey)
                 .takeIf { it.hex == address && MeshmoLxmfAddressCodec.matches(it) }
             _address.value = address
             // Addresses scanned from a QR code: Reticulum may have lost their keys with the process.
             keys.scannedKeys().forEach { (scanned, scannedKey) ->
-                runCatching { instance.callAttr("accept_exchange", hexBytes(scanned), scannedKey) }
+                runCatching { instance.callAttr("accept_exchange", MeshmoLxmfAddressCodec.unhex(scanned), scannedKey) }
                     .onFailure { Log.w(TAG, "Scanned address not restored", it) }
             }
             _engine.value = Engine.RUNNING
@@ -268,7 +269,7 @@ object MeshmoLxmf {
         debugTcp = false
     }
 
-    private fun updateRadio() {
+    private fun updateRadio(): Unit = synchronized(radioLock) {
         val state = link?.state?.value
         val radio = when {
             link == null -> Radio.NONE
@@ -287,7 +288,7 @@ object MeshmoLxmf {
         publishStats()
     }
 
-    private fun publishStats() {
+    private fun publishStats(): Unit = synchronized(radioLock) {
         _radioStats.value = if (_radio.value == Radio.ONLINE) reportedStats else RadioStats()
     }
 
@@ -448,11 +449,8 @@ object MeshmoLxmf {
         done(true)
     }
 
-    private fun hexBytes(text: String): ByteArray =
-        ByteArray(text.length / 2) { text.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
-
     /** Stores the radio choice only; [linkAntenna] and [forgetAntenna] also apply it. */
-    fun setRNodeDevice(context: Context, bluetoothAddress: String?, name: String? = null): Boolean =
+    private fun setRNodeDevice(context: Context, bluetoothAddress: String?, name: String? = null): Boolean =
         store(context).setRNodeDevice(bluetoothAddress, name)
 
     /** True while a private message can leave over LXMF: transport up, with a radio (or debug TCP). */
@@ -511,23 +509,31 @@ object MeshmoLxmf {
             if (lxmfOnly) onDelivery?.invoke(contact, messageId, false)
             return lxmfOnly
         }
-        // A private conversation exists now: an address kept in memory may be stored.
-        runCatching { book.persist(contact) }
         pending[messageId] = contact
         MeshmoRoutes.antennaQueued(messageId)
         worker.execute {
+            // A private conversation exists now: an address kept in memory may be stored.
+            // Here rather than on the caller's thread, which is the main one: this writes
+            // encrypted preferences. The send below uses [destination], not the stored link.
+            runCatching { book.persist(contact) }
             val running = peer
             if (running == null) {
-                Callback().delivery(messageId, false)
+                reportDelivery(messageId, false)
                 return@execute
             }
             runCatching { running.callAttr("send", destination, text, messageId) }
                 .onFailure {
                     Log.w(TAG, "LXMF send rejected: ${it.message}")
-                    Callback().delivery(messageId, false)
+                    reportDelivery(messageId, false)
                 }
         }
         return lxmfOnly
+    }
+
+    /** Tells [onDelivery] how the message [id] ended, once: later reports for it are ignored. */
+    private fun reportDelivery(id: String, delivered: Boolean) {
+        val contact = pending.remove(id) ?: return
+        onDelivery?.invoke(contact, id, delivered)
     }
 
     /**
@@ -549,17 +555,31 @@ object MeshmoLxmf {
     }
 
     /**
-     * Blocked authors of the public antenna room, read once from the store. Null while the
-     * store cannot be read. Blocking: call off the main thread.
+     * A block list read once from the store, then kept in memory. [get] gives null while the
+     * store cannot be read, so callers can refuse rather than let a blocked person through.
+     * Reading blocks: the first [get] is made off the main thread.
      */
-    private fun blockedRoomAuthors(keys: MeshmoLxmfStore?): Set<String>? =
-        roomBlocked ?: synchronized(this) {
-            roomBlocked ?: keys?.let {
-                runCatching { it.blockedRoomAuthors().keys.toSet() }
-                    .onFailure { e -> Log.e(TAG, "Cannot read the room block list", e) }
-                    .getOrNull()
-            }?.also { roomBlocked = it }
+    private class BlockList(private val name: String, private val read: (MeshmoLxmfStore) -> Set<String>) {
+        @Volatile private var cached: Set<String>? = null
+
+        fun get(keys: MeshmoLxmfStore?): Set<String>? =
+            cached ?: synchronized(this) {
+                cached ?: keys?.let {
+                    runCatching { read(it) }
+                        .onFailure { e -> Log.e(TAG, "Cannot read the $name block list", e) }
+                        .getOrNull()
+                }?.also { cached = it }
+            }
+
+        /** Applies [change] after the store was written; [known] is the list as [get] gave it before. */
+        fun update(known: Set<String>, change: (Set<String>) -> Set<String>) =
+            synchronized(this) { cached = change(cached ?: known) }
+
+        /** Panic wipe: the stored list goes with the preferences, start again from an empty one. */
+        fun clear() {
+            cached = emptySet()
         }
+    }
 
     /**
      * Blocks the author behind [publicKey] in the public antenna room, and their private LXMF
@@ -568,18 +588,18 @@ object MeshmoLxmf {
      */
     fun blockRoomAuthor(context: Context, publicKey: String, nickname: String): Boolean {
         val keys = store(context)
-        val known = blockedRoomAuthors(keys) ?: return false
+        val known = roomBlocked.get(keys) ?: return false
         if (!keys.blockRoomAuthor(publicKey, nickname)) return false
-        synchronized(this) { roomBlocked = (roomBlocked ?: known) + publicKey }
+        roomBlocked.update(known) { it + publicKey }
         return blockAddress(context, roomAuthorAddress(publicKey))
     }
 
     /** Drops private LXMF messages from [address] from now on, in any conversation. Blocking. */
     fun blockAddress(context: Context, address: String): Boolean {
         val keys = store(context)
-        val known = blockedAddresses(keys) ?: return false
+        val known = blockedAddresses.get(keys) ?: return false
         if (!keys.blockAddress(address)) return false
-        synchronized(this) { blockedAddresses = (blockedAddresses ?: known) + address }
+        blockedAddresses.update(known) { it + address }
         _blockGeneration.update { it + 1 }
         return true
     }
@@ -590,9 +610,9 @@ object MeshmoLxmf {
      */
     fun unblockRoomAuthor(context: Context, publicKey: String): Boolean {
         val keys = store(context)
-        val known = blockedRoomAuthors(keys) ?: return false
+        val known = roomBlocked.get(keys) ?: return false
         if (!keys.unblockRoomAuthor(publicKey)) return false
-        synchronized(this) { roomBlocked = (roomBlocked ?: known) - publicKey }
+        roomBlocked.update(known) { it - publicKey }
         if (!MeshmoRoomRules.isPublicKey(publicKey)) return true
         return unblockAddress(context, roomAuthorAddress(publicKey))
     }
@@ -600,32 +620,23 @@ object MeshmoLxmf {
     /** Undoes [blockAddress]. Blocking. */
     fun unblockAddress(context: Context, address: String): Boolean {
         val keys = store(context)
-        val known = blockedAddresses(keys) ?: return false
+        val known = blockedAddresses.get(keys) ?: return false
         if (!keys.unblockAddress(address)) return false
-        synchronized(this) { blockedAddresses = (blockedAddresses ?: known) - address }
+        blockedAddresses.update(known) { it - address }
         _blockGeneration.update { it + 1 }
         return true
     }
 
     /** True when private messages from [address] are blocked; false while the list cannot be read. Blocking. */
     fun isBlocked(context: Context, address: String): Boolean =
-        runCatching { blockedAddresses(store(context))?.contains(address) == true }.getOrDefault(false)
+        runCatching { blockedAddresses.get(store(context))?.contains(address) == true }.getOrDefault(false)
 
     /** The LXMF address derived from a room author's [publicKey] (128 hex digits). */
     fun roomAuthorAddress(publicKey: String): String =
-        MeshmoLxmfAddressCodec.hex(MeshmoLxmfAddressCodec.deliveryHash(hexBytes(publicKey)))
-
-    private fun blockedAddresses(keys: MeshmoLxmfStore?): Set<String>? =
-        blockedAddresses ?: synchronized(this) {
-            blockedAddresses ?: keys?.let {
-                runCatching { it.blockedAddresses() }
-                    .onFailure { e -> Log.e(TAG, "Cannot read the LXMF block list", e) }
-                    .getOrNull()
-            }?.also { blockedAddresses = it }
-        }
+        MeshmoLxmfAddressCodec.hex(MeshmoLxmfAddressCodec.deliveryHash(MeshmoLxmfAddressCodec.unhex(publicKey)))
 
     /** True for a blocked address, and while the block list cannot be read (nothing is shown). */
-    private fun isAddressBlocked(address: String): Boolean = blockedAddresses(store)?.contains(address) != false
+    private fun isAddressBlocked(address: String): Boolean = blockedAddresses.get(store)?.contains(address) != false
 
     /** Sets the conversation sink and hands it any messages that arrived without one. */
     fun setReceiver(handler: ((Incoming) -> Boolean)?) {
@@ -644,8 +655,6 @@ object MeshmoLxmf {
     }
 
     /** Stops the transport. It can start again only in a new process. */
-    fun stop() = worker.execute { shutdownOnWorker() }
-
     private fun shutdownOnWorker() {
         val running = peer
         peer = null
@@ -682,8 +691,8 @@ object MeshmoLxmf {
         MeshmoRoutes.forget()
         links?.forgetMemory()
         // The block lists go with the preferences below; start again from empty ones.
-        roomBlocked = emptySet()
-        blockedAddresses = emptySet()
+        roomBlocked.clear()
+        blockedAddresses.clear()
         _blockGeneration.update { it + 1 }
         MeshmoRoomChat.forget()
         // First pass now, in case the stop below never returns.
@@ -732,10 +741,7 @@ object MeshmoLxmf {
     class Callback {
         @Keep fun pending(id: String): Boolean = MeshmoLxmf.pending.containsKey(id)
 
-        @Keep fun delivery(id: String, delivered: Boolean) {
-            val contact = MeshmoLxmf.pending.remove(id) ?: return
-            onDelivery?.invoke(contact, id, delivered)
-        }
+        @Keep fun delivery(id: String, delivered: Boolean) = reportDelivery(id, delivered)
 
         @Keep fun received(source: String, id: String, text: String, time: Long) {
             // Blocked addresses stop here, and nothing is shown while the list cannot be read.
@@ -756,7 +762,7 @@ object MeshmoLxmf {
             if (!MeshmoRoomRules.isPublicKey(publicKey)) return
             if (roomAuthorAddress(publicKey) != address) return
             // Without a readable block list nothing is shown.
-            if (blockedRoomAuthors(store)?.contains(publicKey) != false) return
+            if (roomBlocked.get(store)?.contains(publicKey) != false) return
             // An address blocked from its antenna conversation, before its key was known.
             if (isAddressBlocked(address)) return
             onRoomMessage?.invoke(RoomMessage(id, publicKey, address, nickname, text, time))

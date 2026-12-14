@@ -123,7 +123,8 @@ object MeshmoLxmfAddressCodec {
 
     fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
-    private fun unhex(text: String): ByteArray =
+    /** Bytes of [text], an even number of hex digits; throws on anything else. */
+    internal fun unhex(text: String): ByteArray =
         ByteArray(text.length / 2) { text.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 
     private fun sha256(data: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(data)

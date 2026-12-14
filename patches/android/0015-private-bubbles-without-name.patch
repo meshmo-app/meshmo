@@ -1,5 +1,5 @@
 diff --git a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
-index e1621a93..9575a2c6 100644
+index e1621a9..9575a2c 100644
 --- a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
 @@ -1011,7 +1011,8 @@ private fun BubbleTextMessageLayout(

@@ -84,7 +84,7 @@ private struct BrandAntennaIntro: View {
                 .accessibilityAddTraits(.isHeader)
             Text("brand.antenna.intro_body", tableName: "Brand")
                 .font(.brand(size: 16))
-                .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                .foregroundColor(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 0) {
                 rangeRow("brand.antenna.range_bluetooth", "brand.antenna.range_bluetooth_value", strong: false)
@@ -111,7 +111,7 @@ private struct BrandAntennaIntro: View {
         HStack {
             Text(label, tableName: "Brand")
                 .font(.brand(size: 15, weight: .bold))
-                .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                .foregroundColor(BrandColor.text)
             Spacer()
             Text(value, tableName: "Brand")
                 .font(.brand(size: 15, weight: strong ? .bold : .regular))
@@ -138,18 +138,16 @@ final class BrandAntennaScanner: ObservableObject {
 
     func start() {
         let antenna = BrandMesh.shared.antenna
-        antenna.onDiscover = { [weak self] id, name, rssi in
+        antenna.start()
+        antenna.startScanning { [weak self] id, name, rssi in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.seen(Found(id: id, name: BrandAntennaRules.displayName(name, identifier: id), rssi: rssi)) }
             }
         }
-        antenna.start()
-        antenna.startScanning()
     }
 
     func stop() {
         BrandMesh.shared.antenna.stopScanning()
-        BrandMesh.shared.antenna.onDiscover = nil
     }
 
     private func seen(_ antenna: Found) {
@@ -165,14 +163,13 @@ private struct BrandAntennaLink: View {
     @StateObject private var scanner = BrandAntennaScanner()
     @State private var linking: UUID?
     @State private var failed = false
-    @Environment(\.colorScheme) private var colorScheme
     private static let linkTimeout: TimeInterval = 60
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("brand.antenna.link_intro", tableName: "Brand")
                 .font(.brand(size: 16))
-                .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                .foregroundColor(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
@@ -201,16 +198,16 @@ private struct BrandAntennaLink: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("brand.antenna.code_title", tableName: "Brand")
                         .font(.brand(size: 17, weight: .heavy))
-                        .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                        .foregroundColor(BrandColor.text)
                     BrandSettingsNote("brand.antenna.code_body")
                     // An example of the code the antenna shows, as drawn in the mockup.
                     HStack(spacing: 8) {
                         ForEach(Array("482915"), id: \.self) { digit in
                             Text(String(digit))
                                 .font(.brand(size: 20, weight: .bold))
-                                .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                                .foregroundColor(BrandColor.text)
                                 .frame(width: 36, height: 44)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(BrandSettingsStyle.field(colorScheme)))
+                                .background(RoundedRectangle(cornerRadius: 8).fill(BrandColor.field))
                         }
                     }
                     .accessibilityHidden(true)
@@ -235,7 +232,20 @@ private struct BrandAntennaLink: View {
         .onAppear { scanner.start() }
         .onDisappear { scanner.stop() }
         .onChange(of: mesh.radioState) { state in
-            if linking != nil, state == "online" { onLinked() }
+            guard linking != nil, state == BrandAntennaRules.onlineState else { return }
+            linking = nil
+            onLinked()
+        }
+        // Gives up on an antenna that does not come on line. Tied to this page: leaving it,
+        // or linking, ends the wait.
+        .task(id: linking) {
+            guard let antennaID = linking else { return }
+            try? await Task.sleep(nanoseconds: UInt64(Self.linkTimeout * 1_000_000_000))
+            guard !Task.isCancelled, linking == antennaID, !mesh.isRadioOnline else { return }
+            failed = true
+            mesh.forgetAntenna()
+            scanner.start()
+            linking = nil
         }
     }
 
@@ -246,14 +256,14 @@ private struct BrandAntennaLink: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: antenna.name)
                     .font(.brand(size: 16, weight: .heavy))
-                    .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                    .foregroundColor(BrandColor.text)
                     .lineLimit(1)
                 Text(near ? "brand.antenna.near" : "brand.antenna.far", tableName: "Brand")
                     .font(.brand(size: 13))
                     .foregroundColor(BrandSettingsStyle.muted)
             }
             Spacer()
-            BrandAntennaSmallButton(title: "brand.antenna.link", filled: near) { link(antenna) }
+            BrandAntennaButton(title: "brand.antenna.link", filled: near, compact: true) { link(antenna) }
                 .disabled(linking != nil)
         }
         .padding(.horizontal, 14)
@@ -265,13 +275,6 @@ private struct BrandAntennaLink: View {
         linking = antenna.id
         scanner.stop()
         mesh.link(antenna.id, name: antenna.name)
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.linkTimeout) {
-            guard linking == antenna.id, mesh.radioState != "online" else { return }
-            linking = nil
-            failed = true
-            mesh.forgetAntenna()
-            scanner.start()
-        }
     }
 }
 
@@ -287,9 +290,8 @@ private struct BrandAntennaBlocked: View {
                     .foregroundColor(BrandSettingsStyle.danger)
                 BrandSettingsNote(LocalizedStringKey(state.helpKey))
                 if state != .unavailable {
-                    BrandAntennaSmallButton(title: "brand.diagnostic.settings", filled: false) {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                    }
+                    BrandAntennaButton(title: "brand.diagnostic.settings", filled: false, compact: true,
+                                       action: SystemSettings.bluetooth.open)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -306,7 +308,6 @@ private struct BrandAntennaLinked: View {
     @ObservedObject private var mesh = BrandMesh.shared
     @State private var confirmForget = false
     @State private var now = Date()
-    @Environment(\.colorScheme) private var colorScheme
     private let clock = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
     private var state: BrandAntennaRules.LinkState {
@@ -331,7 +332,7 @@ private struct BrandAntennaLinked: View {
                         Text(verbatim: BrandAntennaRules.displayName(mesh.antenna.rememberedName,
                                                                      identifier: mesh.antenna.rememberedAntenna ?? UUID()))
                             .font(.brand(size: 17, weight: .heavy))
-                            .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                            .foregroundColor(BrandColor.text)
                             .lineLimit(1)
                         HStack(spacing: 6) {
                             Circle().fill(stateColor).frame(width: 9, height: 9)
@@ -344,7 +345,7 @@ private struct BrandAntennaLinked: View {
                     Spacer()
                     // Only when the radio reports its battery; many boards have no gauge.
                     if let battery = mesh.radioStats.battery {
-                        Text(String.localizedStringWithFormat(String(localized: "brand.antenna.battery", table: "Brand"), battery))
+                        Text(String.brandFormat("brand.antenna.battery", battery))
                             .font(.brand(size: 15))
                             .foregroundColor(BrandSettingsStyle.muted)
                     }
@@ -355,7 +356,7 @@ private struct BrandAntennaLinked: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("brand.antenna.radio", tableName: "Brand")
                         .font(.brand(size: 16, weight: .bold))
-                        .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                        .foregroundColor(BrandColor.text)
                     BrandSettingsNote("brand.antenna.radio_body")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -376,7 +377,7 @@ private struct BrandAntennaLinked: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(preparing ? "brand.antenna.address_preparing" : "brand.antenna.address_ready", tableName: "Brand")
                         .font(.brand(size: 16, weight: .heavy))
-                        .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                        .foregroundColor(BrandColor.text)
                     BrandSettingsNote(preparing ? "brand.antenna.address_preparing_body" : "brand.antenna.address_ready_body")
                     if preparing { BrandIndeterminateBar() }
                     HStack(spacing: 10) {
@@ -419,11 +420,10 @@ private struct BrandAntennaLinked: View {
             HStack(spacing: 8) {
                 Text("brand.antenna.airtime", tableName: "Brand")
                     .font(.brand(size: 16, weight: .bold))
-                    .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                    .foregroundColor(BrandColor.text)
                 Spacer()
-                Text(String.localizedStringWithFormat(String(localized: "brand.antenna.airtime_value", table: "Brand"),
-                                                      BrandAntennaRules.airtimePercent(airtime),
-                                                      BrandAntennaRules.airtimePercent(BrandAntennaRules.airtimeLimit)))
+                Text(String.brandFormat("brand.antenna.airtime_value", BrandAntennaRules.airtimePercent(airtime),
+                                        BrandAntennaRules.airtimePercent(BrandAntennaRules.airtimeLimit)))
                     .font(.brand(size: 14))
                     .foregroundColor(BrandSettingsStyle.muted)
             }
@@ -431,7 +431,7 @@ private struct BrandAntennaLinked: View {
             // The text above says the same thing, so the gauge stays out of VoiceOver.
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(BrandSettingsStyle.field(colorScheme))
+                    Capsule().fill(BrandColor.field)
                     Capsule().fill(BrandColor.accent)
                         .frame(width: geometry.size.width * BrandAntennaRules.airtimeFraction(airtime))
                 }
@@ -488,8 +488,6 @@ private struct BrandIndeterminateBar: View {
 // MARK: - My code, scan a code
 
 private struct BrandAntennaShowCode: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
         VStack(spacing: 16) {
             BrandSettingsNote("brand.antenna.show_code_body")
@@ -505,7 +503,7 @@ private struct BrandAntennaShowCode: View {
                     .foregroundColor(BrandSettingsStyle.muted)
                 Text(verbatim: own.hex)
                     .font(.system(size: 13, design: .monospaced))
-                    .foregroundColor(BrandSettingsStyle.text(colorScheme))
+                    .foregroundColor(BrandColor.text)
                     .textSelection(.enabled)
             }
         }
@@ -547,8 +545,7 @@ private struct BrandAntennaScanCode: View {
                 BrandSettingsNote("brand.antenna.scan_invalid", color: BrandSettingsStyle.danger)
             }
             if let linkedName {
-                BrandSettingsNote(verbatim: String(format: String(localized: "brand.lxmf.address_linked", table: "Brand"),
-                                                   linkedName),
+                BrandSettingsNote(verbatim: String.brandFormat("brand.lxmf.address_linked", linkedName),
                                   color: BrandSettingsStyle.rust)
             }
         }
@@ -586,42 +583,39 @@ struct BrandAntennaBadge: View {
     }
 }
 
+/// Filled or outlined button of the antenna screens: as wide as its container, or, when
+/// `compact`, as wide as its title, for the end of a row.
 struct BrandAntennaButton: View {
     let title: LocalizedStringKey
     let filled: Bool
+    var compact = false
     let action: () -> Void
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: compact ? 10 : 12)
         Button(action: action) {
-            Text(title, tableName: "Brand")
-                .font(.brand(size: 16, weight: .bold))
-                .foregroundColor(filled ? BrandColor.ivory : BrandColor.accent)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(RoundedRectangle(cornerRadius: 12).fill(filled ? BrandColor.forest : Color.clear))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(BrandColor.accent, lineWidth: filled ? 0 : 1.5))
+            label
+                .background(shape.fill(filled ? BrandColor.forest : Color.clear))
+                .overlay(shape.stroke(BrandColor.accent, lineWidth: filled ? 0 : 1.5))
         }
         .buttonStyle(.plain)
     }
-}
 
-private struct BrandAntennaSmallButton: View {
-    let title: LocalizedStringKey
-    let filled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title, tableName: "Brand")
+    @ViewBuilder
+    private var label: some View {
+        let text = Text(title, tableName: "Brand").foregroundColor(filled ? BrandColor.ivory : BrandColor.accent)
+        if compact {
+            text
                 .font(.brand(size: 14, weight: .bold))
-                .foregroundColor(filled ? BrandColor.ivory : BrandColor.accent)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 44)
-                .background(RoundedRectangle(cornerRadius: 10).fill(filled ? BrandColor.forest : Color.clear))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(BrandColor.accent, lineWidth: filled ? 0 : 1.5))
+        } else {
+            text
+                .font(.brand(size: 16, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 48)
         }
-        .buttonStyle(.plain)
     }
 }
 
