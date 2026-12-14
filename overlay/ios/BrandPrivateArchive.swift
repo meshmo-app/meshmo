@@ -16,29 +16,52 @@ import SQLite3
 /// - Bounded like Android: 1,000 messages per conversation, 20,000 in total, 32 MB of payloads.
 /// - A panic wipe destroys the key first, then empties and deletes the database.
 /// - Every database access goes through one serial queue.
+/// - At launch the history is read, decrypted and decoded on that queue, then restored on
+///   the main thread in one pass.
 ///
 /// Conversations are keyed by the person's stable identity: Bluetooth chats usually live under
 /// a short ephemeral peer ID, which is mapped to the Noise-key peer ID upstream migrates back to
 /// when the person returns.
 @MainActor
-final class BrandPrivateArchive {
+final class BrandPrivateArchive: ObservableObject {
     static let shared = BrandPrivateArchive()
 
-    private let database = BrandHistoryDatabase()
+    /// True from `attach` until the saved conversations are in the store.
+    @Published private(set) var isLoading = false
+
+    private let database: BrandHistoryDatabase
     private weak var store: ConversationStore?
     var stablePeerID: (PeerID) -> PeerID? = { _ in nil }
     /// Ephemeral → stable mappings seen this session, kept after the peer leaves range.
     private var knownStableIDs: [PeerID: PeerID] = [:]
     private var cancellable: AnyCancellable?
     private var isRestoring = false
+    /// Changes seen while the history loads, applied once it is restored; nil otherwise.
+    private var earlyChanges: [ConversationChange]?
+    /// Bumped by `wipe`: a history read before it is never restored.
+    private var wipes = 0
 
-    /// Restores saved conversations into the store, then mirrors each direct-chat change.
+    init(database: BrandHistoryDatabase = BrandHistoryDatabase()) {
+        self.database = database
+    }
+
+    /// Mirrors each direct-chat change, and restores the saved conversations as soon as
+    /// they are read.
     func attach(to store: ConversationStore, stablePeerID: @escaping (PeerID) -> PeerID?) {
         self.store = store
         self.stablePeerID = stablePeerID
-        restore(into: store)
         cancellable = store.changes.sink { [weak self] change in
             self?.handle(change)
+        }
+        isLoading = true
+        earlyChanges = []
+        let generation = wipes
+        database.loadAll { [weak self] saved in
+            // Still on the database queue: decoding stays off the main thread too.
+            let restored = BrandRestoredHistory(saved)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.restore(restored, generation: generation) }
+            }
         }
     }
 
@@ -49,6 +72,9 @@ final class BrandPrivateArchive {
 
     /// Destroys the history key, then the database.
     func wipe() {
+        wipes += 1
+        earlyChanges = nil
+        isLoading = false
         knownStableIDs.removeAll()
         database.destroy()
         BrandPinnedChats.shared.clear()
@@ -56,6 +82,10 @@ final class BrandPrivateArchive {
 
     private func handle(_ change: ConversationChange) {
         guard !isRestoring, let store else { return }
+        if earlyChanges != nil {
+            earlyChanges?.append(change)
+            return
+        }
         switch change {
         case .appended(let id, let message):
             persist(message, in: id)
@@ -122,26 +152,52 @@ final class BrandPrivateArchive {
         return peerID.id.hasPrefix(prefix) && BrandLXMFTransport.isAddress(String(peerID.id.dropFirst(prefix.count)))
     }
 
-    private func restore(into store: ConversationStore) {
-        let decoder = JSONDecoder()
+    private func restore(_ restored: BrandRestoredHistory, generation: Int) {
+        // After a panic wipe, what was read before it stays gone.
+        guard generation == wipes, let store else { return }
         isRestoring = true
-        defer { isRestoring = false }
-        for saved in database.loadAll() {
+        for saved in restored.conversations {
             let id = ConversationID.directPeer(PeerID(str: saved.conversationID))
-            for payload in saved.payloads {
-                guard let message = try? decoder.decode(BitchatMessage.self, from: payload) else { continue }
+            for message in saved.messages {
                 _ = store.append(message, to: id)
             }
             if saved.isUnread {
                 store.markUnread(id)
             }
         }
+        isRestoring = false
+        let waiting = earlyChanges ?? []
+        earlyChanges = nil
+        isLoading = false
+        waiting.forEach(handle)
+    }
+}
+
+/// Saved conversations decoded on the database queue, then handed to the main thread once.
+private struct BrandRestoredHistory: @unchecked Sendable {
+    struct Conversation {
+        let conversationID: String
+        let isUnread: Bool
+        let messages: [BitchatMessage]
+    }
+
+    let conversations: [Conversation]
+
+    init(_ saved: [BrandHistoryDatabase.SavedConversation]) {
+        let decoder = JSONDecoder()
+        conversations = saved.map { conversation in
+            Conversation(
+                conversationID: conversation.conversationID,
+                isUnread: conversation.isUnread,
+                messages: conversation.payloads.compactMap { try? decoder.decode(BitchatMessage.self, from: $0) }
+            )
+        }
     }
 }
 
 /// SQLite storage behind `BrandPrivateArchive`. Every method runs on `queue`.
 final class BrandHistoryDatabase: @unchecked Sendable {
-    struct SavedConversation {
+    struct SavedConversation: Sendable {
         let conversationID: String
         let isUnread: Bool
         let payloads: [Data]
@@ -178,40 +234,59 @@ final class BrandHistoryDatabase: @unchecked Sendable {
     }
 
     func loadAll() -> [SavedConversation] {
-        queue.sync {
-            guard openIfNeeded() else { return [] }
-            var unread: [String: Bool] = [:]
-            query("SELECT conversation_id, is_unread FROM conversations") { row in
-                unread[Self.text(row, 0)] = sqlite3_column_int(row, 1) != 0
+        queue.sync { load() }
+    }
+
+    /// Reads and decrypts everything, then calls `completion` on the database queue.
+    func loadAll(then completion: @escaping @Sendable ([SavedConversation]) -> Void) {
+        queue.async { [self] in completion(load()) }
+    }
+
+    private func load() -> [SavedConversation] {
+        guard openIfNeeded() else { return [] }
+        var unread: [String: Bool] = [:]
+        query("SELECT conversation_id, is_unread FROM conversations") { row in
+            unread[Self.text(row, 0)] = sqlite3_column_int(row, 1) != 0
+        }
+        var payloads: [String: [Data]] = [:]
+        var order: [String] = []
+        var unreadable = 0
+        var lastError: Error?
+        var keyChecked = false
+        var keyError: Error?
+        query(
+            "SELECT message_id, conversation_id, payload_ciphertext FROM private_messages "
+                + "ORDER BY sent_at, arrival_sequence"
+        ) { row in
+            let messageID = Self.text(row, 0)
+            let conversationID = Self.text(row, 1)
+            guard let envelope = Self.blob(row, 2) else { return }
+            // A key that cannot be read fails once here, not at every message.
+            if !keyChecked {
+                keyChecked = true
+                do { try cipher.unlock() } catch { keyError = error }
             }
-            var payloads: [String: [Data]] = [:]
-            var order: [String] = []
-            var unreadable = 0
-            var lastError: Error?
-            query(
-                "SELECT message_id, conversation_id, payload_ciphertext FROM private_messages "
-                    + "ORDER BY sent_at, arrival_sequence"
-            ) { row in
-                let messageID = Self.text(row, 0)
-                let conversationID = Self.text(row, 1)
-                guard let envelope = Self.blob(row, 2) else { return }
-                let plain: Data
-                do {
-                    plain = try cipher.decrypt(envelope, associatedData: Self.messageAad(messageID))
-                } catch {
-                    unreadable += 1
-                    lastError = error
-                    return
-                }
-                if payloads[conversationID] == nil { order.append(conversationID) }
-                payloads[conversationID, default: []].append(plain)
+            if let keyError {
+                unreadable += 1
+                lastError = keyError
+                return
             }
-            if let lastError {
-                SecureLogger.error("History: \(unreadable) saved messages not decrypted: \(lastError)", category: .session)
+            let plain: Data
+            do {
+                plain = try cipher.decrypt(envelope, associatedData: Self.messageAad(messageID))
+            } catch {
+                unreadable += 1
+                lastError = error
+                return
             }
-            return order.map {
-                SavedConversation(conversationID: $0, isUnread: unread[$0] ?? false, payloads: payloads[$0] ?? [])
-            }
+            if payloads[conversationID] == nil { order.append(conversationID) }
+            payloads[conversationID, default: []].append(plain)
+        }
+        if let lastError {
+            SecureLogger.error("History: \(unreadable) saved messages not decrypted: \(lastError)", category: .session)
+        }
+        return order.map {
+            SavedConversation(conversationID: $0, isUnread: unread[$0] ?? false, payloads: payloads[$0] ?? [])
         }
     }
 
@@ -330,6 +405,12 @@ final class BrandHistoryDatabase: @unchecked Sendable {
             db = nil
             return false
         }
+        // Like the Mesh folder (BrandMesh.swift): conversation IDs and times are readable
+        // columns and the key never leaves this device, so the folder stays out of backups.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var excluded = directory
+        try? excluded.setResourceValues(values)
         execute("PRAGMA foreign_keys = ON")
         execute("PRAGMA auto_vacuum = INCREMENTAL")
         execute("PRAGMA secure_delete = ON")
@@ -529,6 +610,11 @@ final class BrandHistoryCipher {
         }
         let box = try AES.GCM.SealedBox(combined: envelope.dropFirst())
         return try AES.GCM.open(box, using: try key(createIfMissing: false), authenticating: associatedData)
+    }
+
+    /// Reads the key, so that a missing or unreadable one fails before any message is tried.
+    func unlock() throws {
+        _ = try key(createIfMissing: false)
     }
 
     func destroyKey() {

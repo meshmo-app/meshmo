@@ -1,7 +1,7 @@
 {
   "app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt": {
     "upstream_sha256": "a5049f7122016b8a1c785bbf629cbfbebd6890e6570b0a4ed97c1a0c2d937820",
-    "patched_sha256": "1300cb0d5f26bb4ea720c80ad4e227bdbbb61f5c21472308ccd3895311e0138e"
+    "patched_sha256": "c1d88bf4dd39fd243dd376ceb90f63370d59c33770f3f59b1941d25337ce1186"
   },
   "app/src/main/java/com/bitchat/android/ui/PrivateChatManager.kt": {
     "upstream_sha256": "7b4333139d6a443a526b5d6e7a13ffc28f564b437d6294d69d691ae710561173",

@@ -23,6 +23,7 @@ cd "$SOURCE"
   --tests 'com.bitchat.android.mesh.PacketRelayManagerTest' \
   --tests 'com.bitchat.android.mesh.BluetoothHandleLifecycleTest' \
   --tests 'com.bitchat.android.services.LxmfIncomingAdmissionTest' \
+  --tests 'com.bitchat.android.brand.MeshmoLxmfChatTest' \
   --tests 'com.bitchat.android.brand.MeshmoLxmfStoreTest' \
   --tests 'com.bitchat.android.brand.MeshmoRadioProfileTest' \
   --tests 'com.bitchat.android.brand.MeshmoLxmfExchangeTest' \

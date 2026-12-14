@@ -177,6 +177,13 @@ object MeshmoRoomChat {
         }
     }
 
+    /** Called when [vm] is cleared: the room stops feeding its screens and no longer holds it. */
+    fun detach(vm: ChatViewModel) {
+        if (attached?.vm !== vm) return
+        attached = null
+        MeshmoLxmf.onRoomMessage = null
+    }
+
     private fun receive(target: Attached, incoming: MeshmoLxmf.RoomMessage) {
         val text = incoming.text.trim()
         if (text.isEmpty()) return

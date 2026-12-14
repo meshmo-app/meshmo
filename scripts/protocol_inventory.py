@@ -124,7 +124,8 @@ REVIEWS = {
             'Meshmo LXMF transport: a private message is first offered to the LXMF transport and skips '
             'MessageRouter only when its conversation is LXMF-only; a message received over LXMF is stored '
             'like one received over Nostr; the panic wipe also erases LXMF data and, when Reticulum ran, ends '
-            'the process afterwards. Mesh and Nostr sending, Noise and storage formats unchanged.',
+            'the process afterwards; a cleared view model is detached from brand code. Mesh and Nostr sending, '
+            'Noise and storage formats unchanged.',
         ),
         (
             '0030-reviewed-hashes.json',

@@ -93,6 +93,7 @@ import com.bitchat.android.geohash.GeohashChannel
 import com.bitchat.android.geohash.LocationChannelManager
 import com.bitchat.android.model.BitchatMessage
 import com.bitchat.android.model.BitchatMessageType
+import com.bitchat.android.services.AppStateStore
 import com.bitchat.android.ui.ChatViewModel
 import com.bitchat.android.ui.ConversationSummary
 import kotlinx.coroutines.delay
@@ -124,6 +125,8 @@ fun BrandHome(
 ) {
     val connectedPeers by viewModel.connectedPeers.collectAsStateWithLifecycle()
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
+    val privateMessages by AppStateStore.privateMessages.collectAsStateWithLifecycle()
+    val nickname by viewModel.nickname.collectAsStateWithLifecycle()
     val dark = brandIsDark()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -191,6 +194,7 @@ fun BrandHome(
                     val id = conversation.conversationID
                     ConversationSwipeRow(
                         conversation = conversation,
+                        byAntenna = brandLastDeliveryByAntenna(privateMessages[id].orEmpty(), nickname),
                         dark = dark,
                         showDivider = index < conversations.lastIndex,
                         onToggleRead = { scope.launch { viewModel.setConversationRead(id, conversation.unreadCount > 0) } },
@@ -259,6 +263,7 @@ fun BrandHome(
 @Composable
 private fun ConversationSwipeRow(
     conversation: ConversationSummary,
+    byAntenna: Boolean,
     dark: Boolean,
     showDivider: Boolean,
     onToggleRead: () -> Unit,
@@ -308,6 +313,7 @@ private fun ConversationSwipeRow(
                 ?: previewText(conversation.latestMessageType, conversation.latestMessagePreview),
             time = conversation.latestMessageAt,
             unread = conversation.unreadCount,
+            byAntenna = byAntenna,
             variant = brandNoteVariant(conversation.displayName),
             dark = dark,
             showDivider = showDivider,
@@ -591,6 +597,8 @@ private fun ConversationRow(
     preview: String,
     time: Long,
     unread: Int,
+    /** The latest exchange of this conversation went by antenna. */
+    byAntenna: Boolean,
     variant: Int,
     dark: Boolean,
     showDivider: Boolean,
@@ -644,7 +652,17 @@ private fun ConversationRow(
                         fontWeight = if (unread > 0) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 }
-                if (unread > 0) UnreadBadge(unread)
+                if (unread > 0) {
+                    UnreadBadge(unread)
+                } else if (byAntenna) {
+                    // Same mark as the "Plus loin" room row.
+                    Text(
+                        text = stringResource(R.string.brand_antenna_title),
+                        color = if (dark) BrandPalette.Apricot else BrandPalette.Rust,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
         if (showDivider) RowDivider()

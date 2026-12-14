@@ -107,6 +107,94 @@ final class BrandReliabilityTests: XCTestCase {
         XCTAssertTrue(db.loadAll().isEmpty)
     }
 
+    func testHistoryIsRestoredAfterLaunchWithWhatArrivedMeanwhile() throws {
+        let name = service()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("passmot-test-\(UUID().uuidString)/history.db")
+        let peer = PeerID(hexData: Data(repeating: 0xCD, count: 32))
+        let conversation = ConversationID.directPeer(peer)
+        let first = BrandHistoryDatabase(url: url, cipher: BrandHistoryCipher(service: name))
+        let saved = privateMessage("saved", at: 1_000, from: peer)
+        first.upsert(messageID: saved.id, conversationID: peer.id, sentAt: 1_000_000, payload: try JSONEncoder().encode(saved))
+        first.close()
+
+        let database = BrandHistoryDatabase(url: url, cipher: BrandHistoryCipher(service: name))
+        defer { database.destroy() }
+        let archive = BrandPrivateArchive(database: database)
+        let store = ConversationStore()
+        archive.attach(to: store) { _ in nil }
+        XCTAssertTrue(archive.isLoading, "Nothing is decrypted on the main thread")
+        XCTAssertTrue(store.append(privateMessage("live", at: 2_000, from: peer), to: conversation))
+
+        let restored = expectation(description: "history restored")
+        let watching = archive.$isLoading.sink { if !$0 { restored.fulfill() } }
+        wait(for: [restored], timeout: 10)
+        watching.cancel()
+        XCTAssertEqual(store.conversationsByID[conversation]?.messages.map(\.id), ["saved", "live"])
+        archive.saveNow()
+        XCTAssertEqual(database.loadAll().first?.payloads.count, 2, "A message that arrived while loading is saved too")
+
+        let folder = try url.deletingLastPathComponent().resourceValues(forKeys: [.isExcludedFromBackupKey])
+        XCTAssertEqual(folder.isExcludedFromBackup, true, "The history never reaches a device backup")
+    }
+
+    func testHistoryReadBeforeAWipeIsNotRestored() throws {
+        let name = service()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("passmot-test-\(UUID().uuidString)/history.db")
+        let peer = PeerID(hexData: Data(repeating: 0xCE, count: 32))
+        let first = BrandHistoryDatabase(url: url, cipher: BrandHistoryCipher(service: name))
+        let saved = privateMessage("saved", at: 1_000, from: peer)
+        first.upsert(messageID: saved.id, conversationID: peer.id, sentAt: 1_000_000, payload: try JSONEncoder().encode(saved))
+        first.close()
+
+        let database = BrandHistoryDatabase(url: url, cipher: BrandHistoryCipher(service: name))
+        defer { database.destroy() }
+        let archive = BrandPrivateArchive(database: database)
+        let store = ConversationStore()
+        archive.attach(to: store) { _ in nil }
+        archive.wipe()
+        XCTAssertFalse(archive.isLoading)
+        // Lets the read that started before the wipe reach the main thread.
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertNil(store.conversationsByID[.directPeer(peer)]?.messages.first)
+        XCTAssertTrue(database.loadAll().isEmpty)
+    }
+
+    func testHistoryWithoutItsKeyShowsNothing() throws {
+        let name = service()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("passmot-test-\(UUID().uuidString)/history.db")
+        let cipher = BrandHistoryCipher(service: name)
+        let first = BrandHistoryDatabase(url: url, cipher: cipher)
+        for i in 0..<3 {
+            first.upsert(messageID: "m\(i)", conversationID: "peer-a", sentAt: Int64(i), payload: Data("message-\(i)".utf8))
+        }
+        XCTAssertEqual(first.loadAll().first?.payloads.count, 3)
+        first.close()
+        cipher.destroyKey()
+        let locked = BrandHistoryDatabase(url: url, cipher: BrandHistoryCipher(service: name))
+        defer { locked.destroy() }
+        XCTAssertTrue(locked.loadAll().isEmpty)
+        XCTAssertThrowsError(try BrandHistoryCipher(service: name).unlock())
+    }
+
+    func testScannedAddressesDoNotCountTowardsTheExchangedLimit() {
+        let entry = BrandMeshContact(address: String(repeating: "3f", count: 16), publicKey: nil)
+        var stored: [String: BrandMeshContact] = [:]
+        for i in 0..<(BrandMesh.storedContactLimit - 1) {
+            stored[String(format: "%064x", i)] = entry
+        }
+        for i in 0..<300 {
+            stored[BrandLXMFTransport.scannedPrefix + String(format: "%032x", i)] = entry
+        }
+        XCTAssertTrue(BrandMesh.hasRoomForExchanged(stored), "Scanned addresses leave room for contacts met by Bluetooth")
+        stored[String(repeating: "f", count: 64)] = entry
+        XCTAssertFalse(BrandMesh.hasRoomForExchanged(stored))
+    }
+
+    private func privateMessage(_ id: String, at seconds: TimeInterval, from peer: PeerID) -> BitchatMessage {
+        BitchatMessage(id: id, sender: "L\u{E9}a", content: id, timestamp: Date(timeIntervalSince1970: seconds), isRelay: false,
+                       isPrivate: true, recipientNickname: "moi", senderPeerID: peer)
+    }
+
     /// Only the key is computed: the archive under test never opens its database.
     func testSavedConversationIsKeyedByTheStableIdentity() {
         let archive = BrandPrivateArchive()

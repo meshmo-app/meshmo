@@ -35,6 +35,7 @@ struct BrandHomeView: View {
     @EnvironmentObject private var conversationUIModel: ConversationUIModel
     @EnvironmentObject private var locationChannelsModel: LocationChannelsModel
     @ObservedObject private var pinned = BrandPinnedChats.shared
+    @ObservedObject private var archive = BrandPrivateArchive.shared
     @ObservedObject private var mesh = BrandMesh.shared
     @ObservedObject private var antennaRoom = BrandRoom.shared
     @ObservedObject private var routes = BrandRoutes.shared
@@ -124,7 +125,8 @@ struct BrandHomeView: View {
                         .padding(.vertical, 8)
                         .accessibilityAddTraits(.isHeader)
                     if rows.isEmpty {
-                        empty
+                        // Not while the saved conversations are still being read at launch.
+                        if !archive.isLoading { empty }
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             conversationRow(row, showDivider: index < rows.count - 1)

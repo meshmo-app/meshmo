@@ -42,6 +42,7 @@ ALLOWED = {
         'app/requirements-meshmo.txt',
         ANDROID_PACKAGE + 'ui/ChatViewModel.kt',
         ANDROID_TESTS + 'services/LxmfIncomingAdmissionTest.kt',
+        ANDROID_TESTS + 'brand/MeshmoLxmfChatTest.kt',
         ANDROID_TESTS + 'brand/MeshmoLxmfStoreTest.kt',
         ANDROID_TESTS + 'brand/MeshmoRadioProfileTest.kt',
         # LXMF address exchange (0030): Noise plaintext hook and raw send seam, reviewed by hash.

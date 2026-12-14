@@ -9,7 +9,7 @@ Ce dépôt ne contient pas de fork. Il contient une surcouche (thème, textes, i
 | Android | [bitchat-android](https://github.com/permissionlesstech/bitchat-android) `main` (retour à la MIT, tag local `meshmo-mit-3a474c78` en attendant la prochaine version) | `3a474c784df1f156839f91a592b8db377bdcbcee` |
 | iOS | [bitchat](https://github.com/permissionlesstech/bitchat) `v1.8.0` | `30c58eee349e172b37f69faa2113c9d5f2c76c23` |
 
-Version Meshmo : `1.0.0` (build 6, modifications locales en revue).
+Version Meshmo : `1.0.0` (build 6). L'antenne a été ajoutée après la validation de ce build.
 
 ## État
 
@@ -23,7 +23,7 @@ Version en cours : Bluetooth (bitchat) plus antenne (Reticulum/LXMF), sur les 2 
 - Écrans « Antenne » (relier, état, code QR de l'adresse) ; textes dans [docs/ANTENNA-STRINGS.md](docs/ANTENNA-STRINGS.md).
 - Réglages radio imposés pour l'Europe : 869,525 MHz, 250 kHz, SF 11, CR 4/5, 22 dBm au plus, 10 % de temps d'émission.
 
-Vérifié le 2026-12-09 : tests Android, iOS (simulateur) et Python au vert, échanges entre pairs Python et avec le simulateur. Pas encore vérifié : vrais téléphones, vraies antennes, Bluetooth entre 2 téléphones avec ces ajouts.
+Vérifié le 2026-12-14 : tests Android et iOS (simulateur) au vert, bundle Android de sortie construit et signé. Vérifié le 2026-12-09 : tests Python, échanges entre pairs Python et avec le simulateur. Pas encore vérifié : vrais téléphones, vraies antennes, Bluetooth entre 2 téléphones avec ces ajouts.
 
 Validations des builds précédents (Bluetooth seul) : [build 5](docs/VALIDATION-1.0.0-5.md), [build 6](docs/VALIDATION-1.0.0-6.md), et la matrice historique [INTEROPERABILITE.md](docs/INTEROPERABILITE.md).
 
@@ -103,7 +103,7 @@ Essai du 2026-11-03, sur les versions verrouillées et les séries de patches de
 
 ## Limites
 
-- Aucune distribution store ni mise à jour automatique. Le build 5 de cette validation est signé en debug Android ; la clé d’envoi décrite plus haut n’a pas servi à ce livrable.
+- Aucune distribution store ni mise à jour automatique.
 - Les builds ne sont pas reproductibles bit pour bit, et la reconstruction sur une machine vierge n'a pas été testée.
 
 ## Licence

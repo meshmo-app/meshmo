@@ -11,6 +11,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.work.Configuration
+import androidx.work.WorkManager
 import com.bitchat.android.brand.BrandDemo
 import com.bitchat.android.mesh.PowerManager
 import com.bitchat.android.service.MeshServiceHolder
@@ -55,6 +57,10 @@ class BrandDemoActivity : OrientationAwareActivity() {
         // androidx.startup, which drives the process lifecycle, runs only in the main process.
         // Tell the power policy about this activity instead, so peer state refreshes in the foreground.
         lifecycle.addObserver(PowerManager.getInstance(applicationContext))
+        // Nor does WorkManager start here, and the settings' share section asks for it.
+        if (!WorkManager.isInitialized()) {
+            WorkManager.initialize(applicationContext, Configuration.Builder().build())
+        }
         BrandDemoSeeder.seed(chatViewModel, script)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

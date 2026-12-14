@@ -25,8 +25,14 @@ final class BrandMesh: ObservableObject {
         case linked(name: String)
     }
 
-    /// At most this many addresses in the Keychain.
+    /// At most this many exchanged addresses in the Keychain. Scanned addresses (QR code or
+    /// room message) do not count and are always kept: the person chose them. As on Android.
     static let storedContactLimit = 200
+
+    /// True while one more exchanged address may be stored next to `stored`.
+    static func hasRoomForExchanged(_ stored: [String: BrandMeshContact]) -> Bool {
+        stored.keys.filter { !$0.hasPrefix(BrandLXMFTransport.scannedPrefix) }.count < storedContactLimit
+    }
 
     let transport = BrandLXMFTransport()
     let antenna = BrandRNodeLink()
@@ -273,7 +279,7 @@ final class BrandMesh: ObservableObject {
         guard let contact = heard.keys.first(where: matches), let entry = heard[contact] else { return }
         do {
             var contacts = try keychain.contacts()
-            guard contacts.count < Self.storedContactLimit else { return }
+            guard Self.hasRoomForExchanged(contacts) else { return }
             contacts[contact] = entry
             try keychain.saveContacts(contacts)
             // Dropped from `heard` only once the Keychain holds it: an address that could
@@ -285,7 +291,7 @@ final class BrandMesh: ObservableObject {
     }
 
     private func shouldStore(_ peerID: PeerID, stored: [String: BrandMeshContact]) -> Bool {
-        stored.count < Self.storedContactLimit && isKept(peerID)
+        Self.hasRoomForExchanged(stored) && isKept(peerID)
     }
 
     private func linkedElsewhere(_ address: String, contact: String, stored: [String: BrandMeshContact]) -> Bool {

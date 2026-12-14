@@ -53,7 +53,7 @@ index 782668c..f2757bd 100644
 +    }
 +}
 diff --git a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
-index 30cab9b..1258e59 100644
+index 30cab9b..8fc0697 100644
 --- a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
 +++ b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
 @@ -433,6 +433,7 @@ class ChatViewModel(
@@ -64,7 +64,15 @@ index 30cab9b..1258e59 100644
          // Application startup performs the initial restore. Repeat it for every new UI owner
          // because a quick reopen can reuse a process whose in-memory state was cleared during
          // controlled shutdown.
-@@ -1103,6 +1104,7 @@ class ChatViewModel(
+@@ -649,6 +650,7 @@ class ChatViewModel(
+     }
+     
+     override fun onCleared() {
++        com.bitchat.android.brand.MeshmoLxmfChat.detach(this)
+         if (favoriteRelationshipListenerRegistered) {
+             runCatching {
+                 FavoritesPersistenceService.shared.removeListener(
+@@ -1103,6 +1105,7 @@ class ChatViewModel(
                      getApplication(),
                      mesh
                  )
@@ -72,7 +80,7 @@ index 30cab9b..1258e59 100644
                  val route = router.sendPrivate(
                      messageContent,
                      peerID,
-@@ -1520,6 +1522,8 @@ class ChatViewModel(
+@@ -1520,6 +1523,8 @@ class ChatViewModel(
                  performPanicClearAllData()
              } finally {
                  panicClearInProgress = false
@@ -81,7 +89,7 @@ index 30cab9b..1258e59 100644
              }
          }
      }
-@@ -1556,6 +1560,7 @@ class ChatViewModel(
+@@ -1556,6 +1561,7 @@ class ChatViewModel(
          // Every stage that wipes data at rest reports here. The success message is a
          // security assurance, so it requires all of them, not just the conversation database.
          var wipeComplete = true
