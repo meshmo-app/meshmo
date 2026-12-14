@@ -211,6 +211,15 @@ adb shell am broadcast -a com.android.systemui.demo -e command notifications -e 
 adb exec-out screencap -p > 1-accueil.png
 ```
 
+Pour garder la barre d'état standard (63 px, sans l'encoche du Pixel 6), désactiver les 2 surcouches de l'émulateur avant de capturer. L'émulateur les réactive à chaque démarrage à froid.
+
+```sh
+adb shell cmd overlay disable com.android.internal.emulation.pixel_6
+adb shell cmd overlay disable com.android.systemui.emulation.pixel_6
+```
+
+Si la fenêtre « System UI isn't responding » s'affiche, choisir « Wait » et attendre qu'elle ne revienne plus avant de capturer.
+
 Un build release ne contient ni l'écran de démo ni ses textes : le code est dans `app/src/debug`.
 
 ### Mode démo iOS (builds Debug seulement)

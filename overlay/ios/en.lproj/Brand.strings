@@ -1,4 +1,3 @@
-"brand.intro.body" = "Your messages travel over Bluetooth, from phone to phone, without internet. Their range depends on the phones around you and on obstacles. The public room is visible to everyone in range; private messages are end-to-end encrypted. Some advanced features use the internet. Meshmo also talks with phones running bitchat.";
 "brand.welcome.title" = "Your words, from hand to hand.";
 "brand.welcome.body" = "Meshmo sends your messages to the phones around you over Bluetooth, even without a network. No account, no phone number. Allow Bluetooth when iOS asks.";
 "brand.welcome.action" = "Get started";
