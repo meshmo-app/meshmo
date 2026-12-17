@@ -16,13 +16,21 @@ import Foundation
 enum BrandDemoLaunch {
     static let flag = "-MeshmoDemo"
     static let screenFlag = "-MeshmoDemoScreen"
+    static let antennaFlag = "-MeshmoDemoAntenna"
+
+    /// Whose antenna carries "Plus loin": ours, a nearby Meshmo's, or none.
+    enum Antenna: String, Equatable {
+        case own, nearby, none
+    }
 
     struct Settings: Equatable {
         var enabled = false
         var screen: BrandDemoScreen?
+        var antenna = Antenna.own
     }
 
-    /// `-MeshmoDemo YES` turns the mode on; `-MeshmoDemoScreen 1…6` picks the opening screen.
+    /// `-MeshmoDemo YES` turns the mode on; `-MeshmoDemoScreen 1…6` picks the opening screen;
+    /// `-MeshmoDemoAntenna own|nearby|none` picks the antenna.
     static func parse(_ arguments: [String]) -> Settings {
         func value(after flag: String) -> String? {
             guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
@@ -30,7 +38,8 @@ enum BrandDemoLaunch {
         }
         let on = ["yes", "true", "1"].contains(value(after: flag)?.lowercased() ?? "")
         let screen = value(after: screenFlag).flatMap(Int.init).flatMap(BrandDemoScreen.init(rawValue:))
-        return Settings(enabled: on, screen: on ? screen : nil)
+        let antenna = value(after: antennaFlag).flatMap { Antenna(rawValue: $0.lowercased()) } ?? .own
+        return Settings(enabled: on, screen: on ? screen : nil, antenna: antenna)
     }
 
     static let current = parse(ProcessInfo.processInfo.arguments)
@@ -337,12 +346,20 @@ enum BrandDemo {
         }
 
         // "Plus loin", the antenna and its room.
-        BrandMesh.shared.showDemo(antennaName: "RNode 7F3A", battery: 82, airtime: 3.4)
-        BrandRoom.shared.showDemo(script.farRoom.map { line in
-            let author = line.author ?? script.me
-            return BrandRoomMessage(id: UUID().uuidString, timestamp: date(line), publicKey: demoKey(author),
-                                    nickname: author, text: line.text, isMine: line.author == nil)
-        })
+        // Only our own antenna comes with room messages: the other two show the empty row.
+        switch BrandDemoLaunch.current.antenna {
+        case .own:
+            BrandMesh.shared.showDemo(antennaName: "RNode 7F3A", battery: 82, airtime: 3.4)
+            BrandRoom.shared.showDemo(script.farRoom.map { line in
+                let author = line.author ?? script.me
+                return BrandRoomMessage(id: UUID().uuidString, timestamp: date(line), publicKey: demoKey(author),
+                                        nickname: author, text: line.text, isMine: line.author == nil)
+            })
+        case .nearby:
+            BrandRelay.shared.showDemo(hops: 1)
+        case .none:
+            break
+        }
 
         if let screen = BrandDemoLaunch.current.screen {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { open(screen, chatViewModel: chatViewModel) }

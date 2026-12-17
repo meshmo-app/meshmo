@@ -31,6 +31,7 @@ if sys.platform == "ios":
 import LXMF
 import RNS
 
+import brand_relay
 import brand_rnode
 
 META_KEY = "passmot.message-id.v1"
@@ -163,11 +164,13 @@ class Bridge:
         self._radio_write = radio_write
         self._entry_points = (INPUT(self._command), INPUT(self._radio_input))
         self._radio_queue = queue.Queue()
+        self._tunnel_queue = queue.Queue()
         self.node = None
         self.wiped = False
-        # Bytes can arrive before the node exists, or when it failed to start: the reader
-        # runs from the beginning so that the queue never fills up.
+        # Bytes can arrive before the node exists, or when it failed to start: the readers
+        # run from the beginning so that the queues never fill up.
         threading.Thread(target=self._radio_reader, daemon=True).start()
+        threading.Thread(target=self._tunnel_reader, daemon=True).start()
 
     def entry_points(self):
         return {name: ctypes.cast(function, ctypes.c_void_p).value
@@ -202,6 +205,20 @@ class Bridge:
                     self.node.rnode.receive(data)
             except Exception as error:
                 self.emit("error", message=f"radio: {type(error).__name__}: {error}")
+
+    def _tunnel_reader(self):
+        """Hands the Reticulum packets carried over Bluetooth (brand_relay) to Reticulum, one
+        at a time, off the thread Swift calls from."""
+        while True:
+            kind, peer, data = self._tunnel_queue.get()
+            try:
+                if self.node and not self.wiped:
+                    if kind == "to_antenna":
+                        self.node.relay.receive(peer, data)
+                    else:
+                        self.node.uplink.receive(peer, data)
+            except Exception as error:
+                self.emit("error", message=f"tunnel: {type(error).__name__}: {error}")
 
     def on_start(self, storage, identity, settings):
         if self.node:
@@ -248,6 +265,27 @@ class Bridge:
             self.emit("error", message=f"room_send: {type(error).__name__}: {error}")
             self.emit("room_sent", sent=False)
 
+    def on_share(self, enabled):
+        """Lends our antenna to the Meshmo phones around, or stops."""
+        if not self.node:
+            return
+        self.node.relay.set_enabled(enabled)
+
+    def on_tunnel_in(self, kind, peer, data):
+        if kind in ("to_antenna", "from_antenna"):
+            self._tunnel_queue.put((kind, peer, bytes.fromhex(data)))
+
+    def on_relay_drop(self, peer):
+        if not self.node:
+            return
+        self.node.relay.detach(peer)
+
+    def on_uplink(self, peer=None):
+        """Uses the antenna of a nearby Meshmo (`peer`), or none."""
+        if not self.node:
+            return
+        self.node.set_uplink(peer)
+
     def on_tcp(self, port):
         self.node.add_tcp_client(int(port))
 
@@ -275,6 +313,11 @@ class Node:
         self.rnode = brand_rnode.RNodeBLEInterface(bridge.radio_write, self._radio_state, settings.get("radio"),
                                                    on_stats=self._radio_stats)
         self.reticulum._add_interface(self.rnode)
+        # Antenna sharing over Bluetooth (docs/ANTENNA-RELAY.md): neighbors that use our
+        # antenna, and the antenna of a neighbor we use when we have none.
+        self.relay = brand_relay.Relay(lambda peer, data: self._tunnel_out("from_antenna", peer, data))
+        self.uplink = brand_relay.UplinkInterface(lambda peer, data: self._tunnel_out("to_antenna", peer, data))
+        self.reticulum._add_interface(self.uplink)
         # Public room "Plus loin" (docs/PUBLIC-ROOM-ANTENNA.md): a PLAIN destination, which
         # Reticulum never relays, so it reaches the antennas in direct range only. Swift
         # encodes, signs, checks and filters; Python only carries the packets.
@@ -303,6 +346,20 @@ class Node:
     def received_announce(self, destination_hash, announced_identity, app_data):
         threading.Timer(PATH_RECORD_DELAY, self._check_paths, args=({destination_hash.hex()},)).start()
 
+    def _tunnel_out(self, kind, peer, data):
+        if not self.wiped:
+            self.bridge.emit("tunnel_out", kind=kind, peer=peer, data=data.hex())
+
+    def set_uplink(self, peer):
+        if peer:
+            if self.uplink.attach(peer):
+                # The antenna phone learns our address from our announce.
+                self._check_watched()
+                self.announce()
+        else:
+            self.uplink.detach()
+            self._check_watched()
+
     def _radio_stats(self, battery, airtime):
         self.bridge.emit("radio_stats", battery=battery, airtime=airtime)
 
@@ -320,6 +377,7 @@ class Node:
                 if time.monotonic() - self.last_announce >= ANNOUNCE_INTERVAL:
                     self.announce()
                 self._check_watched()
+                self.relay.prune()
             except Exception as error:
                 self.bridge.emit("error", message=f"maintenance: {type(error).__name__}: {error}")
             time.sleep(PATH_CHECK_INTERVAL)
@@ -360,6 +418,8 @@ class Node:
         """Stops for good: no interface, no destination, no known identity, no disk."""
         self.wiped = True
         RNS.loglevel = RNS.LOG_NONE
+        self.relay.set_enabled(False)
+        self.uplink.detach()
         for interface in list(RNS.Transport.interfaces):
             try:
                 interface.detach()

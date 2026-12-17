@@ -1,0 +1,29 @@
+diff --git a/bitchat/BitchatApp.swift b/bitchat/BitchatApp.swift
+--- a/bitchat/BitchatApp.swift
++++ b/bitchat/BitchatApp.swift
+@@ -63,13 +63,19 @@
+                     runtime.handleOpenURL(url)
+                 }
+                 #if os(iOS)
+-                .fullScreenCover(isPresented: Binding(get: { !onboardingDone && !AppRuntime.brandDemo }, set: { if !$0 { onboardingDone = true } })) {
+-                    BrandOnboardingView { name in
+-                        if let name {
+-                            runtime.appChromeModel.setNickname(name)
+-                            runtime.appChromeModel.validateAndSaveNickname()
++                // Meshmo: the welcome covers the app until its last button. As a presentation it
++                // lost its place to an alert shown at launch, and was then counted as done.
++                .overlay {
++                    if !onboardingDone && !AppRuntime.brandDemo {
++                        BrandOnboardingView { name in
++                            if let name {
++                                runtime.appChromeModel.setNickname(name)
++                                runtime.appChromeModel.validateAndSaveNickname()
++                            }
++                            onboardingDone = true
+                         }
+-                        onboardingDone = true
++                        .frame(maxWidth: .infinity, maxHeight: .infinity)
++                        .accessibilityAddTraits(.isModal)
+                     }
+                 }
+                 .onChange(of: scenePhase) { newPhase in

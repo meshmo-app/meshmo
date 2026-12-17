@@ -918,3 +918,60 @@ final class BrandRoomTests: XCTestCase {
         XCTAssertEqual(BrandRoom.displayName("Léo", address: address, ownNickname: "Marius", contactNames: ["Léa"]), "Léo")
     }
 }
+
+/// Antenna sharing over Bluetooth (docs/ANTENNA-RELAY.md): wire format and the choice of the
+/// nearby antenna. The Reticulum side runs in tests/relay_three_peers.py.
+final class BrandRelayTests: XCTestCase {
+    private let packet = Data(repeating: 0x42, count: 40)
+
+    func testWireFormatMatchesAndroid() throws {
+        XCTAssertEqual(BrandRelayCodec.encode(.offer), Data([0xFB, 0x01, 0x01]))
+        let frame = try XCTUnwrap(BrandRelayCodec.encode(.toAntenna, packet: packet))
+        XCTAssertEqual(frame.prefix(3), Data([0xFB, 0x01, 0x02]))
+        let decoded = try XCTUnwrap(BrandRelayCodec.decode(frame))
+        XCTAssertEqual(decoded.kind, .toAntenna)
+        XCTAssertEqual(decoded.packet, packet)
+        XCTAssertEqual(BrandRelayCodec.decode(Data([0xFB, 0x01, 0x03]) + packet)?.kind, .fromAntenna)
+        XCTAssertTrue(BrandRelay.isRelay(frame))
+        XCTAssertFalse(BrandRelay.isRelay(Data([BrandLXMFAddressCodec.type])))
+    }
+
+    func testMalformedPayloadsAreDropped() {
+        XCTAssertNil(BrandRelayCodec.decode(Data([0xFB, 0x02, 0x01])), "Another version")
+        XCTAssertNil(BrandRelayCodec.decode(Data([0xFB, 0x01, 0x09]) + packet), "Unknown kind")
+        XCTAssertNil(BrandRelayCodec.decode(Data([0xFB, 0x01, 0x01]) + packet), "An offer carries nothing")
+        XCTAssertNil(BrandRelayCodec.decode(Data([0xFB, 0x01, 0x02])), "A frame without a packet")
+        XCTAssertNil(BrandRelayCodec.encode(.fromAntenna, packet: Data(count: BrandRelayCodec.maxPacket + 1)))
+        XCTAssertNil(BrandRelayCodec.decode(Data([0xFB, 0x01])))
+    }
+
+    func testHopsFromTheTTLLeft() {
+        XCTAssertEqual(BrandRelayRules.hops(ttl: 7, initialTTL: 7), 0)
+        XCTAssertEqual(BrandRelayRules.hops(ttl: 5, initialTTL: 7), 2)
+        XCTAssertEqual(BrandRelayRules.hops(ttl: 9, initialTTL: 7), 0)
+        XCTAssertEqual(BrandRelayRules.phonesAway(hops: 1), 2)
+    }
+
+    func testClosestFreshOfferWinsAndTheCurrentOneIsKept() {
+        let now = Date()
+        let a = PeerID(str: "aaaaaaaaaaaaaaaa"), b = PeerID(str: "bbbbbbbbbbbbbbbb"), c = PeerID(str: "cccccccccccccccc")
+        let offers = [
+            BrandRelayRules.Offer(peerID: a, hops: 2, seen: now),
+            BrandRelayRules.Offer(peerID: b, hops: 0, seen: now.addingTimeInterval(-BrandRelayRules.offerLifetime - 1)),
+            BrandRelayRules.Offer(peerID: c, hops: BrandRelayRules.maxHops + 1, seen: now),
+        ]
+        XCTAssertEqual(BrandRelayRules.best(offers, current: nil, now: now)?.peerID, a, "Stale and too far ignored")
+        let d = PeerID(str: "dddddddddddddddd")
+        let more = offers + [BrandRelayRules.Offer(peerID: d, hops: 2, seen: now.addingTimeInterval(-5))]
+        XCTAssertEqual(BrandRelayRules.best(more, current: d, now: now)?.peerID, d, "As close: the one in use stays")
+        let closer = more + [BrandRelayRules.Offer(peerID: b, hops: 1, seen: now)]
+        XCTAssertEqual(BrandRelayRules.best(closer, current: d, now: now)?.peerID, b, "A closer one replaces it")
+        XCTAssertNil(BrandRelayRules.best([], current: a, now: now))
+    }
+
+    func testDemoAntennaLaunchArgument() {
+        XCTAssertEqual(BrandDemoLaunch.parse(["-MeshmoDemo", "YES"]).antenna, .own)
+        XCTAssertEqual(BrandDemoLaunch.parse(["-MeshmoDemo", "YES", "-MeshmoDemoAntenna", "nearby"]).antenna, .nearby)
+        XCTAssertEqual(BrandDemoLaunch.parse(["-MeshmoDemo", "YES", "-MeshmoDemoAntenna", "none"]).antenna, .none)
+    }
+}

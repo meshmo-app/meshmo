@@ -40,6 +40,8 @@ final class BrandMesh: ObservableObject {
     @Published private(set) var radioState = "disconnected"
     /// The antenna has confirmed its settings and carries traffic.
     var isRadioOnline: Bool { radioState == BrandAntennaRules.onlineState }
+    /// Messages can leave by antenna: ours, or a nearby Meshmo's (BrandRelay).
+    var isLongRangeOnline: Bool { isRadioOnline || BrandRelay.shared.nearby != nil }
     /// Battery and airtime as the antenna reports them; empty while it is not on line.
     @Published private(set) var radioStats = BrandRadioStats()
     /// Bluetooth state seen by the antenna link, nil before its first report.
@@ -344,6 +346,7 @@ final class BrandMesh: ObservableObject {
         Self.ownLock.withLock { Self.own = nil }
         if status != .stopped { BrandPythonRuntime.shared.send(["cmd": "wipe"]) }
         BrandLXMFExchange.shared.forget()
+        BrandRelay.shared.wipe()
         BrandRoutes.shared.forget()
         BrandRoom.shared.forget()
         antenna.forget()
@@ -382,6 +385,7 @@ final class BrandMesh: ObservableObject {
             pythonReady = true
             pendingRemember.forEach { BrandPythonRuntime.shared.send($0) }
             pendingRemember.removeAll()
+            BrandRelay.shared.runtimeReady()
         case "prepared":
             if case .preparing(let address) = status { status = .running(address: address) }
         case "radio":
@@ -390,6 +394,7 @@ final class BrandMesh: ObservableObject {
             if !online, isRadioOnline { searchingSince = Date() }
             radioState = state
             if !online { radioStats = BrandRadioStats() }
+            BrandRelay.shared.update()
             SecureLogger.info("Antenna: \(state) \(event["detail"] as? String ?? "")", category: .session)
         case "radio_stats":
             guard isRadioOnline else { break }
@@ -397,6 +402,11 @@ final class BrandMesh: ObservableObject {
                                          airtime: BrandAntennaRules.airtime((event["airtime"] as? NSNumber)?.doubleValue ?? -1))
         case "room_packet":
             if let data = (event["data"] as? String).flatMap({ Data(hexString: $0) }) { BrandRoom.shared.receive(data) }
+        case "tunnel_out":
+            if let direction = event["kind"] as? String, let peer = event["peer"] as? String,
+               let packet = (event["data"] as? String).flatMap({ Data(hexString: $0) }) {
+                BrandRelay.shared.send(direction: direction, peer: peer, packet: packet)
+            }
         case "room_sent":
             BrandRoom.shared.sent(event["sent"] as? Bool == true)
         case "error":

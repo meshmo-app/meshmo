@@ -77,6 +77,7 @@ struct BrandConversationTitle: View {
     @ThemedPalette private var palette
     @ObservedObject private var routes = BrandRoutes.shared
     @ObservedObject private var room = BrandRoom.shared
+    @State private var showGroup = false
 
     /// The latest exchange of this conversation went by antenna (LXMF is end-to-end encrypted).
     private var byAntenna: Bool {
@@ -105,7 +106,8 @@ struct BrandConversationTitle: View {
     }
 
     var body: some View {
-        Button(action: onTap) {
+        // A group has no fingerprint screen: its title opens the members, invitations and leaving.
+        Button(action: { if headerState.isGroupConversation { showGroup = true } else { onTap() } }) {
             HStack(spacing: 10) {
                 BrandNoteView(name: headerState.displayName, size: 38)
                 VStack(alignment: .leading, spacing: 1) {
@@ -129,12 +131,21 @@ struct BrandConversationTitle: View {
                     }
                 }
                 Spacer(minLength: 0)
+                if headerState.isGroupConversation {
+                    Image(systemName: "person.badge.plus")
+                        .font(.brand(size: 16, weight: .semibold))
+                        .foregroundColor(BrandColor.accent)
+                        .accessibilityLabel(Text("brand.group.manage", tableName: "Brand"))
+                }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+        .sheet(isPresented: $showGroup) {
+            BrandGroupSheet(group: headerState.conversationPeerID, name: headerState.displayName)
+        }
     }
 }
 

@@ -1,0 +1,37 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+index 1067de19..52014dd3 100644
+--- a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+@@ -436,6 +436,7 @@ class ChatViewModel(
+         com.bitchat.android.services.AppStateStore.canonicalizePrivateChats()
+         observeConversationDisplayNames()
+         com.bitchat.android.brand.MeshmoLxmfChat.attach(this, messageManager, privateChatManager, state, ::nicknameForPeer)
++        com.bitchat.android.brand.MeshmoGroups.attach(this)
+         // Application startup performs the initial restore. Repeat it for every new UI owner
+         // because a quick reopen can reuse a process whose in-memory state was cleared during
+         // controlled shutdown.
+@@ -653,6 +654,7 @@ class ChatViewModel(
+     
+     override fun onCleared() {
+         com.bitchat.android.brand.MeshmoLxmfChat.detach(this)
++        com.bitchat.android.brand.MeshmoGroups.detach(this)
+         if (favoriteRelationshipListenerRegistered) {
+             runCatching {
+                 FavoritesPersistenceService.shared.removeListener(
+@@ -1075,6 +1077,8 @@ class ChatViewModel(
+         content: String,
+         onAccepted: (Boolean) -> Unit
+     ) {
++        // Meshmo private groups: a "group_" conversation is sealed and broadcast by brand code (brand/MeshmoGroups.kt).
++        if (com.bitchat.android.brand.MeshmoGroups.intercept(getApplication(), targetPeerID, content, onAccepted)) return
+         // If the peer is a temporary Nostr alias or a noise-hex identity, resolve to a canonical target
+         val destination = ContactDirectory.canonicalConversationId(
+             com.bitchat.android.services.ConversationAliasResolver.resolveCanonicalPeerID(
+@@ -1567,6 +1571,7 @@ class ChatViewModel(
+         // security assurance, so it requires all of them, not just the conversation database.
+         var wipeComplete = true
+         if (!com.bitchat.android.brand.MeshmoLxmf.forgetAll(getApplication())) wipeComplete = false
++        if (!com.bitchat.android.brand.MeshmoGroups.wipe(getApplication())) wipeComplete = false
+ 
+         // Clear seen message store and MessageRouter outbox
+         try {

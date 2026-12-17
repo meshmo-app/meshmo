@@ -11,6 +11,7 @@ cd "$SOURCE"
 ./gradlew "-Dorg.gradle.java.home=$JAVA_HOME" --no-daemon :app:testDebugUnitTest \
   --tests 'com.bitchat.android.brand.BrandConnectionStateTest' \
   --tests 'com.bitchat.android.brand.BrandNavigationTest' \
+  --tests 'com.bitchat.android.brand.MeshmoRelayTest' \
   --tests 'com.bitchat.android.util.BrandReleasePolicyTest' \
   --tests 'com.bitchat.android.util.ApkDownloadSourceTest' \
   --tests 'com.bitchat.android.util.GitHubReleaseClientTest' \
@@ -30,4 +31,8 @@ cd "$SOURCE"
   --tests 'com.bitchat.android.brand.MeshmoAntennaTest' \
   --tests 'com.bitchat.android.brand.MeshmoRoomTest' \
   --tests 'com.bitchat.android.brand.BrandBlockedTest' \
+  --tests 'com.bitchat.android.brand.MeshmoGroupProtocolTest' \
+  --tests 'com.bitchat.android.brand.MeshmoGroupsTest' \
+  --tests 'com.bitchat.android.brand.MeshmoGroupSyncTest' \
+  --tests 'com.bitchat.android.brand.BrandGroupsTest' \
   --tests 'com.bitchat.android.brand.BrandDemoScriptTest'

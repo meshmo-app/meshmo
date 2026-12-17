@@ -15,6 +15,7 @@ import json
 import math
 import os
 from pathlib import Path
+import queue
 import threading
 import time
 from uuid import UUID
@@ -23,6 +24,7 @@ import LXMF
 import RNS
 import RNS.vendor.umsgpack as msgpack
 
+import meshmo_relay
 import meshmo_rnode
 import meshmo_room
 
@@ -50,6 +52,10 @@ PATH_REQUEST_FIRST_WAIT_S = 5
 PATH_REQUEST_MAX_WAIT_S = 60
 # Messages that may wait for a stamp or a path at the same time.
 SEND_WORKERS = 2
+# Antenna sharing (docs/ANTENNA-RELAY.md): directions of the packets carried over Bluetooth,
+# and how often silent neighbors are detached.
+TUNNEL_KINDS = ("to_antenna", "from_antenna")
+RELAY_PRUNE_S = 30
 # Address exchange v2 (docs/LXMF-ADDRESS-EXCHANGE.md): type, version, delivery hash, RNS
 # public key, then an Ed25519 signature binding the address to both Noise static keys.
 EXCHANGE_TYPE = 0xFA
@@ -263,6 +269,14 @@ class Peer:
         self.router.register_delivery_callback(self._receive)
         # Public antenna room (docs/PUBLIC-ROOM-ANTENNA.md), on from the start of the transport.
         self.room = meshmo_room.Room(self.identity, self._room_received)
+        # Antenna sharing over Bluetooth (docs/ANTENNA-RELAY.md): neighbors that use our
+        # antenna, and the antenna of a neighbor we use when we have none. Kotlin carries
+        # the packets inside Noise sessions; one thread hands them to Reticulum in order.
+        self.relay = meshmo_relay.Relay(lambda peer, data: self._tunnel_out("from_antenna", peer, data))
+        self.uplink = meshmo_relay.UplinkInterface(lambda peer, data: self._tunnel_out("to_antenna", peer, data))
+        self.rns._add_interface(self.uplink)
+        self.tunnel = queue.Queue()
+        threading.Thread(target=self._tunnel_reader, daemon=True, name="MeshmoRelay").start()
         self._status = None
         self.last_announce = None
         self._stats = None
@@ -333,10 +347,61 @@ class Peer:
         self.last_announce = time.monotonic()
         self.router.announce(self.local.hash)
 
+    def set_sharing(self, enabled):
+        """Lends our antenna to the Meshmo phones around, or stops."""
+        if not self.stopped.is_set():
+            self.relay.set_enabled(bool(enabled))
+
+    def tunnel_in(self, kind, peer, data):
+        """A Reticulum packet received over Bluetooth: to our antenna, or from the antenna
+        phone we use."""
+        if kind in TUNNEL_KINDS and not self.stopped.is_set():
+            self.tunnel.put((kind, str(peer), bytes(data)))
+
+    def relay_drop(self, peer):
+        self.relay.detach(str(peer))
+
+    def set_uplink(self, peer):
+        """Uses the antenna of a nearby Meshmo (`peer`), or none."""
+        if self.stopped.is_set():
+            return
+        if peer:
+            if self.uplink.attach(str(peer)):
+                # The antenna phone learns our address from our announce.
+                self.announce()
+        else:
+            self.uplink.detach()
+
+    def uplink_online(self):
+        return self.uplink.online
+
+    def _tunnel_out(self, kind, peer, data):
+        if not self.stopped.is_set():
+            self.callback.tunnelOut(kind, peer, bytes(data))
+
+    def _tunnel_reader(self):
+        while not self.stopped.is_set():
+            try:
+                kind, peer, data = self.tunnel.get(timeout=1)
+            except queue.Empty:
+                continue
+            # One bad packet must not end the only thread that reads the tunnel.
+            try:
+                if kind == "to_antenna":
+                    self.relay.receive(peer, data)
+                else:
+                    self.uplink.receive(peer, data)
+            except Exception as e:
+                RNS.log(f"Relay packet dropped: {e}", RNS.LOG_ERROR)
+
     def _run(self):
         next_announce = 0
+        next_prune = 0
         while not self.stopped.is_set():
             now = time.monotonic()
+            if now >= next_prune:
+                self.relay.prune()
+                next_prune = now + RELAY_PRUNE_S
             if now >= next_announce:
                 try:
                     self.announce()
@@ -446,6 +511,8 @@ class Peer:
         """Stop traffic and flush Reticulum state. Reticulum cannot restart in this process."""
         self.stopped.set()
         self.outbox.shutdown(wait=False, cancel_futures=True)
+        self.relay.set_enabled(False)
+        self.uplink.detach()
         meshmo_rnode.attach_stream(None)
         for step in (self.router.exit_handler, RNS.Reticulum.exit_handler):
             try:

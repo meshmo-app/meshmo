@@ -592,7 +592,7 @@ internal fun SettingsNote(text: String, color: Color = SettingsMuted) {
 }
 
 @Composable
-private fun SettingsToggle(
+internal fun SettingsToggle(
     title: String,
     hint: String,
     checked: Boolean,

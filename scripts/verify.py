@@ -57,6 +57,17 @@ ALLOWED = {
         # Store screenshot demo (0034): debug source set only, run in the debug manifest's ":demo" process.
         'app/src/debug/java/com/bitchat/android/brand/demo/*.kt',
         'app/src/testDebug/kotlin/com/bitchat/android/brand/BrandDemoScriptTest.kt',
+        # Private groups (0035 to 0038): bitchat iOS groups ported in brand code; hooks reviewed by hash
+        # here and in files already listed (BluetoothMeshService, MessageHandler, ChatViewModel). The
+        # screens (0038) hook into MeshPeerListSheet and MessageComponents, listed below.
+        ANDROID_PACKAGE + 'mesh/PacketProcessor.kt',
+        ANDROID_PACKAGE + 'model/PeerCapabilities.kt',
+        ANDROID_PACKAGE + 'sync/GossipSyncManager.kt',
+        ANDROID_PACKAGE + 'model/RequestSyncPacket.kt',
+        ANDROID_TESTS + 'brand/MeshmoGroupProtocolTest.kt',
+        ANDROID_TESTS + 'brand/MeshmoGroupsTest.kt',
+        ANDROID_TESTS + 'brand/MeshmoGroupSyncTest.kt',
+        ANDROID_TESTS + 'brand/BrandGroupsTest.kt',
         # Other upstream sources edited by patches.
         ANDROID_PACKAGE + 'ui/theme/Theme.kt',
         ANDROID_PACKAGE + 'onboarding/PermissionExplanationScreen.kt',
@@ -163,6 +174,7 @@ ALLOWED = {
 ANDROID_PYTHON_SOURCES = [
     'jnius/__init__.py',
     'meshmo_lxmf.py',
+    'meshmo_relay.py',
     'meshmo_rnode.py',
     'meshmo_room.py',
     'usb4a/__init__.py',

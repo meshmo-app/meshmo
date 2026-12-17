@@ -1,0 +1,17 @@
+diff --git a/app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt b/app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt
+--- a/app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt
++++ b/app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt
+@@ -93,6 +93,13 @@
+                 return true
+             }
+ 
++            // Meshmo antenna sharing (brand/MeshmoRelay.kt): brand type 0xFB, Reticulum packets and
++            // antenna offers, never delivery-acked. The TTL left says how many Bluetooth relays away.
++            if (com.bitchat.android.brand.MeshmoRelay.isRelay(decryptedData)) {
++                com.bitchat.android.brand.MeshmoRelay.received(peerID, decryptedData, packet.ttl.toInt())
++                return true
++            }
++
+             val noisePayload = com.bitchat.android.model.NoisePayload.decode(decryptedData)
+             if (noisePayload == null) {
+                 Log.w(TAG, "Failed to parse NoisePayload from $peerID")

@@ -191,7 +191,7 @@ def embed_python(root, dest, replace):
     shutil.copytree(fetch(), runtime, symlinks=True, ignore=shutil.ignore_patterns('complete'))
     spec = root / 'overlay/ios-python'
     (runtime / 'app').mkdir()
-    for name in ('brand_lxmf.py', 'brand_rnode.py'):
+    for name in ('brand_lxmf.py', 'brand_relay.py', 'brand_rnode.py'):
         shutil.copy2(spec / name, runtime / 'app' / name)
     for name in ('install_python.sh', 'stdlib-exclude.txt'):
         shutil.copy2(spec / name, runtime / name)

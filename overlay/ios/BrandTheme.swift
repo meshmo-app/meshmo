@@ -71,10 +71,34 @@ enum BrandAppearance: String, CaseIterable {
 
 struct BrandAppearanceModifier: ViewModifier {
     @AppStorage(BrandAppearance.storageKey) private var appearance = BrandAppearance.system.rawValue
+    @Environment(\.scenePhase) private var scenePhase
 
     func body(content: Content) -> some View {
+        #if os(iOS)
+        // Set on the windows rather than with preferredColorScheme: a sheet that is already
+        // open keeps the scheme it was presented with, so the settings stayed light.
+        content
+            .onAppear { apply(appearance) }
+            .onChange(of: appearance) { apply($0) }
+            .onChange(of: scenePhase) { _ in apply(appearance) }
+        #else
         content.preferredColorScheme((BrandAppearance(rawValue: appearance) ?? .system).colorScheme)
+        #endif
     }
+
+    #if os(iOS)
+    private func apply(_ choice: String) {
+        let style: UIUserInterfaceStyle
+        switch BrandAppearance(rawValue: choice) ?? .system {
+        case .system: style = .unspecified
+        case .light: style = .light
+        case .dark: style = .dark
+        }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows { window.overrideUserInterfaceStyle = style }
+        }
+    }
+    #endif
 }
 
 /// Forest and apricot palette, matching the Android overlay.

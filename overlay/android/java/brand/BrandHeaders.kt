@@ -91,8 +91,13 @@ fun BrandFarRoomHeader(height: Dp, onBack: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
+            // Through our antenna, or a nearby Meshmo's and how far it is.
+            val antenna by MeshmoLxmf.antenna.collectAsStateWithLifecycle()
+            val nearby by MeshmoRelay.nearby.collectAsStateWithLifecycle()
+            val relayed = nearby?.takeIf { antenna == null }
             Text(
-                text = stringResource(R.string.brand_far_room_subtitle),
+                text = if (relayed != null) stringResource(R.string.brand_far_room_nearby, brandRelayDistance(relayed))
+                    else stringResource(R.string.brand_far_room_subtitle),
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -167,6 +172,52 @@ fun BrandConversationHeader(
                     }
                     Text(
                         text = status,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Private group header: back, the group mark, its name and how it is protected. Tapping the
+ * name opens [onShowGroup], the group's page.
+ */
+@Composable
+fun BrandGroupHeader(
+    name: String,
+    height: Dp,
+    onBack: () -> Unit,
+    onShowGroup: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    HeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back), actions = actions) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .weight(1f)
+                .clickable(onClickLabel = stringResource(R.string.brand_group_manage), onClick = onShowGroup),
+        ) {
+            BrandGroupMark(38.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = name,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, tint = BrandPalette.Rust, modifier = Modifier.size(12.dp))
+                    Text(
+                        text = stringResource(R.string.brand_group_status),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

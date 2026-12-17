@@ -78,6 +78,22 @@ CHAT_VIEW_MODEL_FILES = {
     ANDROID_PACKAGE + 'ui/ChatViewModel.kt',
 }
 
+GROUP_MESH_FILES = {
+    ANDROID_PACKAGE + 'mesh/PacketProcessor.kt',
+    ANDROID_PACKAGE + 'mesh/BluetoothMeshService.kt',
+    ANDROID_PACKAGE + 'mesh/MessageHandler.kt',
+    ANDROID_PACKAGE + 'model/PeerCapabilities.kt',
+}
+
+GROUP_SYNC_FILES = {
+    ANDROID_PACKAGE + 'sync/GossipSyncManager.kt',
+    ANDROID_PACKAGE + 'model/RequestSyncPacket.kt',
+}
+
+RELAY_FILES = {
+    ANDROID_PACKAGE + 'mesh/MessageHandler.kt',
+}
+
 IOS_KEYCHAIN_FILES = {
     'bitchat/Services/KeychainManager.swift',
 }
@@ -92,6 +108,10 @@ IOS_EXCHANGE_FILES = {
     'bitchat/Services/BLE/BLENoisePacketHandler.swift',
     'bitchat/Services/BLE/BLEService.swift',
     'bitchat/ViewModels/ChatViewModelBootstrapper.swift',
+}
+
+IOS_RELAY_FILES = {
+    'bitchat/Services/BLE/BLENoisePacketHandler.swift',
 }
 
 # Identity store, outside the protocol prefixes but pinned by hash all the same.
@@ -152,6 +172,39 @@ REVIEWS = {
             'Blocked people screen: internal access to the existing DataManager that holds the block lists. '
             'Block semantics and persistence unchanged.',
         ),
+        (
+            '0035-reviewed-hashes.json',
+            GROUP_MESH_FILES,
+            'Private groups, ported from bitchat iOS v1.8.0 into brand code: a broadcast of packet type 0x25 '
+            'is handed to brand code and kept for sync, its relay unchanged; Noise plaintext types 0x06 and '
+            '0x07 are handed to brand code before NoisePayload decoding; a sealed group message is broadcast '
+            'unsigned as type 0x25, as iOS does; our announce signing key signs group state and messages '
+            'through two accessors; the GROUPS capability is advertised. Noise, packet format, existing '
+            'packet types and identity storage unchanged.',
+        ),
+        (
+            '0036-reviewed-hashes.json',
+            GROUP_SYNC_FILES,
+            'Private groups, sync backfill as on iOS: fresh 0x25 broadcasts are kept in a brand store and '
+            'covered by the sync filter; a sync request ends with the iOS types field (TLV 0x04) naming '
+            'announces, messages and group messages; that field is decoded from received requests and group '
+            'messages are served only to a request that names them. Filter, announces and public messages '
+            'unchanged.',
+        ),
+        (
+            '0037-reviewed-hashes.json',
+            CHAT_VIEW_MODEL_FILES,
+            'Private groups: a message typed in a "group_" conversation is handed to brand code and never '
+            'reaches the private message router; the panic wipe also erases group keys and rosters; brand '
+            'code is told when the view model is created and cleared. Other conversations unchanged.',
+        ),
+        (
+            '0040-reviewed-hashes.json',
+            RELAY_FILES,
+            'Antenna sharing: Noise plaintext type 0xFB handed to brand code before NoisePayload decoding, '
+            'with the TTL left on its packet. Noise crypto, handshake, wire format and existing payloads '
+            'unchanged.',
+        ),
     ],
     'ios': [
         (
@@ -180,6 +233,13 @@ REVIEWS = {
             IOS_IDENTITY_FILES,
             'Blocked people screen: one read-only getter listing the social identities marked blocked, read '
             'under the store\'s queue. Block semantics, persistence, Keychain use and encryption unchanged.',
+        ),
+        (
+            '0037-reviewed-hashes.json',
+            IOS_RELAY_FILES,
+            'Antenna sharing: Noise plaintext type 0xFB handed to brand code before NoisePayloadType decoding, '
+            'with the TTL left on its packet. Noise crypto, handshake, wire format and existing payloads '
+            'unchanged.',
         ),
     ],
 }

@@ -1,0 +1,18 @@
+diff --git a/bitchat/Services/BLE/BLENoisePacketHandler.swift b/bitchat/Services/BLE/BLENoisePacketHandler.swift
+--- a/bitchat/Services/BLE/BLENoisePacketHandler.swift
++++ b/bitchat/Services/BLE/BLENoisePacketHandler.swift
+@@ -223,6 +223,14 @@
+             // session whose keys the signed address must match.
+             if BrandLXMFExchange.isExchange(decrypted) {
+                 BrandLXMFExchange.shared.received(decrypted, from: peerID, sessionGeneration: decryption.sessionGeneration)
++                return
++            }
++
++            // Meshmo antenna sharing (Brand/BrandRelay.swift): brand type 0xFB, Reticulum
++            // packets and antenna offers, never delivery-acked. The TTL left says how many
++            // Bluetooth relays the sender is away.
++            if BrandRelay.isRelay(decrypted) {
++                BrandRelay.received(decrypted, from: peerID, ttl: packet.ttl)
+                 return
+             }
+ 

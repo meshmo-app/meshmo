@@ -9,6 +9,8 @@ enum BrandAntennaRules {
     /// How long "searching" is shown before the antenna counts as out of range.
     static let searchGrace: TimeInterval = 45
     static let guideURL = BrandSite.url("/antennes/")
+    /// Community map of Reticulum interfaces (rmap.world), LoRa antennas included.
+    static let mapURL = URL(string: "https://rmap.world/")!
     /// The radio state brand_rnode.py reports once the antenna has confirmed its settings.
     static let onlineState = "online"
 

@@ -34,15 +34,22 @@ struct BrandHomeView: View {
     @EnvironmentObject private var appChromeModel: AppChromeModel
     @EnvironmentObject private var conversationUIModel: ConversationUIModel
     @EnvironmentObject private var locationChannelsModel: LocationChannelsModel
+    @EnvironmentObject private var verificationModel: VerificationModel
     @ObservedObject private var pinned = BrandPinnedChats.shared
     @ObservedObject private var archive = BrandPrivateArchive.shared
     @ObservedObject private var mesh = BrandMesh.shared
+    @ObservedObject private var relay = BrandRelay.shared
     @ObservedObject private var antennaRoom = BrandRoom.shared
     @ObservedObject private var routes = BrandRoutes.shared
     @State private var showAntennaRoom = false
     @State private var openSwipeRowID: String?
     @State private var pendingDelete: PeerID?
     @State private var showInfos = false
+    @State private var showRoomsSheet = false
+    @State private var showScan = false
+    @State private var showAntenna = false
+    /// The room selected when the selector opened from "Elsewhere": a new choice opens its room.
+    @State private var roomBeforeSheet: ChannelID?
 
     let onOpenRoom: () -> Void
     let onOpenChat: (PeerID) -> Void
@@ -58,13 +65,27 @@ struct BrandHomeView: View {
         let isPinned: Bool
         /// The latest exchange went by antenna.
         let byAntenna: Bool
+        /// Members of a private group; nil for a conversation with one person.
+        var groupSize: Int?
         var id: String { peerID.id }
+    }
+
+    /// bitchat's private groups, shown among the conversations. Without a message yet, a group
+    /// comes last.
+    private var groupRows: [Row] {
+        peerListModel.groupRows.map { group in
+            let last = privateInboxModel.messages(for: group.peerID).last
+            return Row(peerID: group.peerID, name: group.name, preview: last.map(preview(of:)) ?? "",
+                       date: last?.timestamp ?? .distantPast, unread: group.hasUnread, isPinned: false,
+                       byAntenna: false, groupSize: group.memberCount)
+        }
     }
 
     /// Every private conversation as Android lists them: pinned first, then newest first.
     private var rows: [Row] {
         let all = rowsNewestFirst
-        return all.filter(\.isPinned) + all.filter { !$0.isPinned }
+        let others = (all.filter { !$0.isPinned } + groupRows).sorted { $0.date > $1.date }
+        return all.filter(\.isPinned) + others
     }
 
     /// Every private conversation, newest first.
@@ -116,7 +137,6 @@ struct BrandHomeView: View {
                 .ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    BrandDiagnosticsCard()
                     BrandBitchatNoticeCard()
                     Text("brand.home.conversations", tableName: "Brand")
                         .font(.title2.weight(.heavy))
@@ -129,7 +149,11 @@ struct BrandHomeView: View {
                         if !archive.isLoading { empty }
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                            conversationRow(row, showDivider: index < rows.count - 1)
+                            if let size = row.groupSize {
+                                groupRow(row, size: size, showDivider: index < rows.count - 1)
+                            } else {
+                                conversationRow(row, showDivider: index < rows.count - 1)
+                            }
                         }
                     }
                     rooms
@@ -139,23 +163,58 @@ struct BrandHomeView: View {
             // The band stays put; the list scrolls under its torn edge.
             .safeAreaInset(edge: .top, spacing: 0) { band }
 
-            Button(action: onWrite) {
-                Label {
-                    Text("brand.home.write", tableName: "Brand").font(.headline)
-                } icon: {
-                    Image(systemName: "pencil")
-                        .font(.brand(size: 18, weight: .semibold))
-                        .foregroundColor(Color.brandAdaptive(light: BrandColor.apricot, dark: BrandColor.ink))
+            HStack(spacing: 12) {
+                // Face to face: show my code, scan theirs, and the conversation opens.
+                Button { showScan = true } label: {
+                    Image(systemName: "qrcode.viewfinder")
+                        .font(.brand(size: 22, weight: .semibold))
+                        .foregroundColor(BrandColor.accent)
+                        .frame(width: 56, height: 56)
+                        .background(Circle().fill(BrandColor.card))
+                        .overlay(Circle().stroke(BrandColor.accent.opacity(0.35), lineWidth: 1))
+                        .shadow(color: BrandColor.ink.opacity(0.16), radius: 8, y: 4)
                 }
-                .padding(.horizontal, 22)
-                .frame(minHeight: 56)
-                .foregroundColor(Color.brandAdaptive(light: BrandColor.ivory, dark: BrandColor.ink))
-                .background(Capsule().fill(Color.brandAdaptive(light: BrandColor.forest, dark: BrandColor.apricot)))
-                .shadow(color: BrandColor.ink.opacity(0.22), radius: 8, y: 4)
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("brand.scan.title", tableName: "Brand"))
+                Button(action: onWrite) {
+                    Label {
+                        Text("brand.home.write", tableName: "Brand").font(.headline)
+                    } icon: {
+                        Image(systemName: "pencil")
+                            .font(.brand(size: 18, weight: .semibold))
+                            .foregroundColor(Color.brandAdaptive(light: BrandColor.apricot, dark: BrandColor.ink))
+                    }
+                    .padding(.horizontal, 22)
+                    .frame(minHeight: 56)
+                    .foregroundColor(Color.brandAdaptive(light: BrandColor.ivory, dark: BrandColor.ink))
+                    .background(Capsule().fill(Color.brandAdaptive(light: BrandColor.forest, dark: BrandColor.apricot)))
+                    .shadow(color: BrandColor.ink.opacity(0.22), radius: 8, y: 4)
+                }
             }
             .padding(20)
         }
         .sheet(isPresented: $showInfos) { BrandInfosView() }
+        .sheet(isPresented: $showScan) {
+            BrandScanSheet { peerID in onOpenChat(peerID) }
+                .environmentObject(verificationModel)
+        }
+        .sheet(isPresented: $showRoomsSheet, onDismiss: {
+            if locationChannelsModel.selectedChannel != roomBeforeSheet { onOpenRoom() }
+        }) {
+            BrandRoomsSheet(isPresented: $showRoomsSheet, elsewhereFirst: true)
+                .environmentObject(locationChannelsModel)
+                .environmentObject(peerListModel)
+        }
+        .sheet(isPresented: $showAntenna) {
+            BrandAntennaView(onClose: { showAntenna = false }) { peerID in
+                showAntenna = false
+                onOpenChat(peerID)
+            }
+        }
+        // The area tiles follow where the phone is, once the position is allowed.
+        .onAppear {
+            if locationChannelsModel.permissionState == .authorized { locationChannelsModel.refreshChannels() }
+        }
         .fullScreenCover(isPresented: $showAntennaRoom) {
             BrandRoomView(onClose: { showAntennaRoom = false }) { peerID in
                 showAntennaRoom = false
@@ -218,6 +277,53 @@ struct BrandHomeView: View {
     }
 
     /// One conversation on plain paper; a thin line separates it from the next.
+    /// A private group among the conversations: bitchat's groups have no swipe actions here.
+    private func groupRow(_ row: Row, size: Int, showDivider: Bool) -> some View {
+        Button { onOpenChat(row.peerID) } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "person.3.fill")
+                    .font(.brand(size: 17, weight: .semibold))
+                    .foregroundColor(BrandColor.apricot)
+                    .frame(width: 48, height: 48)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(BrandColor.forest))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: row.name)
+                        .font(.brand(size: 16, weight: row.unread ? .heavy : .semibold))
+                        .foregroundColor(BrandColor.text)
+                        .lineLimit(1)
+                    Text(verbatim: row.preview.isEmpty ? String(localized: "brand.rooms.no_message", table: "Brand") : row.preview)
+                        .font(.brand(size: 15))
+                        .foregroundColor(BrandColor.muted)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 6) {
+                    if row.date != .distantPast {
+                        Text(row.date, style: Calendar.current.isDateInToday(row.date) ? .time : .date)
+                            .font(.brand(size: 12, weight: row.unread ? .semibold : .regular))
+                            .foregroundColor(row.unread ? BrandColor.rust : BrandColor.faint)
+                    }
+                    if row.unread {
+                        Circle().fill(BrandColor.apricot).frame(width: 12, height: 12)
+                    } else {
+                        Text(verbatim: String.brandFormat("brand.group.tag", size))
+                            .font(.brand(size: 11, weight: .bold))
+                            .foregroundColor(BrandColor.accent)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .frame(minHeight: 72)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) {
+            if showDivider { divider }
+        }
+    }
+
     private func conversationRow(_ row: Row, showDivider: Bool) -> some View {
         let key = peerListModel.brandIdentityKey(for: row.peerID)
         return BrandSwipeRow(
@@ -302,15 +408,24 @@ struct BrandHomeView: View {
 
     // MARK: - Public rooms
 
-    /// Public rooms listed like conversations. "Around me" (Bluetooth mesh) always comes first;
-    /// then the Internet area open in the room selector, if it is not a favorite, then
-    /// bitchat's bookmarks as favorites.
+    /// The Internet rooms of the place where the phone is, smallest area first.
+    private static let areaLevels: [GeohashChannelLevel] = [.block, .neighborhood, .city, .province, .region]
+
+    private var nearbyAreas: [GeohashChannel] {
+        Self.areaLevels.compactMap { level in locationChannelsModel.availableChannels.first { $0.level == level } }
+    }
+
+    /// Public rooms. "Around me" (Bluetooth mesh) and "Further" (antenna) are listed like
+    /// conversations; the Internet rooms of the area are tiles, with "Elsewhere" for the room
+    /// selector; then a place opened from there and bitchat's bookmarks as favorites.
     private var rooms: some View {
+        let nearby = nearbyAreas
+        let listed = Set(nearby.map(\.geohash))
         let current: GeohashChannel? = {
             if case .location(let area) = locationChannelsModel.selectedChannel { return area }
             return nil
         }()
-        let favorites = locationChannelsModel.bookmarks
+        let favorites = locationChannelsModel.bookmarks.filter { !listed.contains($0) }
         return VStack(alignment: .leading, spacing: 0) {
             Text("brand.rooms.section", tableName: "Brand")
                 .font(.title2.weight(.heavy))
@@ -327,24 +442,10 @@ struct BrandHomeView: View {
                 networkColor: BrandColor.accent,
                 open: { locationChannelsModel.select(.mesh) }
             )
-            // "Plus loin": the public room carried by the antenna, while one is linked.
-            if mesh.antenna.rememberedAntenna != nil {
-                divider
-                let last = antennaRoom.messages.last
-                roomRow(
-                    icon: roomIcon(systemName: "antenna.radiowaves.left.and.right", background: BrandColor.apricot, tint: BrandColor.ink),
-                    title: String(localized: "brand.far_room.title", table: "Brand"),
-                    preview: last.map {
-                        String.brandFormat("brand.rooms.preview", BrandRoom.author(of: $0, ownNickname: mesh.transport.myNickname, contactNames: BrandRoom.contactNames()), $0.text)
-                    } ?? String(localized: "brand.rooms.no_message", table: "Brand"),
-                    time: last?.timestamp,
-                    network: String(localized: "brand.antenna.title", table: "Brand"),
-                    networkColor: BrandColor.rust,
-                    action: { showAntennaRoom = true }
-                )
-            }
-            if let current, !favorites.contains(current.geohash) {
-                divider
+            divider
+            farRoomRow
+            areaTiles(nearby, current: current)
+            if let current, !listed.contains(current.geohash), !locationChannelsModel.bookmarks.contains(current.geohash) {
                 publicRoomRow(
                     icon: roomIcon(systemName: "globe", background: BrandColor.apricot, tint: BrandColor.ink),
                     title: "#\(current.geohash)",
@@ -353,9 +454,9 @@ struct BrandHomeView: View {
                     networkColor: BrandColor.rust,
                     open: {}
                 )
+                if !favorites.isEmpty { divider }
             }
-            ForEach(favorites, id: \.self) { geohash in
-                divider
+            ForEach(Array(favorites.enumerated()), id: \.element) { index, geohash in
                 let level = GeohashChannelLevel.allCases.first { $0.precision == geohash.count } ?? .city
                 publicRoomRow(
                     icon: roomIcon(systemName: "star.fill", background: BrandColor.field, tint: BrandColor.rust),
@@ -365,8 +466,196 @@ struct BrandHomeView: View {
                     networkColor: BrandColor.rust,
                     open: { locationChannelsModel.openLocationChannel(for: geohash) }
                 )
+                if index < favorites.count - 1 { divider }
             }
         }
+    }
+
+    /// "Plus loin", the public room carried by the antenna: ours, or the antenna of a nearby
+    /// Meshmo (BrandRelay). With neither, the row is greyed and opens the antenna screen.
+    @ViewBuilder
+    private var farRoomRow: some View {
+        let title = String(localized: "brand.far_room.title", table: "Brand")
+        let network = String(localized: "brand.antenna.title", table: "Brand")
+        if mesh.antenna.rememberedAntenna != nil || relay.nearby != nil {
+            let last = antennaRoom.messages.last
+            roomRow(
+                icon: roomIcon(systemName: "antenna.radiowaves.left.and.right", background: BrandColor.apricot, tint: BrandColor.ink),
+                title: title,
+                preview: last.map {
+                    String.brandFormat("brand.rooms.preview", BrandRoom.author(of: $0, ownNickname: mesh.transport.myNickname, contactNames: BrandRoom.contactNames()), $0.text)
+                } ?? nearbyText ?? String(localized: "brand.rooms.no_message", table: "Brand"),
+                time: last?.timestamp,
+                network: network,
+                networkColor: BrandColor.rust,
+                action: { showAntennaRoom = true }
+            )
+        } else {
+            roomRow(
+                icon: roomIcon(systemName: "antenna.radiowaves.left.and.right.slash", background: BrandColor.field, tint: BrandColor.muted),
+                title: title,
+                preview: String(localized: "brand.far_room.no_antenna", table: "Brand"),
+                time: nil,
+                network: network,
+                networkColor: BrandColor.faint,
+                action: { showAntenna = true }
+            )
+        }
+    }
+
+    /// How far the nearby antenna is, when we use one.
+    private var nearbyText: String? {
+        guard mesh.antenna.rememberedAntenna == nil, let nearby = relay.nearby else { return nil }
+        return String.brandFormat("brand.far_room.nearby", BrandRelayText.distance(nearby))
+    }
+
+    // MARK: - Area tiles
+
+    /// The rooms of the street, neighborhood, city, region and country as square tiles, three
+    /// per line, then "Elsewhere". They need the approximate position; until it is allowed,
+    /// a card asks for it.
+    private func areaTiles(_ nearby: [GeohashChannel], current: GeohashChannel?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("brand.rooms.sheet.nearby", tableName: "Brand")
+                .font(.brand(size: 13, weight: .bold))
+                .foregroundColor(BrandColor.muted)
+                .accessibilityAddTraits(.isHeader)
+            if !locationChannelsModel.userTorEnabled {
+                // Without Tor, relays see the IP address: say it where people join.
+                Text("brand.rooms.sheet.tor_off", tableName: "Brand")
+                    .font(.brand(size: 12))
+                    .foregroundColor(BrandColor.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if nearby.isEmpty { positionCard }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(nearby, id: \.geohash) { area in
+                    let count = peerListModel.participantCount(for: area.geohash)
+                    tile(
+                        systemName: Self.areaIcon(area.level),
+                        title: String(localized: String.LocalizationValue(Self.areaKey(area.level)), table: "Brand"),
+                        caption: Self.people(count),
+                        selected: current == area
+                    ) {
+                        locationChannelsModel.select(.location(area))
+                        onOpenRoom()
+                    }
+                }
+                tile(
+                    systemName: "mappin.and.ellipse",
+                    title: String(localized: "brand.rooms.elsewhere", table: "Brand"),
+                    caption: String(localized: "brand.rooms.elsewhere.hint", table: "Brand"),
+                    selected: false,
+                    dashed: true
+                ) {
+                    roomBeforeSheet = locationChannelsModel.selectedChannel
+                    showRoomsSheet = true
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+    }
+
+    private func tile(systemName: String, title: String, caption: String, selected: Bool, dashed: Bool = false,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Image(systemName: systemName)
+                    .font(.brand(size: 17, weight: .semibold))
+                    .foregroundColor(BrandColor.accent)
+                    .frame(width: 38, height: 38)
+                    .background(Circle().fill(dashed ? Color.clear : BrandColor.field))
+                    .accessibilityHidden(true)
+                Text(verbatim: title)
+                    .font(.brand(size: 14, weight: .bold))
+                    .foregroundColor(BrandColor.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(verbatim: caption)
+                    .font(.brand(size: 12))
+                    .foregroundColor(BrandColor.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity, minHeight: 104)
+            .background(RoundedRectangle(cornerRadius: 16).fill(dashed ? Color.clear : BrandColor.card))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16).stroke(
+                    selected ? BrandColor.apricot : (dashed ? BrandColor.faint : BrandColor.line),
+                    style: StrokeStyle(lineWidth: selected ? 2 : 1, dash: dashed ? [4, 4] : [])
+                )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// Internet rooms need the approximate position once; a refusal is fixed in Settings.
+    @ViewBuilder
+    private var positionCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("brand.rooms.sheet.location_explainer", tableName: "Brand")
+                .font(.brand(size: 14))
+                .foregroundColor(BrandColor.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            switch locationChannelsModel.permissionState {
+            case .notDetermined:
+                positionButton("brand.rooms.enable_location") { locationChannelsModel.enableAndRefresh() }
+            case .denied, .restricted:
+                positionButton("brand.rooms.sheet.open_settings", action: SystemSettings.location.open)
+            case .authorized:
+                ProgressView()
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16).fill(BrandColor.card))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(BrandColor.line, lineWidth: 1))
+        .onChange(of: locationChannelsModel.permissionState) { state in
+            if state == .authorized { locationChannelsModel.refreshChannels() }
+        }
+    }
+
+    private func positionButton(_ key: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(key, tableName: "Brand")
+                .font(.brand(size: 14, weight: .bold))
+                .foregroundColor(BrandColor.page)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 40)
+                .background(Capsule().fill(BrandColor.accent))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private static func areaIcon(_ level: GeohashChannelLevel) -> String {
+        switch level {
+        case .building, .block: return "road.lanes"
+        case .neighborhood: return "house.fill"
+        case .city: return "building.2.fill"
+        case .province: return "map.fill"
+        case .region: return "flag.fill"
+        }
+    }
+
+    private static func areaKey(_ level: GeohashChannelLevel) -> String {
+        switch level {
+        case .building, .block: return "brand.rooms.level.block"
+        case .neighborhood: return "brand.rooms.level.neighborhood"
+        case .city: return "brand.rooms.level.city"
+        case .province: return "brand.rooms.level.province"
+        case .region: return "brand.rooms.level.region"
+        }
+    }
+
+    /// "0 personne", "1 personne", "14 personnes": the strings table has no plural rules.
+    private static func people(_ count: Int) -> String {
+        let key = count == 0 ? "brand.rooms.people.zero" : (count == 1 ? "brand.rooms.people.one" : "brand.rooms.people.other")
+        return String.brandFormat(String.LocalizationValue(key), count)
     }
 
     /// Starts under the name, past the note, as in the approved mockup A.

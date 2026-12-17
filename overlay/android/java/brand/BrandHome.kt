@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,11 +40,17 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LocationCity
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Signpost
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -62,10 +70,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -74,8 +86,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,18 +104,19 @@ import com.bitchat.android.R
 import com.bitchat.android.geohash.ChannelID
 import com.bitchat.android.geohash.GeohashBookmarksStore
 import com.bitchat.android.geohash.GeohashChannel
+import com.bitchat.android.geohash.GeohashChannelLevel
 import com.bitchat.android.geohash.LocationChannelManager
 import com.bitchat.android.model.BitchatMessage
 import com.bitchat.android.model.BitchatMessageType
 import com.bitchat.android.services.AppStateStore
 import com.bitchat.android.ui.ChatViewModel
 import com.bitchat.android.ui.ConversationSummary
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Longer than the slide that brings home over the room. */
 private const val HOME_COVERS_ROOM_MS = 600L
@@ -153,7 +168,9 @@ fun BrandHome(
     var bandHeight by remember { mutableStateOf(0.dp) }
     var showInfos by remember { mutableStateOf(false) }
     var showAntenna by remember { mutableStateOf(false) }
-    val radio by MeshmoLxmf.radio.collectAsStateWithLifecycle()
+    // Private groups sit among the conversations, with or without a message yet (BrandGroups.kt).
+    val groups = rememberBrandGroups()
+    val rows = remember(conversations, groups) { BrandGroupRules.rows(conversations, groups) }
 
     Box(
         Modifier
@@ -168,13 +185,6 @@ fun BrandHome(
             contentPadding = PaddingValues(top = bandHeight, bottom = 120.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            item {
-                BrandDiagnosticsCard(
-                    peerCount = connectedPeers.size,
-                    antennaLinked = radio == MeshmoLxmf.Radio.ONLINE,
-                    onOpenAntenna = { showAntenna = true },
-                )
-            }
             item { BrandBitchatNoticeCard() }
             item {
                 Text(
@@ -187,16 +197,31 @@ fun BrandHome(
                         .semantics { heading() },
                 )
             }
-            if (conversations.isEmpty()) {
+            if (rows.isEmpty()) {
                 item { EmptyConversations() }
             } else {
-                itemsIndexed(conversations, key = { _, it -> it.conversationID }) { index, conversation ->
-                    val id = conversation.conversationID
+                itemsIndexed(rows, key = { _, it -> it.id }) { index, row ->
+                    val id = row.id
+                    val conversation = row.conversation
+                    if (row.group != null || conversation == null) {
+                        row.group?.let { group ->
+                            BrandGroupRow(
+                                group = group,
+                                conversation = conversation,
+                                last = privateMessages[id]?.lastOrNull(),
+                                myNickname = nickname,
+                                dark = dark,
+                                showDivider = index < rows.lastIndex,
+                                onClick = { onOpenPrivateChat(id) },
+                            )
+                        }
+                        return@itemsIndexed
+                    }
                     ConversationSwipeRow(
                         conversation = conversation,
                         byAntenna = brandLastDeliveryByAntenna(privateMessages[id].orEmpty(), nickname),
                         dark = dark,
-                        showDivider = index < conversations.lastIndex,
+                        showDivider = index < rows.lastIndex,
                         onToggleRead = { scope.launch { viewModel.setConversationRead(id, conversation.unreadCount > 0) } },
                         onTogglePinned = { viewModel.toggleConversationPinned(id) },
                         onToggleMuted = { viewModel.toggleConversationMuted(id) },
@@ -210,6 +235,7 @@ fun BrandHome(
                     viewModel = viewModel,
                     meshCount = connectedPeers.count { it != viewModel.myPeerID },
                     onOpenRoom = onOpenRoom,
+                    onShowAntenna = { showAntenna = true },
                 )
             }
         }
@@ -230,18 +256,23 @@ fun BrandHome(
             )
         }
 
-        ExtendedFloatingActionButton(
-            onClick = onWrite,
-            containerColor = if (dark) BrandPalette.Apricot else BrandPalette.Forest,
-            contentColor = if (dark) BrandPalette.Ink else BrandPalette.Ivory,
-            shape = RoundedCornerShape(28.dp),
-            icon = { Icon(Icons.Filled.Edit, contentDescription = null, tint = if (dark) BrandPalette.Ink else BrandPalette.Apricot, modifier = Modifier.size(18.dp)) },
-            text = { Text(stringResource(R.string.brand_home_write), fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(20.dp),
-        )
+        ) {
+            ExtendedFloatingActionButton(
+                onClick = onWrite,
+                containerColor = if (dark) BrandPalette.Apricot else BrandPalette.Forest,
+                contentColor = if (dark) BrandPalette.Ink else BrandPalette.Ivory,
+                shape = RoundedCornerShape(28.dp),
+                icon = { Icon(Icons.Filled.Edit, contentDescription = null, tint = if (dark) BrandPalette.Ink else BrandPalette.Apricot, modifier = Modifier.size(18.dp)) },
+                text = { Text(stringResource(R.string.brand_home_write), fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+            )
+        }
     }
 
     if (showInfos) BrandInfosSheet(onDismiss = { showInfos = false })
@@ -420,16 +451,26 @@ internal fun PaperEdge(dark: Boolean) {
     )
 }
 
+/** The Internet rooms of the place where the phone is, smallest area first. */
+private val HomeAreaLevels = listOf(
+    GeohashChannelLevel.BLOCK,
+    GeohashChannelLevel.NEIGHBORHOOD,
+    GeohashChannelLevel.CITY,
+    GeohashChannelLevel.PROVINCE,
+    GeohashChannelLevel.REGION,
+)
+
 /**
- * Public rooms listed like conversations. "Around me" (Bluetooth mesh) always comes first;
- * then the Internet area open in the room selector, if it is not a favorite, then
- * bitchat's bookmarks as favorites.
+ * Public rooms. "Around me" (Bluetooth mesh) and "Further" (antenna) are listed like
+ * conversations; the Internet rooms of the area are tiles, with "Elsewhere" for the room
+ * selector; then a place opened from there and bitchat's bookmarks as favorites.
  */
 @Composable
 private fun PublicRoom(
     viewModel: ChatViewModel,
     meshCount: Int,
     onOpenRoom: () -> Unit,
+    onShowAntenna: () -> Unit,
 ) {
     val context = LocalContext.current
     val locationManager = remember(context) { LocationChannelManager.getInstance(context) }
@@ -441,9 +482,16 @@ private fun PublicRoom(
     val meshMessages by viewModel.messages.collectAsStateWithLifecycle()
     val channelMessages by viewModel.channelMessages.collectAsStateWithLifecycle()
     val current = (selected as? ChannelID.Location)?.channel
+    val availableChannels by locationManager.availableChannels.collectAsStateWithLifecycle()
+    val nearby = HomeAreaLevels.mapNotNull { level -> availableChannels.firstOrNull { it.level == level } }
+    val favorites = bookmarks.filterNot { bookmark -> nearby.any { it.geohash == bookmark } }
+    var showRooms by remember { mutableStateOf(false) }
+    // The room selected when the selector opened from "Elsewhere": a new choice opens its room.
+    var roomBeforeSheet by remember { mutableStateOf<ChannelID?>(null) }
     fun lastOf(geohash: String) = channelMessages[GEO_CHANNEL_PREFIX + geohash]?.lastOrNull { it.sender != UPSTREAM_SYSTEM_SENDER }
     val antenna by MeshmoLxmf.antenna.collectAsStateWithLifecycle()
     val antennaRoomOnline by MeshmoLxmf.roomOnline.collectAsStateWithLifecycle()
+    val relayNearby by MeshmoRelay.nearby.collectAsStateWithLifecycle()
     val unread by viewModel.unreadChannelMessages.collectAsStateWithLifecycle()
     val openRoom = { MeshmoRoomChat.close(); onOpenRoom() }
 
@@ -467,22 +515,36 @@ private fun PublicRoom(
             networkColor = if (brandIsDark()) MaterialTheme.colorScheme.primary else BrandPalette.Forest,
             onClick = { viewModel.selectLocationChannel(ChannelID.Mesh); openRoom() },
         )
-        // "Plus loin", the public room carried by the antenna: only with an antenna linked
-        // (or, in debug builds, the local test interface).
-        if (antenna != null || antennaRoomOnline) {
-            RoomRow(
-                icon = brandAntennaIcon(),
-                iconBackground = BrandPalette.Apricot,
-                iconTint = BrandPalette.Ink,
-                title = stringResource(R.string.brand_far_room_title),
-                last = channelMessages[MeshmoRoomRules.CHANNEL]?.lastOrNull(),
-                network = stringResource(R.string.brand_antenna_title),
-                networkColor = if (brandIsDark()) BrandPalette.Apricot else BrandPalette.Rust,
-                unread = unread[MeshmoRoomRules.CHANNEL] ?: 0,
-                onClick = { MeshmoRoomChat.open(); onOpenRoom() },
-            )
-        }
-        if (current != null && current.geohash !in bookmarks) {
+        // "Plus loin", the public room carried by our antenna, a nearby Meshmo's (MeshmoRelay)
+        // or, in debug builds, the local test interface. With none, the row is greyed and opens
+        // the antenna screen.
+        val hasAntenna = antenna != null || antennaRoomOnline || relayNearby != null
+        val farLast = if (hasAntenna) channelMessages[MeshmoRoomRules.CHANNEL]?.lastOrNull() else null
+        val nearbyText = relayNearby?.takeIf { antenna == null && farLast == null }
+            ?.let { stringResource(R.string.brand_far_room_nearby, brandRelayDistance(it)) }
+        val accent = if (brandIsDark()) BrandPalette.Apricot else BrandPalette.Rust
+        RoomRow(
+            icon = brandAntennaIcon(),
+            iconBackground = if (hasAntenna) BrandPalette.Apricot
+                else if (brandIsDark()) MaterialTheme.colorScheme.surfaceVariant else BrandPalette.Sand,
+            iconTint = if (hasAntenna) BrandPalette.Ink else MaterialTheme.colorScheme.onSurfaceVariant,
+            title = stringResource(R.string.brand_far_room_title),
+            last = farLast,
+            preview = if (hasAntenna) nearbyText else stringResource(R.string.brand_far_room_no_antenna),
+            network = stringResource(R.string.brand_antenna_title),
+            networkColor = if (hasAntenna) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            unread = if (hasAntenna) unread[MeshmoRoomRules.CHANNEL] ?: 0 else 0,
+            showDivider = false,
+            onClick = { if (hasAntenna) { MeshmoRoomChat.open(); onOpenRoom() } else onShowAntenna() },
+        )
+        AreaTiles(
+            nearby = nearby,
+            counts = counts,
+            currentGeohash = current?.geohash,
+            onOpenArea = { area -> locationManager.select(ChannelID.Location(area)); openRoom() },
+            onElsewhere = { roomBeforeSheet = selected; showRooms = true },
+        )
+        if (current != null && current.geohash !in bookmarks && nearby.none { it.geohash == current.geohash }) {
             RoomRow(
                 icon = Icons.Outlined.Public,
                 iconBackground = BrandPalette.Apricot,
@@ -494,7 +556,7 @@ private fun PublicRoom(
                 onClick = openRoom,
             )
         }
-        bookmarks.forEach { bookmark ->
+        favorites.forEach { bookmark ->
             RoomRow(
                 icon = Icons.Filled.Star,
                 iconBackground = if (brandIsDark()) MaterialTheme.colorScheme.surfaceVariant else BrandPalette.Sand,
@@ -507,6 +569,176 @@ private fun PublicRoom(
             )
         }
     }
+    if (showRooms) {
+        BrandRoomsSheet(
+            viewModel = viewModel,
+            onDismiss = {
+                showRooms = false
+                if (locationManager.selectedChannel.value != roomBeforeSheet) openRoom()
+            },
+            onLocationNotesClick = null,
+            elsewhereFirst = true,
+        )
+    }
+}
+
+/**
+ * The rooms of the street, neighborhood, city, region and country as square tiles, three per
+ * line, then "Elsewhere". They need the approximate position: until there is one, a card
+ * sends to the room selector, which asks for it.
+ */
+@Composable
+private fun AreaTiles(
+    nearby: List<GeohashChannel>,
+    counts: Map<String, Int>,
+    currentGeohash: String?,
+    onOpenArea: (GeohashChannel) -> Unit,
+    onElsewhere: () -> Unit,
+) {
+    val line = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else BrandPalette.Forest.copy(alpha = 0.12f)
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.brand_rooms_sheet_nearby),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (nearby.isEmpty()) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
+                    .padding(14.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.brand_rooms_sheet_location_explainer),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp,
+                )
+                TextButton(onClick = onElsewhere, contentPadding = PaddingValues(0.dp)) {
+                    Text(stringResource(R.string.brand_rooms_sheet_enable_location), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        // Five areas and "Elsewhere": two lines of three.
+        val tiles: List<GeohashChannel?> = nearby + listOf(null)
+        tiles.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { area ->
+                    if (area == null) {
+                        AreaTile(
+                            icon = Icons.Outlined.Place,
+                            title = stringResource(R.string.brand_rooms_elsewhere),
+                            caption = stringResource(R.string.brand_rooms_elsewhere_hint),
+                            border = line,
+                            dashed = true,
+                            modifier = Modifier.weight(1f),
+                            onClick = onElsewhere,
+                        )
+                    } else {
+                        // People are only counted while the room selector is open, as upstream.
+                        val count = counts[area.geohash]
+                        AreaTile(
+                            icon = areaIcon(area.level),
+                            title = stringResource(areaName(area.level)),
+                            caption = count?.let { pluralStringResource(R.plurals.brand_rooms_people, it, it) }.orEmpty(),
+                            border = if (area.geohash == currentGeohash) BrandPalette.Apricot else line,
+                            selected = area.geohash == currentGeohash,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenArea(area) },
+                        )
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AreaTile(
+    icon: ImageVector,
+    title: String,
+    caption: String,
+    border: Color,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    dashed: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        modifier = modifier
+            .heightIn(min = 104.dp)
+            .clip(shape)
+            .then(
+                if (dashed) {
+                    Modifier.drawBehind {
+                        drawRoundRect(
+                            color = border.copy(alpha = 0.5f),
+                            cornerRadius = CornerRadius(16.dp.toPx()),
+                            style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))),
+                        )
+                    }
+                } else {
+                    Modifier
+                        .background(MaterialTheme.colorScheme.surfaceVariant, shape)
+                        .border(if (selected) 2.dp else 1.dp, border, shape)
+                }
+            )
+            .clickable(onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(6.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(38.dp)
+                .background(if (dashed) Color.Transparent else MaterialTheme.colorScheme.background, CircleShape),
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        }
+        Text(
+            text = title,
+            color = MaterialTheme.colorScheme.onBackground,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (caption.isNotEmpty()) {
+            Text(
+                text = caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private fun areaIcon(level: GeohashChannelLevel): ImageVector = when (level) {
+    GeohashChannelLevel.BUILDING, GeohashChannelLevel.BLOCK -> Icons.Outlined.Signpost
+    GeohashChannelLevel.NEIGHBORHOOD -> Icons.Outlined.Home
+    GeohashChannelLevel.CITY -> Icons.Outlined.LocationCity
+    GeohashChannelLevel.PROVINCE -> Icons.Outlined.Map
+    GeohashChannelLevel.REGION -> Icons.Outlined.Flag
+}
+
+private fun areaName(level: GeohashChannelLevel): Int = when (level) {
+    GeohashChannelLevel.BUILDING, GeohashChannelLevel.BLOCK -> R.string.brand_rooms_level_block
+    GeohashChannelLevel.NEIGHBORHOOD -> R.string.brand_rooms_level_neighborhood
+    GeohashChannelLevel.CITY -> R.string.brand_rooms_level_city
+    GeohashChannelLevel.PROVINCE -> R.string.brand_rooms_level_province
+    GeohashChannelLevel.REGION -> R.string.brand_rooms_level_region
 }
 
 @Composable
@@ -519,6 +751,9 @@ private fun RoomRow(
     network: String,
     networkColor: Color = BrandPalette.Forest,
     unread: Int = 0,
+    /** Shown in place of the last message, for a room that cannot be opened yet. */
+    preview: String? = null,
+    showDivider: Boolean = true,
     onClick: () -> Unit,
 ) {
     Column {
@@ -544,7 +779,8 @@ private fun RoomRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = last?.let { stringResource(R.string.brand_rooms_preview, it.sender, previewText(it.type, it.content)) }
+                    text = preview
+                        ?: last?.let { stringResource(R.string.brand_rooms_preview, it.sender, previewText(it.type, it.content)) }
                         ?: stringResource(R.string.brand_rooms_no_message),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
@@ -560,13 +796,13 @@ private fun RoomRow(
                 if (unread > 0) UnreadBadge(unread)
             }
         }
-        RowDivider()
+        if (showDivider) RowDivider()
     }
 }
 
 /** The thin line under a row; it starts under the name, past the picture. */
 @Composable
-private fun RowDivider() {
+internal fun RowDivider() {
     HorizontalDivider(
         thickness = 1.dp,
         color = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else BrandPalette.Forest.copy(alpha = 0.12f),
@@ -586,7 +822,7 @@ private fun previewText(type: BitchatMessageType, text: String): String = when (
     else -> text
 }
 
-private fun shortTime(time: Long): String =
+internal fun shortTime(time: Long): String =
     if (DateUtils.isToday(time)) DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(time))
     else DateFormat.getDateInstance(DateFormat.SHORT).format(Date(time))
 
@@ -671,7 +907,7 @@ private fun ConversationRow(
 
 /** Count of unread messages on an apricot disc, for a conversation or a room. */
 @Composable
-private fun UnreadBadge(unread: Int) {
+internal fun UnreadBadge(unread: Int) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier

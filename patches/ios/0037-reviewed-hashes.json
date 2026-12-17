@@ -1,0 +1,6 @@
+{
+  "bitchat/Services/BLE/BLENoisePacketHandler.swift": {
+    "upstream_sha256": "c00a412bb776f87c758c0d2a1c1077aef92fd539432176bafe606e7f5b8bb7c0",
+    "patched_sha256": "0794fab130a3b0a757962f3149e9a36dd49a85afb23a99092ef4541369f3b099"
+  }
+}

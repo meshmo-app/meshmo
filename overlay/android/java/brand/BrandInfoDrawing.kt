@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bitchat.android.R
 
-internal enum class InfoDrawing { Bluetooth, Relays, Sealed, Zones, Favorites, Wipe }
+internal enum class InfoDrawing { Bluetooth, Relays, Sealed, Antenna, Zones, Favorites, Wipe }
 
 
 /** The small drawings of the info page, drawn in a 250 × 120 space and scaled to fit. */
@@ -62,6 +62,7 @@ internal fun BrandInfoDrawing(kind: InfoDrawing) {
         "region" to stringResource(R.string.brand_info_draw_region),
         "city" to stringResource(R.string.brand_info_draw_city),
         "neighborhood" to stringResource(R.string.brand_info_draw_neighborhood),
+        "far" to stringResource(R.string.brand_info_draw_far),
     )
     Canvas(Modifier.fillMaxWidth().aspectRatio(250f / 120f)) {
         val unit = size.width / 250f
@@ -71,6 +72,7 @@ internal fun BrandInfoDrawing(kind: InfoDrawing) {
             InfoDrawing.Bluetooth -> painter.bluetooth()
             InfoDrawing.Relays -> painter.relays(labels)
             InfoDrawing.Sealed -> painter.sealed()
+            InfoDrawing.Antenna -> painter.antenna(labels)
             InfoDrawing.Zones -> painter.zones(labels)
             InfoDrawing.Favorites -> painter.favorites()
             InfoDrawing.Wipe -> Unit
@@ -140,6 +142,22 @@ private class InfoPainter(val scope: DrawScope, val u: Float, val measurer: Text
         stroke(path { m(62f, 58f); l(188f, 58f) }, BrandPalette.Apricot, 3f, floatArrayOf(6f, 6f))
         stroke(path { m(115f, 46f); l(115f, 38f); c(115f, 25f, 135f, 25f, 135f, 38f); l(135f, 46f) }, BrandPalette.Rust, 4f)
         box(105f, 44f, 40f, 30f, 6f, BrandPalette.Rust)
+    }
+
+    /** A phone linked to its radio box, whose waves go far (iOS: BrandInfoDrawing.antenna). */
+    fun antenna(labels: Map<String, String>) {
+        phone(18f, 38f)
+        stroke(path { m(51f, 60f); l(79f, 60f) }, BrandPalette.Forest, 2.5f, floatArrayOf(1f, 6f))
+        box(86f, 44f, 34f, 36f, 5f, BrandPalette.Apricot)
+        box(92f, 51f, 22f, 12f, 2f, BrandPalette.Ink)
+        stroke(path { m(112f, 44f); l(112f, 20f) }, BrandPalette.Ink, 3f)
+        scope.drawCircle(BrandPalette.Ink, 4f * u, p(112f, 18f))
+        stroke(path {
+            m(132f, 48f); q(144f, 60f, 132f, 72f)
+            m(144f, 39f); q(162f, 60f, 144f, 81f)
+            m(156f, 30f); q(178f, 60f, 156f, 90f)
+        }, BrandPalette.Forest, 3f)
+        label(labels.getValue("far"), 213f, 60f, BrandPalette.Rust, bold = true)
     }
 
     fun zones(labels: Map<String, String>) {

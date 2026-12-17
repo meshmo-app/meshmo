@@ -69,6 +69,9 @@ object MeshmoLxmfChat {
         MeshmoLxmf.loadAntenna(app)
         MeshmoLxmf.startIfConfigured(app)
         MeshmoLxmfExchange.start()
+        // Antenna sharing (MeshmoRelay.kt) rides the same Noise sessions.
+        MeshmoRelay.isBlocked = { peerID -> runCatching { privateChatManager.isPeerBlocked(peerID) }.getOrDefault(false) }
+        MeshmoRelay.start(app)
     }
 
     /**
@@ -78,6 +81,7 @@ object MeshmoLxmfChat {
     fun detach(vm: ChatViewModel) {
         if (owner !== vm) return
         owner = null
+        MeshmoRelay.isBlocked = MeshmoRelay.savedBlockList(vm.getApplication<Application>())
         MeshmoRoomChat.detach(vm)
         if (BrandDemo.active) return
         MeshmoLxmf.setReceiver(null)

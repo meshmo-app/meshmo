@@ -1,6 +1,9 @@
 import AVFoundation
 import BitFoundation
 import CoreBluetooth
+#if os(iOS)
+import SafariServices
+#endif
 import SwiftUI
 
 /// The antenna screens of the approved mockup (meshmo-maquettes/Antenne.dc.html), as on
@@ -67,35 +70,54 @@ struct BrandAntennaView: View {
 
 private struct BrandAntennaIntro: View {
     let onFind: () -> Void
+    @ObservedObject private var relay = BrandRelay.shared
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            BrandAntennaDrawing()
-                .frame(maxWidth: .infinity)
-                .frame(height: 170)
-                .background(RoundedRectangle(cornerRadius: 16).fill(BrandColor.pale))
-                .accessibilityElement()
-                .accessibilityLabel(Text("brand.antenna.drawing", tableName: "Brand"))
-            Text("brand.antenna.intro_title", tableName: "Brand")
-                .font(.brand(size: 24, weight: .heavy))
+            status
+            Text("brand.antenna.ways_title", tableName: "Brand")
+                .font(.brand(size: 22, weight: .heavy))
                 .foregroundColor(BrandColor.title)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
                 .accessibilityAddTraits(.isHeader)
-            Text("brand.antenna.intro_body", tableName: "Brand")
-                .font(.brand(size: 16))
-                .foregroundColor(BrandColor.text)
-                .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 0) {
-                rangeRow("brand.antenna.range_bluetooth", "brand.antenna.range_bluetooth_value", strong: false)
+                way(1, "brand.antenna.way_neighbor", "brand.antenna.way_neighbor_body")
                 BrandSettingsDivider()
-                rangeRow("brand.antenna.range_antenna", "brand.antenna.range_antenna_value", strong: true)
+                way(2, "brand.antenna.way_own", "brand.antenna.way_own_body")
+                BrandSettingsDivider()
+                BrandAntennaGuideLink(url: BrandAntennaRules.mapURL) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "map")
+                            .font(.brand(size: 15, weight: .bold))
+                            .foregroundColor(BrandColor.accent)
+                            .frame(width: 30, height: 30)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("brand.antenna.map", tableName: "Brand")
+                                .font(.brand(size: 16, weight: .bold))
+                                .foregroundColor(BrandColor.accent)
+                            Text("brand.antenna.map_body", tableName: "Brand")
+                                .font(.brand(size: 14))
+                                .foregroundColor(BrandSettingsStyle.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.brand(size: 13, weight: .bold))
+                            .foregroundColor(BrandSettingsStyle.muted)
+                            .padding(.top, 6)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
             }
             .background(RoundedRectangle(cornerRadius: 16).fill(BrandSettingsStyle.card(colorScheme)))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(BrandSettingsStyle.line, lineWidth: 1))
             BrandAntennaButton(title: "brand.antenna.find", filled: true, action: onFind)
                 .padding(.top, 8)
-            Link(destination: BrandAntennaRules.guideURL) {
+            BrandAntennaGuideLink {
                 Text("brand.antenna.which", tableName: "Brand")
                     .font(.brand(size: 15, weight: .bold))
                     .underline()
@@ -107,15 +129,58 @@ private struct BrandAntennaIntro: View {
         .padding(.top, 16)
     }
 
-    private func rangeRow(_ label: LocalizedStringKey, _ value: LocalizedStringKey, strong: Bool) -> some View {
-        HStack {
-            Text(label, tableName: "Brand")
-                .font(.brand(size: 15, weight: .bold))
-                .foregroundColor(BrandColor.text)
-            Spacer()
-            Text(value, tableName: "Brand")
-                .font(.brand(size: 15, weight: strong ? .bold : .regular))
-                .foregroundColor(strong ? BrandColor.rust : BrandSettingsStyle.muted)
+    /// Whether a nearby Meshmo lends us its antenna (BrandRelay).
+    private var status: some View {
+        let nearby = relay.nearby
+        return HStack(alignment: .top, spacing: 12) {
+            Image(systemName: nearby == nil ? "antenna.radiowaves.left.and.right.slash" : "antenna.radiowaves.left.and.right")
+                .font(.brand(size: 20, weight: .semibold))
+                .foregroundColor(nearby == nil ? BrandColor.muted : BrandColor.ink)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(nearby == nil ? BrandColor.field : BrandColor.apricot))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(nearby == nil ? "brand.antenna.none_title" : "brand.antenna.nearby_title", tableName: "Brand")
+                    .font(.brand(size: 17, weight: .heavy))
+                    .foregroundColor(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Group {
+                    if let nearby {
+                        Text(verbatim: String.brandFormat("brand.antenna.nearby_body", BrandRelayText.distance(nearby)))
+                    } else {
+                        Text("brand.antenna.none_body", tableName: "Brand")
+                    }
+                }
+                .font(.brand(size: 14))
+                .foregroundColor(BrandSettingsStyle.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16).fill(BrandSettingsStyle.card(colorScheme)))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(BrandSettingsStyle.line, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func way(_ number: Int, _ title: LocalizedStringKey, _ body: LocalizedStringKey) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(verbatim: "\(number)")
+                .font(.brand(size: 15, weight: .heavy))
+                .foregroundColor(BrandColor.apricot)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(BrandColor.forest))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title, tableName: "Brand")
+                    .font(.brand(size: 16, weight: .bold))
+                    .foregroundColor(BrandColor.text)
+                Text(body, tableName: "Brand")
+                    .font(.brand(size: 14))
+                    .foregroundColor(BrandSettingsStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -220,7 +285,7 @@ private struct BrandAntennaLink: View {
                 .foregroundColor(BrandSettingsStyle.muted)
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-            Link(destination: BrandAntennaRules.guideURL) {
+            BrandAntennaGuideLink {
                 Text("brand.antenna.guide", tableName: "Brand")
                     .font(.brand(size: 14, weight: .bold))
                     .underline()
@@ -306,6 +371,7 @@ private struct BrandAntennaLinked: View {
     let onShowCode: () -> Void
     let onScanCode: () -> Void
     @ObservedObject private var mesh = BrandMesh.shared
+    @ObservedObject private var relay = BrandRelay.shared
     @State private var confirmForget = false
     @State private var now = Date()
     private let clock = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
@@ -370,6 +436,12 @@ private struct BrandAntennaLinked: View {
                     BrandSettingsDivider()
                     BrandSettingsNote("brand.antenna.restart", color: BrandSettingsStyle.danger)
                         .padding(14)
+                }
+            }
+
+            BrandSettingsSection("brand.antenna.share_section") {
+                BrandSettingsToggle(title: "brand.antenna.share", hint: "brand.antenna.share_hint", isOn: $relay.sharing) {
+                    EmptyView()
                 }
             }
 
@@ -619,40 +691,6 @@ struct BrandAntennaButton: View {
     }
 }
 
-/// A phone linked to an antenna that transmits far away (first-time drawing).
-private struct BrandAntennaDrawing: View {
-    var body: some View {
-        HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 10)
-                .fill(BrandColor.forest)
-                .frame(width: 46, height: 80)
-                .overlay(RoundedRectangle(cornerRadius: 4).fill(BrandColor.ivory).padding(7))
-            Text(verbatim: "····")
-                .font(.system(size: 22, weight: .heavy))
-                .foregroundColor(BrandColor.forest)
-            ZStack(alignment: .top) {
-                Rectangle().fill(BrandColor.forest).frame(width: 4, height: 40).offset(y: -34)
-                Circle().fill(BrandColor.forest).frame(width: 10, height: 10).offset(y: -40)
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(BrandColor.apricot)
-                    .frame(width: 66, height: 60)
-                    .overlay(RoundedRectangle(cornerRadius: 3).fill(BrandColor.ink).frame(width: 34, height: 16))
-            }
-            .padding(.top, 34)
-            ZStack {
-                ForEach(0..<3) { index in
-                    Circle()
-                        .trim(from: 0.38, to: 0.62)
-                        .stroke(BrandColor.forest, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                        .rotationEffect(.degrees(180))
-                        .frame(width: CGFloat(30 + index * 26), height: CGFloat(30 + index * 26))
-                }
-            }
-            .frame(width: 70)
-        }
-    }
-}
-
 /// The small line under one of my private messages that says which way it went: Bluetooth,
 /// the antenna, or still on its way by antenna. Nothing while the route is unknown.
 /// Called from upstream's TextMessageView (patch 0032).
@@ -674,10 +712,40 @@ struct BrandDeliveryRoute: View {
                     .font(.brand(size: 12, weight: antenna ? .bold : .regular))
                     .lineLimit(1)
             }
-            // Apricot is never text on a light background: rust there, apricot on graphite.
-            .foregroundColor(antenna ? BrandColor.rust : BrandColor.muted)
+            // Drawn inside my own bubble, apricot in both modes: ink reads on it, the mode's
+            // rust, apricot or grey do not.
+            .foregroundColor(BrandColor.ink.opacity(0.85))
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.top, 2)
         }
     }
 }
+
+/// The antenna guide of Meshmo's website, shown over the app: Safari's own bar there closes
+/// the page or opens it in the browser.
+private struct BrandAntennaGuideLink<Label: View>: View {
+    @State private var isShown = false
+    var url = BrandAntennaRules.guideURL
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        #if os(iOS)
+        Button(action: { isShown = true }, label: label)
+            .buttonStyle(.plain)
+            .sheet(isPresented: $isShown) {
+                BrandWebPage(url: url).ignoresSafeArea()
+            }
+        #else
+        Link(destination: url, label: label)
+        #endif
+    }
+}
+
+#if os(iOS)
+private struct BrandWebPage: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
+#endif

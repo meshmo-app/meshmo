@@ -18,6 +18,9 @@ struct BrandMessageBubble<Content: View>: View {
 
     var body: some View {
         content
+            // My bubble is apricot in both modes: what it holds (text, time, delivery marks)
+            // keeps its light-mode colors, or dark-mode ones vanish on it.
+            .environment(\.colorScheme, isSelf ? .light : colorScheme)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(fill))

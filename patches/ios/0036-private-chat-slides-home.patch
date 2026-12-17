@@ -1,0 +1,76 @@
+diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetViews.swift
+--- a/bitchat/Views/ContentSheetViews.swift
++++ b/bitchat/Views/ContentSheetViews.swift
+@@ -475,6 +475,8 @@
+ 
+     let headerHeight: CGFloat
+     let onSendMessage: () -> Void
++    // Passmot: how far the chat has moved right while leaving (Brand/BrandGestures.swift).
++    @State private var slideOffset: CGFloat = 0
+ 
+     #if os(iOS)
+     @Binding var showImagePicker: Bool
+@@ -484,15 +486,9 @@
+     #endif
+ 
+     var body: some View {
+-        // Passmot: back from a private chat leads home, as on Android; the arrow and a swipe
+-        // from the left edge do the same.
+-        let goHome = {
+-            withAnimation(.easeInOut(duration: TransportConfig.uiAnimationMediumSeconds)) {
+-                privateConversationModel.endConversation()
+-            }
+-            showSidebar = false
+-            BrandHomeState.shared.isPresented = true
+-        }
++        // Passmot: back from a private chat leads home, as on Android: the arrow and a swipe
++        // to the right slide the chat out to the right.
++        let goHome = { slideHome() }
+         VStack(spacing: 0) {
+             if let headerState = privateConversationModel.selectedHeaderState {
+                 HStack(spacing: 12) {
+@@ -533,13 +529,6 @@
+                                 ? String(localized: "content.accessibility.remove_favorite", comment: "Accessibility label to remove a favorite")
+                                 : String(localized: "content.accessibility.add_favorite", comment: "Accessibility label to add a favorite")
+                             )
+-                        }
+-                    }
+-
+-                    SheetCloseButton {
+-                        withAnimation(.easeInOut(duration: TransportConfig.uiAnimationMediumSeconds)) {
+-                            privateConversationModel.endConversation()
+-                            showSidebar = true
+                         }
+                     }
+                 }
+@@ -605,7 +594,17 @@
+         }
+         .themedSheetBackground()
+         .foregroundColor(palette.primary)
+-        .brandEdgeSwipeBack(goHome)
++        .brandSlideAway(offset: $slideOffset, leaveHome)
++    }
++
++    private func leaveHome() {
++        privateConversationModel.endConversation()
++        showSidebar = false
++        BrandHomeState.shared.isPresented = true
++    }
++
++    private func slideHome() {
++        BrandSlideAway.slideOut(offset: $slideOffset, leave: leaveHome)
+     }
+ 
+     private var swipeToLeaveGesture: some Gesture {
+@@ -614,10 +613,7 @@
+                 let horizontal = value.translation.width
+                 let vertical = abs(value.translation.height)
+                 guard horizontal > 80, vertical < 60 else { return }
+-                withAnimation(.easeInOut(duration: TransportConfig.uiAnimationMediumSeconds)) {
+-                    showSidebar = true
+-                    privateConversationModel.endConversation()
+-                }
++                slideHome()
+             }
+     }
+ 

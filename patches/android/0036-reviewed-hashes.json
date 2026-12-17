@@ -1,0 +1,10 @@
+{
+  "app/src/main/java/com/bitchat/android/model/RequestSyncPacket.kt": {
+    "upstream_sha256": "d2707dfc391334e3d9e5df2974a8b11ab298425e2f501da3c5bbaed15f05947f",
+    "patched_sha256": "492c418597c7cedc552cfc5b061874b6b5a7ae4fa51fd4e1a309b001a4080eb3"
+  },
+  "app/src/main/java/com/bitchat/android/sync/GossipSyncManager.kt": {
+    "upstream_sha256": "ca58ff3880a5c8b16876cbc1f1de27a736d20e32b1600e114422615d160f2f36",
+    "patched_sha256": "49ddd620f7d03e9c00120e245b1b249564d83842ee0a746d761bd462a7ff3e3f"
+  }
+}

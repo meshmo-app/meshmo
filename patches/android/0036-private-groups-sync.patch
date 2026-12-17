@@ -1,0 +1,122 @@
+diff --git a/app/src/main/java/com/bitchat/android/model/RequestSyncPacket.kt b/app/src/main/java/com/bitchat/android/model/RequestSyncPacket.kt
+index ab52f071..ee880e41 100644
+--- a/app/src/main/java/com/bitchat/android/model/RequestSyncPacket.kt
++++ b/app/src/main/java/com/bitchat/android/model/RequestSyncPacket.kt
+@@ -8,11 +8,14 @@ import com.bitchat.android.sync.SyncDefaults
+  *  - 0x01: P (uint8) — Golomb-Rice parameter
+  *  - 0x02: M (uint32, big-endian) — hash range (N * 2^P)
+  *  - 0x03: data (opaque) — GR bitstream bytes
++ *  - 0x04: types (opaque, decode only), Meshmo private groups: the iOS bitfield of packet
++ *    types the filter covers, read by brand/MeshmoGroupPackets.kt
+  */
+ data class RequestSyncPacket(
+     val p: Int,
+     val m: Long,
+-    val data: ByteArray
++    val data: ByteArray,
++    val types: ByteArray? = null
+ ) {
+     fun encode(): ByteArray {
+         val out = ArrayList<Byte>()
+@@ -50,6 +53,7 @@ data class RequestSyncPacket(
+             var p: Int? = null
+             var m: Long? = null
+             var payload: ByteArray? = null
++            var types: ByteArray? = null
+ 
+             while (off + 3 <= data.size) {
+                 val t = (data[off].toInt() and 0xFF); off += 1
+@@ -69,6 +73,7 @@ data class RequestSyncPacket(
+                         if (v.size > MAX_ACCEPT_FILTER_BYTES) return null
+                         payload = v
+                     }
++                    0x04 -> types = v
+                 }
+             }
+ 
+@@ -76,7 +81,7 @@ data class RequestSyncPacket(
+             val mm = m ?: return null
+             val dd = payload ?: return null
+             if (pp < 1 || mm <= 0L) return null
+-            return RequestSyncPacket(pp, mm, dd)
++            return RequestSyncPacket(pp, mm, dd, types)
+         }
+     }
+ }
+diff --git a/app/src/main/java/com/bitchat/android/sync/GossipSyncManager.kt b/app/src/main/java/com/bitchat/android/sync/GossipSyncManager.kt
+index 2a5d072c..caf49689 100644
+--- a/app/src/main/java/com/bitchat/android/sync/GossipSyncManager.kt
++++ b/app/src/main/java/com/bitchat/android/sync/GossipSyncManager.kt
+@@ -79,6 +79,8 @@ class GossipSyncManager(
+     private val messages = LinkedHashMap<String, BitchatPacket>()
+     // - announcements: only keep latest per sender peerID
+     private val latestAnnouncementByPeer = ConcurrentHashMap<String, Pair<String, BitchatPacket>>()
++    // - Meshmo private groups: 0x25 broadcasts, kept apart as on iOS (brand/MeshmoGroupPackets.kt)
++    private val groupPackets = com.bitchat.android.brand.MeshmoGroupPackets(wallClockMs)
+ 
+     // Snapshot & GCS payload cache invalidated on any packet/config change
+     private val stateVersion = AtomicLong(0L)
+@@ -180,6 +182,7 @@ class GossipSyncManager(
+             messages.clear()
+         }
+         latestAnnouncementByPeer.clear()
++        groupPackets.clear()
+         invalidateSnapshotCache(clearReferences = true)
+         Log.d(TAG, "Cleared all gossip sync messages and announcements")
+     }
+@@ -201,6 +204,11 @@ class GossipSyncManager(
+     }
+ 
+     fun onPublicPacketSeen(packet: BitchatPacket) {
++        if (packet.type == com.bitchat.android.brand.MeshmoGroupEnvelope.PACKET_TYPE) {
++            groupPackets.offer(PacketIdUtil.computeIdBytes(packet).toHexString(), packet)
++            invalidateSnapshotCache()
++            return
++        }
+         // Only ANNOUNCE or broadcast MESSAGE
+         val mt = MessageType.fromValue(packet.type)
+         val isBroadcastMessage = (mt == MessageType.MESSAGE && (packet.recipientID == null || packet.recipientID.contentEquals(SpecialRecipients.BROADCAST)))
+@@ -290,8 +298,11 @@ class GossipSyncManager(
+         if (!responseMutex.tryLock()) return
+         responseJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+             try {
++                // Meshmo private groups: served only to a request that names them, as on iOS.
++                val groupsWanted = com.bitchat.android.brand.MeshmoGroupPackets.asksForGroups(request.types)
+                 val missing = buildSyncSnapshot().packets
+                     .filter { (id, _) -> !mightContain(hexToBytes(id)) }
++                    .filter { groupsWanted || it.second.type != com.bitchat.android.brand.MeshmoGroupEnvelope.PACKET_TYPE }
+                     .sortedWith(compareBy<Pair<String, BitchatPacket>> {
+                         if (it.second.type == MessageType.ANNOUNCE.value) 0 else 1
+                     }.thenBy { it.second.timestamp }.thenBy { it.first })
+@@ -365,6 +376,11 @@ class GossipSyncManager(
+         synchronized(messages) {
+             candidates.addAll(messages.entries.map { it.key to it.value })
+         }
++        for (group in groupPackets.fresh()) {
++            candidates.add(group)
++            val expiresAt = group.second.timestamp.toLong() + com.bitchat.android.brand.MeshmoGroupPackets.MAX_AGE_MS
++            if (expiresAt < earliestExpiryWallMs) earliestExpiryWallMs = expiresAt
++        }
+         // Stable tie-breaking makes equal caches advertise the same window on different nodes.
+         candidates.sortWith(compareByDescending<Pair<String, BitchatPacket>> { it.second.timestamp }
+             .thenBy { it.first })
+@@ -410,7 +426,9 @@ class GossipSyncManager(
+             }
+         }
+         val params = snapshot.filter
+-        val encoded = RequestSyncPacket(p = params.p, m = params.m.coerceAtLeast(1), data = params.data).encode()
++        // Meshmo private groups: the request names its types, or an iPhone leaves group messages out.
++        val encoded = RequestSyncPacket(p = params.p, m = params.m.coerceAtLeast(1), data = params.data).encode() +
++            com.bitchat.android.brand.MeshmoGroupPackets.REQUEST_TYPES_TLV
+         synchronized(snapshotCacheLock) {
+             if (cachedSnapshot === snapshot) {
+                 cachedGcsPayload = encoded
+@@ -477,7 +495,7 @@ class GossipSyncManager(
+             }
+         }
+         
+-        if (removedAnnouncement || idsToRemove.isNotEmpty()) {
++        if (groupPackets.removeSender(key) || removedAnnouncement || idsToRemove.isNotEmpty()) {
+             invalidateSnapshotCache()
+         }
+         if (idsToRemove.isNotEmpty()) {

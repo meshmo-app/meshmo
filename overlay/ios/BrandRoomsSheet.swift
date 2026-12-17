@@ -6,6 +6,9 @@ import SwiftUI
 /// Everything goes through `LocationChannelsModel`, as bitchat's sheet does.
 struct BrandRoomsSheet: View {
     @Binding var isPresented: Bool
+    /// Opened from home's "Elsewhere" tile, whose rooms are already on home: going to
+    /// another place comes first, the usual list follows.
+    var elsewhereFirst = false
     @EnvironmentObject private var locationChannelsModel: LocationChannelsModel
     @EnvironmentObject private var peerListModel: PeerListModel
     @Environment(\.colorScheme) private var colorScheme
@@ -39,11 +42,20 @@ struct BrandRoomsSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
-                Text("brand.rooms.section", tableName: "Brand")
-                    .font(.brand(size: 22, weight: .heavy))
-                    .foregroundColor(BrandColor.text)
-                    .padding(.bottom, 10)
-                    .accessibilityAddTraits(.isHeader)
+                if elsewhereFirst {
+                    elsewhereSection
+                    Rectangle()
+                        .fill(BrandColor.line)
+                        .frame(height: 6)
+                        .padding(.horizontal, -20)
+                        .padding(.vertical, 14)
+                } else {
+                    Text("brand.rooms.section", tableName: "Brand")
+                        .font(.brand(size: 22, weight: .heavy))
+                        .foregroundColor(BrandColor.text)
+                        .padding(.bottom, 10)
+                        .accessibilityAddTraits(.isHeader)
+                }
 
                 meshRow
 
@@ -83,12 +95,14 @@ struct BrandRoomsSheet: View {
                     }
                 }
 
-                sectionLabel("brand.rooms.sheet.elsewhere")
-                placeCodeField
+                if !elsewhereFirst {
+                    sectionLabel("brand.rooms.sheet.elsewhere")
+                    placeCodeField
 
-                if let suggestion = QuickJoinSuggestion.current() {
-                    sectionLabel("brand.rooms.sheet.quick_join")
-                    quickJoin(suggestion)
+                    if let suggestion = QuickJoinSuggestion.current() {
+                        sectionLabel("brand.rooms.sheet.quick_join")
+                        quickJoin(suggestion)
+                    }
                 }
             }
             .padding(.horizontal, 20)
@@ -98,6 +112,8 @@ struct BrandRoomsSheet: View {
         .background(BrandColor.page.ignoresSafeArea())
         .presentationDetents([.medium, .large])
         .onAppear {
+            // Going elsewhere needs no position: only the list of nearby rooms asks for it.
+            guard !elsewhereFirst || locationChannelsModel.permissionState == .authorized else { return }
             locationChannelsModel.enableAndRefresh()
             locationChannelsModel.beginLiveRefresh()
         }
@@ -106,6 +122,27 @@ struct BrandRoomsSheet: View {
             if newValue == .authorized {
                 locationChannelsModel.refreshChannels()
                 locationChannelsModel.beginLiveRefresh()
+            }
+        }
+    }
+
+    /// Going to another place, first and large when the sheet opens from "Elsewhere".
+    private var elsewhereSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("brand.rooms.sheet.elsewhere", tableName: "Brand")
+                .font(.brand(size: 26, weight: .heavy))
+                .foregroundColor(BrandColor.title)
+                .accessibilityAddTraits(.isHeader)
+            Text("brand.rooms.elsewhere.intro", tableName: "Brand")
+                .font(.brand(size: 15))
+                .foregroundColor(BrandColor.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            placeCodeField
+            Text("brand.rooms.elsewhere.example", tableName: "Brand")
+                .font(.brand(size: 12))
+                .foregroundColor(BrandColor.faint)
+            if let suggestion = QuickJoinSuggestion.current() {
+                quickJoin(suggestion).padding(.top, 6)
             }
         }
     }

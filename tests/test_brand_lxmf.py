@@ -279,6 +279,7 @@ class Maintenance(unittest.TestCase):
     def test_loop_goes_on_after_a_failed_announce(self):
         events = []
         node = SimpleNamespace(wiped=False, last_announce=float("-inf"), announces=0, checks=0,
+                               relay=SimpleNamespace(prune=lambda: None),
                                bridge=SimpleNamespace(emit=lambda event, **values: events.append((event, values))))
 
         def announce():

@@ -1,0 +1,6 @@
+{
+  "app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt": {
+    "upstream_sha256": "18b22001f3b51df8cfb85f54c1f5b66767053f04539013adc9ef97cf254a55b2",
+    "patched_sha256": "cc8b93d862ba398a50d7c68f8df51c8cbc3f5462081b57e733bd21d5e21aa11c"
+  }
+}

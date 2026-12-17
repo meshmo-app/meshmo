@@ -1,0 +1,18 @@
+{
+  "app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt": {
+    "upstream_sha256": "0b97833c1af21e51e726eaf973095072d4070c04d0fe52afb4b102418cc7f332",
+    "patched_sha256": "1eb9c8112a0bb5274dcad1ddd66f951451261c7c85aeeeb2f04e994bda3c1686"
+  },
+  "app/src/main/java/com/bitchat/android/mesh/MessageHandler.kt": {
+    "upstream_sha256": "d0411cbe1a44b0ec49812b26ebcd71543d4c695f2ae118652b4802f9f09a752c",
+    "patched_sha256": "18b22001f3b51df8cfb85f54c1f5b66767053f04539013adc9ef97cf254a55b2"
+  },
+  "app/src/main/java/com/bitchat/android/mesh/PacketProcessor.kt": {
+    "upstream_sha256": "4df648fa1c61e00d2c6f4c8727a9ec3d83c2a646146f3ce89fccebc0b1b31dde",
+    "patched_sha256": "34016a507e9ce689f6cd62ec8f0d44398a9427d2c5cd9f2be75615c28183214c"
+  },
+  "app/src/main/java/com/bitchat/android/model/PeerCapabilities.kt": {
+    "upstream_sha256": "c1687ab8a1a599cb62ba4e61e4be86514d596d57e00f57da54a08326c890a65a",
+    "patched_sha256": "1015b63d7dc4312f1ef0a5240b0d03b913d5617340030711587393aa2218adb1"
+  }
+}

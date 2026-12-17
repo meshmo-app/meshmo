@@ -9,6 +9,7 @@ struct BrandPeopleList: View {
     @EnvironmentObject private var peerListModel: PeerListModel
     @ObservedObject private var pinned = BrandPinnedChats.shared
     @ThemedPalette private var palette
+    @State private var showNewGroup = false
 
     let onWrite: (PeerID) -> Void
     let onToggleFavorite: (PeerID) -> Void
@@ -22,6 +23,7 @@ struct BrandPeopleList: View {
         let offlineIDs = Set(offline.map(\.id))
         let online = sortedByPin(peerListModel.allChatRows.filter { !offlineIDs.contains($0.id) })
         VStack(alignment: .leading, spacing: 0) {
+            newGroupRow
             if !online.isEmpty || !offline.isEmpty {
                 sectionTitle("brand.people.conversations")
                 if !online.isEmpty {
@@ -44,6 +46,40 @@ struct BrandPeopleList: View {
             ForEach(people) { peer in
                 row(peer)
             }
+        }
+    }
+
+    /// First line of the sheet: a private group starts where people are picked.
+    private var newGroupRow: some View {
+        Button { showNewGroup = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "person.2.fill")
+                    .font(.brand(size: 16, weight: .semibold))
+                    .foregroundColor(BrandColor.apricot)
+                    .frame(width: 44, height: 44)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(BrandColor.forest))
+                    .accessibilityHidden(true)
+                Text("brand.group.new", tableName: "Brand")
+                    .font(.brand(size: 16, weight: .bold))
+                    .foregroundColor(BrandColor.accent)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.brand(size: 13, weight: .semibold))
+                    .foregroundColor(palette.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: 60)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) { BrandColor.line.frame(height: 1).padding(.horizontal, 16) }
+        .padding(.bottom, 8)
+        .sheet(isPresented: $showNewGroup) {
+            // bitchat opens the new group's conversation itself.
+            BrandNewGroupSheet { _ in }
+                .environmentObject(peerListModel)
         }
     }
 

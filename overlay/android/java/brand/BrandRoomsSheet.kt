@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -106,7 +107,12 @@ private val NearbyLevels = listOf(
 fun BrandRoomsSheet(
     viewModel: ChatViewModel,
     onDismiss: () -> Unit,
-    onLocationNotesClick: () -> Unit,
+    onLocationNotesClick: (() -> Unit)?,
+    /**
+     * Opened from home's "Elsewhere" tile, whose rooms are already on home: going to another
+     * place comes first, the usual list follows.
+     */
+    elsewhereFirst: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -199,6 +205,25 @@ fun BrandRoomsSheet(
     val chosenPlace = (selected as? ChannelID.Location)?.channel
         ?.takeIf { place -> nearby.none { it.geohash == place.geohash } && place.geohash !in bookmarks }
 
+    val placeCode: @Composable () -> Unit = {
+        PlaceCodeField(
+            value = customGeohash,
+            error = customError,
+            onValueChange = { value ->
+                customGeohash = value.lowercase().replace("#", "").filter { it in GEOHASH_ALPHABET }.take(MAX_GEOHASH_LENGTH)
+                customError = null
+            },
+            onGo = { goTo(customGeohash) },
+            onOpenMap = {
+                val initial = customGeohash.ifBlank { selectedGeohash.orEmpty() }
+                mapLauncher.launch(
+                    Intent(context, GeohashPickerActivity::class.java)
+                        .putExtra(GeohashPickerActivity.EXTRA_INITIAL_GEOHASH, initial)
+                )
+            },
+        )
+    }
+
     BitchatBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier
@@ -206,13 +231,43 @@ fun BrandRoomsSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
         ) {
-            Text(
-                text = stringResource(R.string.brand_rooms_section),
-                fontSize = 22.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(bottom = 10.dp).semantics { heading() },
-            )
+            if (elsewhereFirst) {
+                Text(
+                    text = stringResource(R.string.brand_rooms_sheet_elsewhere),
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (brandIsDark()) BrandPalette.Apricot else BrandPalette.Forest,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = stringResource(R.string.brand_rooms_elsewhere_intro),
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp, end = 8.dp),
+                )
+                placeCode()
+                Text(
+                    text = stringResource(R.string.brand_rooms_elsewhere_example),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Box(
+                    Modifier
+                        .padding(start = 0.dp, end = 0.dp, top = 16.dp, bottom = 12.dp)
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.brand_rooms_section),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(bottom = 10.dp).semantics { heading() },
+                )
+            }
 
             MeshRoomRow(
                 count = connectedPeers.count { it != viewModel.myPeerID },
@@ -281,35 +336,25 @@ fun BrandRoomsSheet(
                 }
             }
 
-            SectionLabel(stringResource(R.string.brand_rooms_sheet_elsewhere))
-            PlaceCodeField(
-                value = customGeohash,
-                error = customError,
-                onValueChange = { value ->
-                    customGeohash = value.lowercase().replace("#", "").filter { it in GEOHASH_ALPHABET }.take(MAX_GEOHASH_LENGTH)
-                    customError = null
-                },
-                onGo = { goTo(customGeohash) },
-                onOpenMap = {
-                    val initial = customGeohash.ifBlank { selectedGeohash.orEmpty() }
-                    mapLauncher.launch(
-                        Intent(context, GeohashPickerActivity::class.java)
-                            .putExtra(GeohashPickerActivity.EXTRA_INITIAL_GEOHASH, initial)
-                    )
-                },
-            )
+            if (!elsewhereFirst) {
+                SectionLabel(stringResource(R.string.brand_rooms_sheet_elsewhere))
+                placeCode()
+            }
 
             SectionLabel(stringResource(R.string.brand_rooms_sheet_more_section))
-            LinkRow(
-                title = stringResource(R.string.brand_rooms_sheet_notes),
-                subtitle = stringResource(R.string.brand_rooms_sheet_notes_hint),
-                onClick = {
-                    locationManager.refreshChannels()
-                    NearbyNotesController.shared.reveal()
-                    onDismiss()
-                    onLocationNotesClick()
-                },
-            )
+            // Opened from home, there is no notes screen to hand over to.
+            if (onLocationNotesClick != null) {
+                LinkRow(
+                    title = stringResource(R.string.brand_rooms_sheet_notes),
+                    subtitle = stringResource(R.string.brand_rooms_sheet_notes_hint),
+                    onClick = {
+                        locationManager.refreshChannels()
+                        NearbyNotesController.shared.reveal()
+                        onDismiss()
+                        onLocationNotesClick()
+                    },
+                )
+            }
             TorRow()
             if (appLocationEnabled) {
                 TextButton(onClick = { locationManager.disableLocationServices() }, modifier = Modifier.padding(top = 6.dp)) {

@@ -1,0 +1,20 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -180,6 +180,16 @@
+                     val peopleCount = when (selectedLocationChannel) {
+                         is ChannelID.Location -> geohashPeopleCount
+                         else -> visibleConnectedPeers.count { it != viewModel.myPeerID }
++                    }
++
++                    // Meshmo: a private group starts where people are picked (brand/BrandGroups.kt).
++                    if (selectedLocationChannel !is ChannelID.Location) {
++                        item(key = "brand_new_group") {
++                            com.bitchat.android.brand.BrandNewGroupRow(viewModel) { conversationID ->
++                                viewModel.showPrivateChatSheet(conversationID)
++                                onDismiss()
++                            }
++                        }
+                     }
+ 
+                     item(key = "private_conversations_header") {

@@ -126,6 +126,14 @@
     <string name="brand_rooms_level_region">Country</string>
     <string name="brand_rooms_sheet_chosen">Chosen place</string>
     <string name="brand_rooms_sheet_elsewhere">Go elsewhere</string>
+    <string name="brand_rooms_elsewhere">Elsewhere</string>
+    <string name="brand_rooms_elsewhere_hint">pick a place</string>
+    <string name="brand_rooms_elsewhere_intro">Join the room of another place, without being there.</string>
+    <string name="brand_rooms_elsewhere_example">Example: u09t for Paris.</string>
+    <plurals name="brand_rooms_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
     <string name="brand_rooms_sheet_place_code">place code (geohash)</string>
     <string name="brand_rooms_sheet_go">Go</string>
     <string name="brand_rooms_sheet_invalid_code">This place code isn’t valid.</string>
@@ -192,11 +200,13 @@
     <string name="brand_info_journey">A message’s journey</string>
     <string name="brand_info_step">%1$d of %2$d</string>
     <string name="brand_info_card1">You write, it leaves over Bluetooth</string>
-    <string name="brand_info_card1_body">No Internet or mobile network needed. Your phone talks directly to the ones nearby.</string>
+    <string name="brand_info_card1_body">No Internet or mobile network needed. Your phone talks directly to the ones nearby, on the same network as bitchat.</string>
     <string name="brand_info_card2">It passes from phone to phone</string>
     <string name="brand_info_card2_body">Beyond your circle, other phones relay your message, up to 7 times. The more people around, the further it goes.</string>
     <string name="brand_info_card3">Relays can’t read it</string>
     <string name="brand_info_card3_body">A private message travels sealed, end-to-end encrypted. Only the person you write to can open it.</string>
+    <string name="brand_info_card_antenna">With an antenna, it goes much further</string>
+    <string name="brand_info_card_antenna_body">Linked to your phone, an antenna carries your messages for several kilometers over the Reticulum network. It happens by itself, without the Internet.</string>
     <string name="brand_info_card4">Further away, rooms over the Internet</string>
     <string name="brand_info_card4_body">In neighborhood, city or region rooms, you talk with people in the area without showing exactly where you are.</string>
     <string name="brand_info_card5">Far from a favorite? It still gets there</string>
@@ -209,6 +219,7 @@
     <string name="brand_info_draw_region">region</string>
     <string name="brand_info_draw_city">city</string>
     <string name="brand_info_draw_neighborhood">neighborhood</string>
+    <string name="brand_info_draw_far">several km</string>
     <string name="brand_info_questions">Questions people ask</string>
     <string name="brand_info_q1">Do I need the Internet to write?</string>
     <string name="brand_info_a1">Around you, everything goes over Bluetooth. The Internet is only for neighborhood or city rooms, and for faraway favorites.</string>
@@ -217,7 +228,7 @@
     <string name="brand_info_q3">Do I need an account or a number?</string>
     <string name="brand_info_a3">No account, no phone number, no email address. You just pick a name, which you can change any time.</string>
     <string name="brand_info_q4">How far do my messages go?</string>
-    <string name="brand_info_a4">10 to 50 meters directly, depending on walls and obstacles. Further when other phones relay, up to 7 times.</string>
+    <string name="brand_info_a4">10 to 50 meters directly, depending on walls and obstacles. Further when other phones relay, up to 7 times. Several kilometers with an antenna.</string>
     <string name="brand_info_q5">What if someone takes my phone?</string>
     <string name="brand_info_a5">Three quick taps on the Meshmo logo, at the top left of the home screen, instantly erase messages, keys and your identity.</string>
     <string name="brand_info_q6">Does Meshmo talk with bitchat?</string>
@@ -265,13 +276,6 @@
     <string name="brand_antenna_home_linked">Antenna linked · long range</string>
     <string name="brand_antenna_title">Antenna</string>
     <string name="brand_antenna_settings_hint">A small radio box to talk farther, without the internet.</string>
-    <string name="brand_antenna_drawing">A phone linked to an antenna that transmits far away</string>
-    <string name="brand_antenna_intro_title">Talk farther, still without the internet.</string>
-    <string name="brand_antenna_intro_body">An antenna is a small radio box. Linked to your phone over Bluetooth, it carries your messages much farther than Bluetooth alone.</string>
-    <string name="brand_antenna_range_bluetooth">Bluetooth alone</string>
-    <string name="brand_antenna_range_bluetooth_value">10 to 50 m</string>
-    <string name="brand_antenna_range_antenna">With an antenna</string>
-    <string name="brand_antenna_range_antenna_value">several kilometres</string>
     <string name="brand_antenna_find">Find my antenna</string>
     <string name="brand_antenna_which">Which antenna should I get?</string>
     <string name="brand_antenna_link_title">Link an antenna</string>
@@ -288,6 +292,8 @@
     <string name="brand_antenna_code_body">Your antenna shows a code on its screen. Type it when your phone asks for it. You only do this once.</string>
     <string name="brand_antenna_missing">Can’t see your antenna? It first has to be set up, once, from a computer.</string>
     <string name="brand_antenna_guide">See the guide</string>
+    <string name="brand_antenna_guide_close">Close the guide</string>
+    <string name="brand_antenna_guide_browser">Open in browser</string>
     <string name="brand_antenna_mine">My antenna</string>
     <string name="brand_antenna_state_linked">Linked</string>
     <string name="brand_antenna_state_searching">Searching…</string>
@@ -313,6 +319,20 @@
     <string name="brand_antenna_forget_note">Your conversations stay. Messages go back to Bluetooth alone.</string>
     <string name="brand_antenna_forget_title">Forget this antenna?</string>
     <string name="brand_antenna_forget_confirm">Forget</string>
+    <string name="brand_antenna_none_title">No Reticulum antenna nearby</string>
+    <string name="brand_antenna_none_body">Meshmo looks over Bluetooth for Meshmo users around you who have a Reticulum antenna. As soon as it finds one, Further opens by itself.</string>
+    <string name="brand_antenna_nearby_title">Reticulum antenna nearby</string>
+    <string name="brand_antenna_nearby_body">Your Further messages go through a Meshmo user’s antenna, %1$s. Your private messages stay encrypted: that person cannot read them.</string>
+    <string name="brand_antenna_ways_title">Two ways to join Reticulum</string>
+    <string name="brand_antenna_way_neighbor">Meet someone who has an antenna</string>
+    <string name="brand_antenna_way_neighbor_body">Your messages go through their antenna, on the Reticulum network. The closer you are, the better it works. Your private messages stay encrypted: that person cannot read them.</string>
+    <string name="brand_antenna_way_own">Get your own</string>
+    <string name="brand_antenna_way_own_body">A small LoRa radio box, linked over Bluetooth, that joins the Reticulum network. It carries your messages several kilometers, without the Internet.</string>
+    <string name="brand_antenna_map">Map of Reticulum antennas</string>
+    <string name="brand_antenna_map_body">Kept by the community. Those set to 869.525 MHz, like Meshmo, relay your messages.</string>
+    <string name="brand_antenna_share_section">Sharing</string>
+    <string name="brand_antenna_share">Share my antenna</string>
+    <string name="brand_antenna_share_hint">Meshmo users around you without an antenna go through yours to reach Reticulum. Their private messages stay encrypted. It counts in your airtime.</string>
     <string name="brand_route_bluetooth">Delivered · Bluetooth</string>
     <string name="brand_route_antenna">Delivered · antenna</string>
     <string name="brand_route_antenna_pending">On its way by antenna…</string>
@@ -320,6 +340,10 @@
     <!-- Public antenna room "Plus loin" (docs/PUBLIC-ROOM-ANTENNA.md) -->
     <string name="brand_far_room_title">Farther away</string>
     <string name="brand_far_room_subtitle">Public room · by antenna</string>
+    <string name="brand_far_room_nearby">Antenna %1$s</string>
+    <string name="brand_far_room_distance_direct">close by</string>
+    <string name="brand_far_room_distance_away">%1$d phones away</string>
+    <string name="brand_far_room_no_antenna">No antenna nearby</string>
     <string name="brand_far_room_reminder">Visible to every Meshmo antenna in range.</string>
     <string name="brand_far_room_too_long">Message too long for the antenna. Shorten it.</string>
     <string name="brand_far_room_offline">Antenna out of range</string>
@@ -352,4 +376,38 @@
     <string name="brand_antenna_chat_block_hint">You will no longer see their messages, by antenna or in the Farther away room.</string>
     <string name="brand_antenna_chat_blocked">Blocked</string>
     <string name="brand_antenna_chat_blocked_bar">You blocked %1$s. You no longer receive their messages.</string>
+
+    <!-- Private groups (brand/BrandGroups.kt), same wording as the iPhone screens. -->
+    <string name="brand_group_new">New group</string>
+    <string name="brand_group_tag">Group · %1$d</string>
+    <string name="brand_group_name">Group name</string>
+    <string name="brand_group_invite">Who to invite, among people in range</string>
+    <string name="brand_group_nobody">No one in range right now.</string>
+    <string name="brand_group_unsupported">No groups on their phone yet</string>
+    <string name="brand_group_note">16 people at most. Group messages are encrypted and travel over Bluetooth.</string>
+    <string name="brand_group_create">Create group</string>
+    <string name="brand_group_open">Open group</string>
+    <string name="brand_group_manage">Members and invitations</string>
+    <string name="brand_group_members">Members</string>
+    <string name="brand_group_creator">created the group</string>
+    <string name="brand_group_invite_title">Invite someone in range</string>
+    <string name="brand_group_invite_action">Invite</string>
+    <string name="brand_group_creator_only">Only the person who created the group can invite.</string>
+    <string name="brand_group_leave">Leave group</string>
+    <string name="brand_group_leave_title">Leave this group?</string>
+    <string name="brand_group_leave_note">You will stop receiving its messages. To come back, you will need a new invitation.</string>
+    <string name="brand_group_status">Encrypted group · members only</string>
+    <string name="brand_group_invited">%1$s is invited to %2$s.</string>
+    <string name="brand_group_joined">%2$s added you to the group “%1$s”.</string>
+    <string name="brand_group_removed_from">You are no longer in the group “%1$s”.</string>
+    <string name="brand_group_error_name_too_long">A group name is 40 characters at most.</string>
+    <string name="brand_group_error_identity">Your keys are not ready yet. Try again in a moment.</string>
+    <string name="brand_group_error_create">The group could not be created.</string>
+    <string name="brand_group_error_unknown">You are no longer in this group.</string>
+    <string name="brand_group_error_creator_only">Only the person who created the group can do that.</string>
+    <string name="brand_group_error_not_connected">%1$s is no longer in range.</string>
+    <string name="brand_group_error_identity_unknown">%1$s is not verified yet. Try again in a moment.</string>
+    <string name="brand_group_error_already_member">%1$s is already in the group.</string>
+    <string name="brand_group_error_full">The group is full (16 people).</string>
+    <string name="brand_group_error_invite">The invitation for %1$s could not be prepared.</string>
 </resources>

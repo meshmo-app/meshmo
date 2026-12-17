@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The info page behind the "i" on home: the journey of a message in six cards, the questions
+/// The info page behind the "i" on home: the journey of a message in seven cards, the questions
 /// people ask, then the symbols Meshmo's screens show.
 struct BrandInfosView: View {
     @Environment(\.dismiss) private var dismiss
@@ -14,6 +14,7 @@ struct BrandInfosView: View {
         (.bluetooth, "brand.info.card1", "brand.info.card1.body"),
         (.relays, "brand.info.card2", "brand.info.card2.body"),
         (.sealed, "brand.info.card3", "brand.info.card3.body"),
+        (.antenna, "brand.info.card_antenna", "brand.info.card_antenna.body"),
         (.zones, "brand.info.card4", "brand.info.card4.body"),
         (.favorites, "brand.info.card5", "brand.info.card5.body"),
         (.wipe, "brand.info.card6", "brand.info.card6.body")
@@ -197,7 +198,7 @@ struct BrandInfosView: View {
 
 /// The small drawings of the info page, drawn in a 250 × 120 space and scaled to fit.
 struct BrandInfoDrawing: View {
-    enum Kind { case bluetooth, relays, sealed, zones, favorites, wipe }
+    enum Kind { case bluetooth, relays, sealed, antenna, zones, favorites, wipe }
     let kind: Kind
 
     // The drawings keep their light colors in dark mode.
@@ -226,6 +227,7 @@ struct BrandInfoDrawing: View {
             case .bluetooth: bluetooth(&ctx)
             case .relays: relays(&ctx)
             case .sealed: sealed(&ctx)
+            case .antenna: antenna(&ctx)
             case .zones: zones(&ctx)
             case .favorites: favorites(&ctx)
             case .wipe: break
@@ -294,6 +296,26 @@ struct BrandInfoDrawing: View {
         shackle.addLine(to: CGPoint(x: 135, y: 46))
         ctx.stroke(shackle, with: .color(rust), lineWidth: 4)
         ctx.fill(Path(roundedRect: CGRect(x: 105, y: 44, width: 40, height: 30), cornerRadius: 6), with: .color(rust))
+    }
+
+    /// A phone linked to its radio box, whose waves go far (Android: InfoPainter.antenna).
+    private func antenna(_ ctx: inout GraphicsContext) {
+        phone(&ctx, 18, 38)
+        var link = Path()
+        link.move(to: CGPoint(x: 51, y: 60)); link.addLine(to: CGPoint(x: 79, y: 60))
+        dashed(&ctx, link, forest, width: 2.5, dash: [1, 6])
+        ctx.fill(Path(roundedRect: CGRect(x: 86, y: 44, width: 34, height: 36), cornerRadius: 5), with: .color(apricot))
+        ctx.fill(Path(roundedRect: CGRect(x: 92, y: 51, width: 22, height: 12), cornerRadius: 2), with: .color(ink))
+        var mast = Path()
+        mast.move(to: CGPoint(x: 112, y: 44)); mast.addLine(to: CGPoint(x: 112, y: 20))
+        ctx.stroke(mast, with: .color(ink), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+        ctx.fill(Path(ellipseIn: CGRect(x: 108, y: 14, width: 8, height: 8)), with: .color(ink))
+        var waves = Path()
+        waves.move(to: CGPoint(x: 132, y: 48)); waves.addQuadCurve(to: CGPoint(x: 132, y: 72), control: CGPoint(x: 144, y: 60))
+        waves.move(to: CGPoint(x: 144, y: 39)); waves.addQuadCurve(to: CGPoint(x: 144, y: 81), control: CGPoint(x: 162, y: 60))
+        waves.move(to: CGPoint(x: 156, y: 30)); waves.addQuadCurve(to: CGPoint(x: 156, y: 90), control: CGPoint(x: 178, y: 60))
+        ctx.stroke(waves, with: .color(forest), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+        label(&ctx, "brand.info.draw.far", at: CGPoint(x: 213, y: 60), color: rust, bold: true)
     }
 
     private func zones(_ ctx: inout GraphicsContext) {

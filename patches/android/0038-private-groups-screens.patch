@@ -1,0 +1,72 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+index 9ef411ee..2d9558ed 100644
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -1756,6 +1756,8 @@ fun PrivateChatSheet(
+     val messages = privateChats[conversationID] ?: privateChats[peerID] ?: emptyList()
+     // Passmot: block state of an antenna-only conversation, null for any other (brand/BrandAntennaChatBlock.kt).
+     val brandAntennaChat = com.bitchat.android.brand.rememberBrandAntennaChat(peerID)
++    // Passmot: the private group this conversation belongs to, null for any other (brand/BrandGroups.kt).
++    val brandGroup = com.bitchat.android.brand.rememberBrandGroup(peerID)
+     val sessionState = resolveConversationSessionState(
+         conversationID = peerID,
+         activeMeshPeerID = activeMeshPeerID,
+@@ -1838,6 +1840,10 @@ fun PrivateChatSheet(
+                     var forceScrollToBottom by remember { mutableStateOf(false) }
+                     var isScrolledUp by remember { mutableStateOf(false) }
+ 
++                    // Passmot: in a group, each bubble names its sender.
++                    androidx.compose.runtime.CompositionLocalProvider(
++                        com.bitchat.android.brand.LocalBrandGroupChat provides (brandGroup != null)
++                    ) {
+                     MessagesList(
+                         messages = messages,
+                         currentUserNickname = nickname,
+@@ -1851,6 +1857,7 @@ fun PrivateChatSheet(
+                         onCancelTransfer = { msg -> viewModel.cancelMediaSend(msg.id) },
+                         onImageClick = { _, _, _ -> /* handle image click */ }
+                     )
++                    }
+ 
+                     // Input section. No divider here: ChatInputSection draws its own fade and
+                     // hairline.
+@@ -1906,7 +1913,8 @@ fun PrivateChatSheet(
+                         currentChannel = null,
+                         nickname = nickname,
+                         colorScheme = colorScheme,
+-                        showMediaButtons = true
++                        // Passmot: bitchat's groups carry text only.
++                        showMediaButtons = brandGroup == null
+                     )
+                 }
+ 
+@@ -1919,6 +1927,13 @@ fun PrivateChatSheet(
+                 ) {
+                     // Passmot: conversation header with back, note, name and connection state.
+                     val headerDismiss = LocalSheetDismiss.current
++                    // Passmot: a private group has its own header, which opens the group's page.
++                    if (brandGroup != null) com.bitchat.android.brand.BrandGroupChatHeader(
++                        viewModel = viewModel,
++                        group = brandGroup,
++                        height = ChatHeaderHeight,
++                        onBack = { headerDismiss?.invoke() ?: onDismiss() },
++                    ) else
+                     com.bitchat.android.brand.BrandConversationHeader(
+                         title = titleText,
+                         sessionState = sessionState,
+diff --git a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+index 36bd6a88..f6e89d12 100644
+--- a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+@@ -1014,8 +1014,9 @@ private fun BubbleTextMessageLayout(
+                     // The sender's name heads the first bubble of their run, like classic group
+                     // messengers, instead of floating above it. Own bubbles never show a name —
+                     // the end side is attribution enough. Continuation bubbles skip it too.
+-                    // Passmot: private chats name the person in the header, not on every bubble.
+-                    if (showSender && !isSelf && !message.isPrivate) {
++                    // Passmot: private chats name the person in the header, not on every bubble;
++                    // a private group names who wrote each one (brand/BrandGroups.kt).
++                    if (showSender && !isSelf && (!message.isPrivate || com.bitchat.android.brand.LocalBrandGroupChat.current)) {
+                         AnnotatedClickableText(
+                             text = senderText,
+                             annotationTags = listOf("nickname_click"),

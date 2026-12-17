@@ -4,19 +4,25 @@ import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.os.SystemClock
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -25,12 +31,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,6 +73,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bitchat.android.R
 import com.bitchat.android.core.ui.component.sheet.BitchatBottomSheet
@@ -70,14 +85,17 @@ import com.bitchat.android.ui.ScannerView
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
 
 private const val ANTENNA_GUIDE_URL = "https://meshmo.app/antennes/"
+private const val ANTENNA_GUIDE_HOST = "meshmo.app"
+/** Community map of Reticulum interfaces (rmap.world), LoRa antennas included. */
+private const val ANTENNA_MAP_URL = "https://rmap.world/"
 /** Wait before asking the system again for a scan it refused. */
 private const val SCAN_RETRY_MS = 8_000L
 /** How often the time spent looking for the linked antenna is read again. */
@@ -146,37 +164,41 @@ fun BrandAntennaSheet(viewModel: ChatViewModel, onDismiss: () -> Unit) {
 
 @Composable
 private fun AntennaIntro(dark: Boolean, onFind: () -> Unit) {
+    var showGuide by remember { mutableStateOf(false) }
+    if (showGuide) AntennaGuidePage(onDismiss = { showGuide = false })
     val uriHandler = LocalUriHandler.current
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
-            .fillMaxWidth()
-            .height(210.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(BrandPalette.Pale),
-    ) {
-        BrandAntennaDrawing(stringResource(R.string.brand_antenna_drawing), Modifier.padding(horizontal = 12.dp))
-    }
+    val nearby by MeshmoRelay.nearby.collectAsStateWithLifecycle()
+    AntennaNearbyStatus(nearby, dark)
     Text(
-        text = stringResource(R.string.brand_antenna_intro_title),
-        fontSize = 26.sp,
-        lineHeight = 29.sp,
+        text = stringResource(R.string.brand_antenna_ways_title),
+        fontSize = 22.sp,
+        lineHeight = 26.sp,
         fontWeight = FontWeight.ExtraBold,
-        color = SettingsForest,
+        color = if (dark) BrandPalette.Apricot else SettingsForest,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp).semantics { heading() },
     )
-    Text(
-        text = stringResource(R.string.brand_antenna_intro_body),
-        fontSize = 16.sp,
-        lineHeight = 23.sp,
-        color = SettingsMuted,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp),
-    )
-    SettingsCard(dark, Modifier.padding(top = 18.dp)) {
-        RangeRow(stringResource(R.string.brand_antenna_range_bluetooth), stringResource(R.string.brand_antenna_range_bluetooth_value), dark, strong = false)
+    SettingsCard(dark, Modifier.padding(top = 12.dp)) {
+        AntennaWay(1, stringResource(R.string.brand_antenna_way_neighbor), stringResource(R.string.brand_antenna_way_neighbor_body), dark)
         SettingsDivider()
-        RangeRow(stringResource(R.string.brand_antenna_range_antenna), stringResource(R.string.brand_antenna_range_antenna_value), dark, strong = true)
+        AntennaWay(2, stringResource(R.string.brand_antenna_way_own), stringResource(R.string.brand_antenna_way_own_body), dark)
+        SettingsDivider()
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                // The community map needs JavaScript: it opens in the browser.
+                .clickable { runCatching { uriHandler.openUri(ANTENNA_MAP_URL) } }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Icon(Icons.Outlined.Map, contentDescription = null, tint = SettingsForest, modifier = Modifier.size(30.dp).padding(4.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(stringResource(R.string.brand_antenna_map), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SettingsForest)
+                SettingsNote(stringResource(R.string.brand_antenna_map_body))
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = SettingsMuted,
+                modifier = Modifier.padding(top = 4.dp))
+        }
     }
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AntennaButton(
@@ -187,34 +209,82 @@ private fun AntennaIntro(dark: Boolean, onFind: () -> Unit) {
             large = true,
         )
         AntennaLinkButton(stringResource(R.string.brand_antenna_which), Modifier.fillMaxWidth()) {
-            runCatching { uriHandler.openUri(ANTENNA_GUIDE_URL) }
+            showGuide = true
+        }
+    }
+}
+
+/** Whether a nearby Meshmo lends us its antenna (MeshmoRelay). */
+@Composable
+private fun AntennaNearbyStatus(nearby: MeshmoRelay.Nearby?, dark: Boolean) {
+    SettingsCard(dark, Modifier.padding(top = 8.dp)) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(14.dp).semantics(mergeDescendants = true) {},
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(
+                        if (nearby != null) BrandPalette.Apricot
+                        else if (dark) MaterialTheme.colorScheme.surfaceVariant else BrandPalette.Sand,
+                        CircleShape,
+                    ),
+            ) {
+                Icon(brandAntennaIcon(), contentDescription = null, modifier = Modifier.size(22.dp),
+                    tint = if (nearby != null) BrandPalette.Ink else SettingsMuted)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(if (nearby != null) R.string.brand_antenna_nearby_title else R.string.brand_antenna_none_title),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
+                )
+                Text(
+                    text = if (nearby != null) stringResource(R.string.brand_antenna_nearby_body, brandRelayDistance(nearby))
+                        else stringResource(R.string.brand_antenna_none_body),
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    color = SettingsMuted,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun RangeRow(label: String, value: String, dark: Boolean, strong: Boolean) {
+private fun AntennaWay(number: Int, title: String, body: String, dark: Boolean) {
     Row(
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp).semantics(mergeDescendants = true) {},
     ) {
-        Box(Modifier.weight(1f)) { SettingsTitle(label, dark) }
-        Text(
-            text = value,
-            fontSize = 15.sp,
-            fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal,
-            color = if (strong) SettingsRust else SettingsMuted,
-        )
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(30.dp).background(BrandPalette.Forest, CircleShape)) {
+            Text(number.toString(), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = BrandPalette.Apricot)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            SettingsTitle(title, dark)
+            Text(body, fontSize = 14.sp, lineHeight = 19.sp, color = SettingsMuted)
+        }
     }
 }
+
+/** "close by" in direct range, else how many phones away. */
+@Composable
+internal fun brandRelayDistance(nearby: MeshmoRelay.Nearby): String =
+    if (nearby.hops == 0) stringResource(R.string.brand_far_room_distance_direct)
+    else stringResource(R.string.brand_far_room_distance_away, nearby.phonesAway)
 
 // Link an antenna
 
 @Composable
 private fun AntennaLink(dark: Boolean, onLinked: () -> Unit) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
+    var showGuide by remember { mutableStateOf(false) }
+    if (showGuide) AntennaGuidePage(onDismiss = { showGuide = false })
     val scope = rememberCoroutineScope()
     val (blocker, refresh) = rememberAntennaBlocker(forScan = true)
     val scanner = remember { MeshmoAntennaScanner(context) }
@@ -322,7 +392,7 @@ private fun AntennaLink(dark: Boolean, onLinked: () -> Unit) {
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp),
     )
     AntennaLinkButton(stringResource(R.string.brand_antenna_guide), Modifier.padding(horizontal = 8.dp)) {
-        runCatching { uriHandler.openUri(ANTENNA_GUIDE_URL) }
+        showGuide = true
     }
 }
 
@@ -472,6 +542,17 @@ private fun AntennaLinked(antenna: MeshmoLxmf.Antenna, dark: Boolean, onShowCode
     // ENDED and FAILED cannot recover in this process, and neither can a transport built without a radio.
     val running = !restartNeeded && engine != MeshmoLxmf.Engine.ENDED && engine != MeshmoLxmf.Engine.FAILED
     val ready = engine == MeshmoLxmf.Engine.RUNNING && stampReady && address != null
+    val sharing by MeshmoRelay.sharing.collectAsStateWithLifecycle()
+    SettingsSection(stringResource(R.string.brand_antenna_share_section), dark) {
+        SettingsToggle(
+            title = stringResource(R.string.brand_antenna_share),
+            hint = stringResource(R.string.brand_antenna_share_hint),
+            checked = sharing,
+            dark = dark,
+            onCheckedChange = { MeshmoRelay.setSharing(context, it) },
+        )
+    }
+
     AntennaAddressSection(ready, running, dark, onShowCode, onScanCode)
 
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -814,3 +895,43 @@ private fun AntennaLinkButton(text: String, modifier: Modifier = Modifier, onCli
         Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SettingsForest, textAlign = TextAlign.Center)
     }
 }
+
+/**
+ * The antenna guide of Meshmo's website, shown over the app. Scripts stay off and only the
+ * guide's own site loads here: any other link opens in the browser.
+ */
+@Composable
+private fun AntennaGuidePage(onDismiss: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.brand_antenna_guide_close))
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { runCatching { uriHandler.openUri(ANTENNA_GUIDE_URL) } }) {
+                    Text(stringResource(R.string.brand_antenna_guide_browser), fontWeight = FontWeight.Bold)
+                }
+            }
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    WebView(context).apply {
+                        settings.javaScriptEnabled = false
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                val target = request.url
+                                if (target.scheme == "https" && target.host == ANTENNA_GUIDE_HOST) return false
+                                runCatching { uriHandler.openUri(target.toString()) }
+                                return true
+                            }
+                        }
+                        loadUrl(ANTENNA_GUIDE_URL)
+                    }
+                },
+            )
+        }
+    }
+}
+

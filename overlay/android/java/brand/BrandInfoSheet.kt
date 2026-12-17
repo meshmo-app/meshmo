@@ -56,7 +56,7 @@ import com.bitchat.android.R
 import com.bitchat.android.core.ui.component.sheet.BitchatBottomSheet
 
 /**
- * The info page behind the "i" on home: the journey of a message in six cards, the questions
+ * The info page behind the "i" on home: the journey of a message in seven cards, the questions
  * people ask, then the symbols Meshmo's screens show.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -206,6 +206,7 @@ private val InfoCards = listOf(
     InfoCard(InfoDrawing.Bluetooth, R.string.brand_info_card1, R.string.brand_info_card1_body),
     InfoCard(InfoDrawing.Relays, R.string.brand_info_card2, R.string.brand_info_card2_body),
     InfoCard(InfoDrawing.Sealed, R.string.brand_info_card3, R.string.brand_info_card3_body),
+    InfoCard(InfoDrawing.Antenna, R.string.brand_info_card_antenna, R.string.brand_info_card_antenna_body),
     InfoCard(InfoDrawing.Zones, R.string.brand_info_card4, R.string.brand_info_card4_body),
     InfoCard(InfoDrawing.Favorites, R.string.brand_info_card5, R.string.brand_info_card5_body),
     InfoCard(InfoDrawing.Wipe, R.string.brand_info_card6, R.string.brand_info_card6_body),

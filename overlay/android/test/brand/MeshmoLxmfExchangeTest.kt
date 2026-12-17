@@ -290,3 +290,56 @@ class MeshmoLxmfExchangeTest {
     private fun unhex(text: String) =
         ByteArray(text.length / 2) { text.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 }
+
+/** Antenna sharing (docs/ANTENNA-RELAY.md): wire format and choice of the nearby antenna, as on iOS. */
+class MeshmoRelayTest {
+    private val packet = ByteArray(40) { 0x42 }
+
+    @Test
+    fun wireFormatMatchesIos() {
+        assertArrayEquals(byteArrayOf(0xFB.toByte(), 0x01, 0x01), MeshmoRelayCodec.encode(MeshmoRelayCodec.Kind.OFFER))
+        val frame = MeshmoRelayCodec.encode(MeshmoRelayCodec.Kind.TO_ANTENNA, packet)!!
+        assertArrayEquals(byteArrayOf(0xFB.toByte(), 0x01, 0x02), frame.copyOfRange(0, 3))
+        val decoded = MeshmoRelayCodec.decode(frame)!!
+        assertEquals(MeshmoRelayCodec.Kind.TO_ANTENNA, decoded.kind)
+        assertArrayEquals(packet, decoded.packet)
+        assertEquals(MeshmoRelayCodec.Kind.FROM_ANTENNA,
+            MeshmoRelayCodec.decode(byteArrayOf(0xFB.toByte(), 0x01, 0x03) + packet)?.kind)
+        assertTrue(MeshmoRelay.isRelay(frame))
+        assertFalse(MeshmoRelay.isRelay(byteArrayOf(MeshmoLxmfAddressCodec.TYPE)))
+    }
+
+    @Test
+    fun malformedPayloadsAreDropped() {
+        assertNull(MeshmoRelayCodec.decode(byteArrayOf(0xFB.toByte(), 0x02, 0x01)))
+        assertNull(MeshmoRelayCodec.decode(byteArrayOf(0xFB.toByte(), 0x01, 0x09) + packet))
+        assertNull(MeshmoRelayCodec.decode(byteArrayOf(0xFB.toByte(), 0x01, 0x01) + packet))
+        assertNull(MeshmoRelayCodec.decode(byteArrayOf(0xFB.toByte(), 0x01, 0x02)))
+        assertNull(MeshmoRelayCodec.encode(MeshmoRelayCodec.Kind.FROM_ANTENNA, ByteArray(MeshmoRelayCodec.MAX_PACKET + 1)))
+        assertNull(MeshmoRelayCodec.decode(byteArrayOf(0xFB.toByte(), 0x01)))
+    }
+
+    @Test
+    fun hopsFromTheTtlLeft() {
+        assertEquals(0, MeshmoRelayRules.hops(7, 7))
+        assertEquals(2, MeshmoRelayRules.hops(5, 7))
+        assertEquals(0, MeshmoRelayRules.hops(9, 7))
+        assertEquals(2, MeshmoRelayRules.phonesAway(1))
+    }
+
+    @Test
+    fun closestFreshOfferWinsAndTheCurrentOneIsKept() {
+        val now = 1_000_000L
+        val offers = listOf(
+            MeshmoRelayRules.Offer("a", 2, now),
+            MeshmoRelayRules.Offer("b", 0, now - MeshmoRelayRules.OFFER_LIFETIME_MS - 1),
+            MeshmoRelayRules.Offer("c", MeshmoRelayRules.MAX_HOPS + 1, now),
+        )
+        assertEquals("a", MeshmoRelayRules.best(offers, null, now)?.peerID)
+        val more = offers + MeshmoRelayRules.Offer("d", 2, now - 5_000)
+        assertEquals("d", MeshmoRelayRules.best(more, "d", now)?.peerID)
+        val closer = more + MeshmoRelayRules.Offer("b", 1, now)
+        assertEquals("b", MeshmoRelayRules.best(closer, "d", now)?.peerID)
+        assertNull(MeshmoRelayRules.best(emptyList(), "a", now))
+    }
+}

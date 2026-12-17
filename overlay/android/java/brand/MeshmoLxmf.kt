@@ -93,6 +93,8 @@ object MeshmoLxmf {
     /** Whether the running Reticulum was built with the radio interface. */
     private var radioInterface = false
     @Volatile private var debugTcp = false
+    /** A nearby Meshmo's antenna carries our traffic (MeshmoRelay). */
+    @Volatile private var uplinkActive = false
     @Volatile private var reportedStats = RadioStats()
     @Volatile private var pythonRadio = "none"
     /** Guards [updateRadio] and [publishStats], which the worker, a coroutine and Python threads all call. */
@@ -146,8 +148,9 @@ object MeshmoLxmf {
     /** Messages of the public antenna room, already verified and not from a blocked author. */
     @Volatile var onRoomMessage: ((RoomMessage) -> Unit)? = null
 
-    data class Options(val debugTcpPort: Int? = null, val rnodeDevice: String? = null) {
-        val enabled get() = debugTcpPort != null || rnodeDevice != null
+    /** [relay]: started because a nearby Meshmo lends its antenna (MeshmoRelay), without one of ours. */
+    data class Options(val debugTcpPort: Int? = null, val rnodeDevice: String? = null, val relay: Boolean = false) {
+        val enabled get() = debugTcpPort != null || rnodeDevice != null || relay
     }
 
     internal fun store(context: Context): MeshmoLxmfStore =
@@ -175,6 +178,34 @@ object MeshmoLxmf {
         runCatching { configuredOptions(context) }
             .onSuccess { if (it.enabled) startOnWorker(context, it) }
             .onFailure { Log.e(TAG, "Cannot read LXMF settings", it) }
+    }
+
+    /** Starts without a radio of ours, the first time a nearby Meshmo lends its antenna. */
+    fun startForRelay(context: Context) = worker.execute {
+        runCatching { configuredOptions(context) }
+            .onSuccess { startOnWorker(context, it.copy(relay = true)) }
+            .onFailure { Log.e(TAG, "Cannot read LXMF settings", it) }
+    }
+
+    /** Antenna sharing (MeshmoRelay): lend our antenna, or stop. */
+    fun setSharing(enabled: Boolean) {
+        val running = peer ?: return
+        runCatching { running.callAttr("set_sharing", enabled) }.onFailure { Log.w(TAG, "Sharing", it) }
+    }
+
+    /** Antenna sharing: a Reticulum packet received over Bluetooth, "to_antenna" or "from_antenna". */
+    fun tunnelIn(kind: String, peerID: String, packet: ByteArray) {
+        val running = peer ?: return
+        runCatching { running.callAttr("tunnel_in", kind, peerID, packet) }.onFailure { Log.w(TAG, "Tunnel", it) }
+    }
+
+    /** Antenna sharing: use the antenna of [peerID], or none. */
+    fun setUplink(peerID: String?) {
+        uplinkActive = peerID != null && peer != null
+        peer?.let { running ->
+            runCatching { running.callAttr("set_uplink", peerID) }.onFailure { Log.w(TAG, "Uplink", it) }
+        }
+        updateRadio()
     }
 
     private fun startOnWorker(context: Context, options: Options) {
@@ -246,6 +277,7 @@ object MeshmoLxmf {
             }
             _engine.value = Engine.RUNNING
             updateRadio()
+            MeshmoRelay.runtimeReady()
         } catch (e: Throwable) {
             Log.e(TAG, "LXMF startup failed", e)
             // Nothing may keep running: the radio link and Reticulum's traffic stop here.
@@ -284,7 +316,7 @@ object MeshmoLxmf {
                 if (_searchingSince.value == null) _searchingSince.value = SystemClock.elapsedRealtime()
             else -> _searchingSince.value = null
         }
-        _roomOnline.value = _engine.value == Engine.RUNNING && (radio == Radio.ONLINE || debugTcp)
+        _roomOnline.value = _engine.value == Engine.RUNNING && (radio == Radio.ONLINE || debugTcp || uplinkActive)
         publishStats()
     }
 
@@ -453,9 +485,9 @@ object MeshmoLxmf {
     private fun setRNodeDevice(context: Context, bluetoothAddress: String?, name: String? = null): Boolean =
         store(context).setRNodeDevice(bluetoothAddress, name)
 
-    /** True while a private message can leave over LXMF: transport up, with a radio (or debug TCP). */
+    /** True while a private message can leave over LXMF: transport up, with a radio, a nearby antenna or debug TCP. */
     private fun canSend(): Boolean = when (_engine.value) {
-        Engine.RUNNING -> link != null || debugTcp
+        Engine.RUNNING -> link != null || debugTcp || uplinkActive
         // Only a configured transport starts; the worker sends once startup is over.
         Engine.STARTING -> true
         else -> false
@@ -672,6 +704,7 @@ object MeshmoLxmf {
         reportedStats = RadioStats()
         radioInterface = false
         debugTcp = false
+        uplinkActive = false
         updateRadio()
         refreshRestartNeeded()
     }
@@ -688,6 +721,7 @@ object MeshmoLxmf {
         synchronized(wipeLock) { wipeGeneration += 1 }
         synchronized(buffered) { buffered.clear() }
         MeshmoLxmfExchange.forget()
+        MeshmoRelay.wipe()
         MeshmoRoutes.forget()
         links?.forgetMemory()
         // The block lists go with the preferences below; start again from empty ones.
@@ -773,6 +807,9 @@ object MeshmoLxmf {
             pythonRadio = radio
             updateRadio()
         }
+
+        /** Antenna sharing: a Reticulum packet for [peerID] to carry over Bluetooth. */
+        @Keep fun tunnelOut(kind: String, peerID: String, packet: ByteArray) = MeshmoRelay.send(kind, peerID, packet)
 
         /** Battery and long-window airtime percent; -1 for a value the radio has not reported. */
         @Keep fun radioStats(battery: Int, airtime: Double) {

@@ -14,12 +14,13 @@ struct BrandRoomView: View {
 
     @ObservedObject private var room = BrandRoom.shared
     @ObservedObject private var mesh = BrandMesh.shared
+    @ObservedObject private var relay = BrandRelay.shared
     @State private var draft = ""
     @State private var selected: BrandRoomMessage?
     /// Ticks once a second while the 30 s spacing runs.
     @State private var now = Date()
 
-    private var online: Bool { mesh.isRadioOnline }
+    private var online: Bool { mesh.isLongRangeOnline }
 
     private var addressReady: Bool {
         if case .running = mesh.status { return true }
@@ -90,6 +91,14 @@ struct BrandRoomView: View {
         selected = nil
     }
 
+    /// Through our antenna, or a nearby Meshmo's and how far it is.
+    private var subtitle: String {
+        if mesh.antenna.rememberedAntenna == nil, let nearby = relay.nearby {
+            return String.brandFormat("brand.far_room.nearby", BrandRelayText.distance(nearby))
+        }
+        return String(localized: "brand.far_room.subtitle", table: "Brand")
+    }
+
     private var header: some View {
         HStack(spacing: 10) {
             Button(action: onClose) {
@@ -111,7 +120,7 @@ struct BrandRoomView: View {
                     .foregroundColor(BrandColor.title)
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
-                Text("brand.far_room.subtitle", tableName: "Brand")
+                Text(verbatim: subtitle)
                     .font(.brand(size: 14))
                     .foregroundColor(BrandColor.muted)
                     .lineLimit(1)

@@ -13,13 +13,17 @@ states the mockup does not draw (pairing in progress, errors, confirmation, QR p
 | `brand_antenna_home_linked` | Antenne reliée · longue portée | Antenna linked · long range | Home, card "Connexion de proximité" | mockup |
 | `brand_antenna_title` | Antenne | Antenna | Sheet title, settings row, home card button | mockup |
 | `brand_antenna_settings_hint` | Un petit boîtier radio pour parler plus loin, sans Internet. | A small radio box to talk farther, without the internet. | Settings, row "Antenne" | added |
-| `brand_antenna_drawing` | Un téléphone relié à une antenne, qui émet au loin | A phone linked to an antenna that transmits far away | First time, drawing (screen reader) | mockup |
-| `brand_antenna_intro_title` | Parle plus loin, toujours sans Internet. | Talk farther, still without the internet. | First time | mockup |
-| `brand_antenna_intro_body` | Une antenne est un petit boîtier radio. Reliée à ton téléphone en Bluetooth, elle porte tes messages bien plus loin que le Bluetooth seul. | An antenna is a small radio box. Linked to your phone over Bluetooth, it carries your messages much farther than Bluetooth alone. | First time | mockup |
-| `brand_antenna_range_bluetooth` | Bluetooth seul | Bluetooth alone | First time, range card | mockup |
-| `brand_antenna_range_bluetooth_value` | 10 à 50 m | 10 to 50 m | First time, range card | mockup |
-| `brand_antenna_range_antenna` | Avec une antenne | With an antenna | First time, range card | mockup |
-| `brand_antenna_range_antenna_value` | plusieurs kilomètres | several kilometres | First time, range card | mockup |
+| `brand_antenna_none_title` | Pas d’antenne Reticulum à proximité | No Reticulum antenna nearby | First time, status card (docs/ANTENNA-RELAY.md) | mockup |
+| `brand_antenna_none_body` | Meshmo cherche en Bluetooth les Meshmo autour de toi qui ont une antenne Reticulum. Dès qu’il en trouve une, Plus loin s’ouvre tout seul. | Meshmo looks over Bluetooth for Meshmo users around you who have a Reticulum antenna. As soon as it finds one, Further opens by itself. | First time, status card | mockup |
+| `brand_antenna_nearby_title` | Antenne Reticulum à proximité | Reticulum antenna nearby | First time, status card, a nearby antenna in use | added |
+| `brand_antenna_nearby_body` | Tes messages Plus loin passent par l’antenne d’un Meshmo, %1$s. Tes messages privés restent chiffrés et cette personne ne peut pas les lire. | Your Further messages go through a Meshmo user’s antenna, %1$s. Your private messages stay encrypted: that person cannot read them. | First time, status card | added |
+| `brand_antenna_ways_title` | Deux façons de rejoindre Reticulum | Two ways to join Reticulum | First time | mockup |
+| `brand_antenna_way_neighbor` | Croiser quelqu’un qui a une antenne | Meet someone who has an antenna | First time, way 1 | mockup |
+| `brand_antenna_way_neighbor_body` | Tes messages passent par son antenne, sur le réseau Reticulum. Plus tu es près, mieux ça passe. Tes messages privés restent chiffrés et cette personne ne peut pas les lire. | Your messages go through their antenna, on the Reticulum network. The closer you are, the better it works. Your private messages stay encrypted: that person cannot read them. | First time, way 1 | mockup |
+| `brand_antenna_way_own` | Avoir la tienne | Get your own | First time, way 2 | mockup |
+| `brand_antenna_way_own_body` | Un petit boîtier radio LoRa, relié en Bluetooth, qui rejoint le réseau Reticulum. Il porte tes messages à plusieurs kilomètres, sans Internet. | A small LoRa radio box, linked over Bluetooth, that joins the Reticulum network. It carries your messages several kilometers, without the Internet. | First time, way 2 | mockup |
+| `brand_antenna_map` | Carte des antennes Reticulum | Map of Reticulum antennas | First time, link to rmap.world | mockup |
+| `brand_antenna_map_body` | Tenue par la communauté. Celles réglées sur 869,525 MHz, comme Meshmo, relaient tes messages. | Kept by the community. Those set to 869.525 MHz, like Meshmo, relay your messages. | First time, link to rmap.world | mockup |
 | `brand_antenna_find` | Chercher mon antenne | Find my antenna | First time, button | mockup |
 | `brand_antenna_which` | Quelle antenne choisir ? | Which antenna should I get? | First time, link to the guide | mockup |
 | `brand_antenna_link_title` | Relier une antenne | Link an antenna | Link page, title | mockup |
@@ -61,6 +65,13 @@ states the mockup does not draw (pairing in progress, errors, confirmation, QR p
 | `brand_antenna_forget_note` | Tes conversations restent. Les messages repassent par le Bluetooth seul. | Your conversations stay. Messages go back to Bluetooth alone. | Linked, under the button; confirmation text | mockup |
 | `brand_antenna_forget_title` | Oublier cette antenne ? | Forget this antenna? | Confirmation, title | added |
 | `brand_antenna_forget_confirm` | Oublier | Forget | Confirmation, button | added |
+| `brand_antenna_share_section` | Partage | Sharing | Antenna linked, section | mockup |
+| `brand_antenna_share` | Partager mon antenne | Share my antenna | Antenna linked, switch (on by default) | mockup |
+| `brand_antenna_share_hint` | Les Meshmo autour de toi sans antenne passent par la tienne pour rejoindre Reticulum. Leurs messages privés restent chiffrés. Ça compte dans ton temps d’émission. | Meshmo users around you without an antenna go through yours to reach Reticulum. Their private messages stay encrypted. It counts in your airtime. | Antenna linked, switch | mockup |
+| `brand_far_room_no_antenna` | Pas d’antenne à proximité | No antenna nearby | Home, row "Plus loin", greyed | mockup |
+| `brand_far_room_nearby` | Antenne %1$s | Antenna %1$s | Home row and room header, a nearby antenna in use | added |
+| `brand_far_room_distance_direct` | tout près | close by | Inside `brand_far_room_nearby` and `brand_antenna_nearby_body` | added |
+| `brand_far_room_distance_away` | à %1$d téléphones de toi | %1$d phones away | Same, through other phones | mockup |
 | `brand_route_bluetooth` | Remis · Bluetooth | Delivered · Bluetooth | Conversation, under my message | mockup |
 | `brand_route_antenna` | Remis · antenne | Delivered · antenna | Conversation, under my message | mockup |
 | `brand_route_antenna_pending` | En route par antenne… | On its way by antenna… | Conversation, under my message | mockup |

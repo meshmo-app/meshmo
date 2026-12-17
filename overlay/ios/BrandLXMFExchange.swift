@@ -246,8 +246,13 @@ final class BrandLXMFExchange: @unchecked Sendable {
         plaintext.first == BrandLXMFAddressCodec.type
     }
 
-    /// Offers our address every 2 seconds to each peer with an established session.
+    /// Offers our address every 2 seconds to each peer with an established session, and starts
+    /// antenna sharing.
     func start(mesh: BLEService) {
+        // Antenna sharing (BrandRelay.swift) rides the same Noise sessions.
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { BrandRelay.shared.start(mesh: mesh) }
+        }
         queue.async { [self] in
             self.mesh = mesh
             guard timer == nil else { return }
