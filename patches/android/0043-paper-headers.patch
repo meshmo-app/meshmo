@@ -1,0 +1,97 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+--- a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.material3.IconButton
+ import androidx.compose.ui.layout.onSizeChanged
+ import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.Size
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.text.TextRange
+ import androidx.compose.ui.text.input.TextFieldValue
+@@ -265,7 +267,8 @@ fun ChatScreen(viewModel: ChatViewModel) {
+             .brandEdgeSwipeBack(enabled = !showHome) { showHome = true }
+             .background(colorScheme.background) // Extend background to fill entire screen including status bar
+     ) {
+-        val headerHeight = ChatHeaderHeight
++        // Passmot: the room header hangs its torn paper edge under the band (brand/BrandHeaders.kt).
++        val headerHeight = ChatHeaderHeight + com.bitchat.android.brand.BrandPaperEdgeHeight
+         val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+ 
+         // Both bars are translucent and the conversation scrolls underneath them, so their
+@@ -803,20 +806,30 @@ private fun ChatFloatingHeader(
+ ) {
+     val context = androidx.compose.ui.platform.LocalContext.current
+     val locationManager = remember { com.bitchat.android.geohash.LocationChannelManager.getInstance(context) }
++    // Passmot: Meshmo's room headers draw their own forest band and torn edge
++    // (brand/BrandHeaders.kt). Only the status bar above is painted here, in the band's colour,
++    // so the conversation shows through the tear.
++    val brandHeader = currentChannel == null || com.bitchat.android.brand.MeshmoRoomRules.isRoom(currentChannel)
++    val statusBarTop = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
+ 
+     Box(
+         modifier = Modifier
+             .fillMaxWidth()
+             .zIndex(1f)
+-            // Fully opaque where it meets the system status bar, fading to translucent at its
+-            // lower edge. The status bar itself is transparent, so anything less than opaque at
+-            // the top would let the wallpaper or a light system-bar scrim bleed through and the
+-            // header would stop reading as part of the app.
+-            .background(
+-                Brush.verticalGradient(
+-                    0f to colorScheme.background,
+-                    HeaderOpaqueStop to colorScheme.background,
+-                    1f to colorScheme.background.copy(alpha = BarBackgroundAlpha)
++            .then(
++                if (brandHeader) Modifier.drawBehind {
++                    drawRect(com.bitchat.android.brand.BrandPalette.Forest, size = Size(size.width, statusBarTop))
++                } else Modifier
++                // Fully opaque where it meets the system status bar, fading to translucent at its
++                // lower edge. The status bar itself is transparent, so anything less than opaque at
++                // the top would let the wallpaper or a light system-bar scrim bleed through and the
++                // header would stop reading as part of the app.
++                .background(
++                    Brush.verticalGradient(
++                        0f to colorScheme.background,
++                        HeaderOpaqueStop to colorScheme.background,
++                        1f to colorScheme.background.copy(alpha = BarBackgroundAlpha)
++                    )
+                 )
+             )
+             .windowInsetsPadding(WindowInsets.statusBars) // Extend into status bar area
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -1827,7 +1827,8 @@ fun PrivateChatSheet(
+     val favoriteStarTint by animateColorAsState(
+         targetValue = when {
+             isFavorite || theyFavoritedUs -> palette.accentOrange
+-            else -> colorScheme.onSurfaceVariant
++            // Passmot: ivory on the header's forest band (brand/BrandHeaders.kt).
++            else -> com.bitchat.android.brand.BrandPalette.Ivory
+         },
+         animationSpec = tween(BitchatMotion.STANDARD_MS, easing = FastOutSlowInEasing),
+         label = "favoriteStarTint"
+@@ -1851,9 +1852,9 @@ fun PrivateChatSheet(
+                 Column(
+                     modifier = Modifier.fillMaxSize()
+                 ) {
+-                    Spacer(modifier = Modifier.height(ChatHeaderHeight))
+-
+-                    HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
++                    // Passmot: the header hangs its torn paper edge under the band, which takes the
++                    // divider's place (brand/BrandHeaders.kt).
++                    Spacer(modifier = Modifier.height(ChatHeaderHeight + com.bitchat.android.brand.BrandPaperEdgeHeight))
+ 
+                     // Messages list
+                     var forceScrollToBottom by remember { mutableStateOf(false) }
+@@ -2023,7 +2024,7 @@ fun PrivateChatSheet(
+                                 imageVector = Icons.Filled.Close,
+                                 contentDescription = null,
+                                 modifier = Modifier.size(HeaderIconSize),
+-                                tint = colorScheme.onSurface
++                                tint = com.bitchat.android.brand.BrandPalette.Ivory
+                             )
+                         }
+                     }

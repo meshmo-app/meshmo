@@ -120,6 +120,27 @@ internal val BrandLightPalette = BitchatPalette(
     peerColors = PeerColorStyle.Light,
 )
 
+private val NamesOnPaper = listOf(
+    BrandPalette.Forest, BrandPalette.Rust, Color(0xFF2F7355), BrandPalette.Brick, Color(0xFF5C6B24), Color(0xFF6E4A2A),
+)
+private val NamesOnNight = listOf(
+    BrandPalette.Mint, BrandPalette.Apricot, Color(0xFFC3E3D0), Color(0xFFF0907A), Color(0xFFB9C98A), Color(0xFFF8D0AE),
+)
+
+/**
+ * The color of a person's name in the rooms, from the hash of their identity: shades of the
+ * logo's forest and apricot, as on iOS (`BrandNameColor`). Several shades, so that people stay
+ * easy to tell apart. Null outside Meshmo's own palettes, where upstream's colors apply.
+ */
+internal fun brandNameColor(hash: ULong, palette: BitchatPalette): Color? {
+    val shades = when (palette) {
+        BrandLightPalette -> NamesOnPaper
+        BrandDarkPalette -> NamesOnNight
+        else -> return null
+    }
+    return shades[(hash % shades.size.toULong()).toInt()]
+}
+
 /** Bubble colors: solid apricot for own messages, plain paper for everyone else. */
 internal data class BrandBubbleColors(
     val fill: Color,

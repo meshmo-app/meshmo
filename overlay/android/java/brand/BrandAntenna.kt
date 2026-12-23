@@ -844,7 +844,7 @@ private fun AntennaBadge(background: Color, tint: Color) {
 
 /** Forest button, filled or outlined. Graphite theme: mint with dark text. */
 @Composable
-private fun AntennaButton(
+internal fun AntennaButton(
     text: String,
     dark: Boolean,
     onClick: () -> Unit,

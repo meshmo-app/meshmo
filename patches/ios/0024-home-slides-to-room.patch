@@ -1,11 +1,19 @@
 diff --git a/bitchat/Views/ContentView.swift b/bitchat/Views/ContentView.swift
-index b5ceb8c..7d93625 100644
 --- a/bitchat/Views/ContentView.swift
 +++ b/bitchat/Views/ContentView.swift
-@@ -230,6 +230,12 @@ struct ContentView: View {
+@@ -230,6 +230,21 @@ struct ContentView: View {
  
      var body: some View {
          mainContent
++            // Passmot: the antenna room takes the room's place while it is open (Brand/BrandRoomView.swift).
++            .overlay {
++                if brandHome.antennaRoomShown {
++                    BrandRoomView(onClose: { brandHome.returnHome() }) { peerID in
++                        peerListModel.startConversation(with: peerID)
++                        showSidebar = true
++                    }
++                }
++            }
 +            // Passmot: the room comes in from the right as home slides away (Brand/BrandHome.swift),
 +            // and a swipe from the left edge leads back home.
 +            .offset(x: brandHome.roomShift * 120)
@@ -15,7 +23,7 @@ index b5ceb8c..7d93625 100644
              .overlay {
                  if brandHome.isPresented {
                      BrandHomeView(
-@@ -241,6 +247,7 @@ struct ContentView: View {
+@@ -241,6 +256,7 @@ struct ContentView: View {
                          onWrite: { showSidebar = true },
                          onOpenSettings: { appChromeModel.presentAppInfo() }
                      )

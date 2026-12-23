@@ -156,7 +156,7 @@ struct BrandRoomsSheet: View {
             isPresented = false
         } label: {
             HStack(spacing: 12) {
-                icon("dot.radiowaves.left.and.right", background: BrandColor.forest, tint: BrandColor.apricot)
+                BrandRoomDisc(paper: .forest, systemName: "dot.radiowaves.left.and.right", size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("brand.room.title", tableName: "Brand")
                         .font(.brand(size: 16, weight: .bold))
@@ -374,14 +374,6 @@ struct BrandRoomsSheet: View {
             .foregroundColor(BrandColor.ink)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(RoundedRectangle(cornerRadius: 12).fill(BrandColor.apricot))
-    }
-
-    private func icon(_ systemName: String, background: Color, tint: Color) -> some View {
-        Image(systemName: systemName)
-            .font(.brand(size: 18, weight: .semibold))
-            .foregroundColor(tint)
-            .frame(width: 40, height: 40)
-            .background(Circle().fill(background))
     }
 
     private var checkmark: some View {

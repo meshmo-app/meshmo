@@ -1,5 +1,6 @@
 package com.bitchat.android.brand
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,12 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +26,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -59,7 +64,8 @@ fun BrandRoomHeader(
     val geohash = (location as? ChannelID.Location)?.channel?.geohash
 
     HeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back_home), actions = actions) {
-        HeaderBadge(Icons.Filled.Groups)
+        if (geohash == null) BrandRoomDisc(BrandRoomPaper.FOREST, Icons.Filled.Bluetooth, size = 38.dp)
+        else BrandRoomDisc(BrandRoomPaper.APRICOT, Icons.Outlined.Public, size = 38.dp)
         TitleBlock(
             title = geohash?.let { "#$it" } ?: stringResource(R.string.brand_room_title),
             subtitle = when {
@@ -80,7 +86,7 @@ fun BrandRoomHeader(
 @Composable
 fun BrandFarRoomHeader(height: Dp, onBack: () -> Unit) {
     HeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back_home), actions = {}) {
-        HeaderBadge(brandAntennaIcon())
+        BrandRoomDisc(BrandRoomPaper.APRICOT, brandAntennaIcon(), size = 38.dp)
         Column(Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.brand_far_room_title),
@@ -168,7 +174,7 @@ fun BrandConversationHeader(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!blocked && (sessionState == NOISE_SESSION_ESTABLISHED || byAntenna)) {
-                        Icon(Icons.Filled.Lock, contentDescription = null, tint = BrandPalette.Rust, modifier = Modifier.size(12.dp))
+                        Icon(Icons.Filled.Lock, contentDescription = null, tint = BrandPalette.Apricot, modifier = Modifier.size(12.dp))
                     }
                     Text(
                         text = status,
@@ -215,7 +221,7 @@ fun BrandGroupHeader(
                     modifier = Modifier.semantics { heading() },
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Filled.Lock, contentDescription = null, tint = BrandPalette.Rust, modifier = Modifier.size(12.dp))
+                    Icon(Icons.Filled.Lock, contentDescription = null, tint = BrandPalette.Apricot, modifier = Modifier.size(12.dp))
                     Text(
                         text = stringResource(R.string.brand_group_status),
                         fontSize = 12.sp,
@@ -229,19 +235,33 @@ fun BrandGroupHeader(
     }
 }
 
-/** The round apricot mark of a room, left of its name. */
+/** Which paper a room's round is cut from (iOS BrandRoomDisc). */
+internal enum class BrandRoomPaper { FOREST, APRICOT }
+
+/** A room's icon on a round of torn paper, cut from the same paper as the people's notes. */
 @Composable
-private fun HeaderBadge(icon: ImageVector) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(38.dp)
-            .background(BrandPalette.Apricot, CircleShape),
-    ) {
-        Icon(icon, contentDescription = null, tint = BrandPalette.Ink, modifier = Modifier.size(22.dp))
+internal fun BrandRoomDisc(paper: BrandRoomPaper, icon: ImageVector, size: Dp = 44.dp, dimmed: Boolean = false) {
+    val forest = paper == BrandRoomPaper.FOREST
+    val image = when {
+        forest && brandIsDark() -> R.drawable.passmot_rond_foret_dark
+        forest -> R.drawable.passmot_rond_foret
+        else -> R.drawable.passmot_rond_abricot
+    }
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size).alpha(if (dimmed) 0.45f else 1f)) {
+        Image(
+            painter = painterResource(image),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(size).rotate(if (forest) -5f else 4f),
+        )
+        Icon(icon, contentDescription = null, tint = if (forest) BrandPalette.Ivory else BrandPalette.Ink, modifier = Modifier.size(size / 2))
     }
 }
 
+/**
+ * A conversation or room header on the forest band, with the torn edge under it, as on home.
+ * Text and icons, the upstream actions included, take ivory on the forest.
+ */
 @Composable
 private fun HeaderRow(
     height: Dp,
@@ -250,19 +270,34 @@ private fun HeaderRow(
     actions: @Composable RowScope.() -> Unit,
     content: @Composable RowScope.() -> Unit,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(height)
-            .padding(end = 4.dp),
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = backLabel, tint = MaterialTheme.colorScheme.primary)
+    val dark = brandIsDark()
+    Column(Modifier.fillMaxWidth()) {
+        MaterialTheme(
+            colorScheme = MaterialTheme.colorScheme.copy(
+                primary = BrandPalette.Ivory,
+                secondary = BrandPalette.Apricot,
+                onBackground = BrandPalette.Ivory,
+                onSurface = BrandPalette.Ivory,
+                onSurfaceVariant = BrandPalette.Ivory.copy(alpha = 0.75f),
+            ),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(BrandPalette.Forest)
+                    .height(height)
+                    .padding(end = 4.dp),
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = backLabel, tint = MaterialTheme.colorScheme.primary)
+                }
+                content()
+                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+            }
         }
-        content()
-        Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+        PaperEdge(dark)
     }
 }
 

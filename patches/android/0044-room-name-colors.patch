@@ -1,0 +1,12 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/theme/PeerColors.kt b/app/src/main/java/com/bitchat/android/ui/theme/PeerColors.kt
+--- a/app/src/main/java/com/bitchat/android/ui/theme/PeerColors.kt
++++ b/app/src/main/java/com/bitchat/android/ui/theme/PeerColors.kt
+@@ -42,6 +42,8 @@ fun colorForPeer(identity: PeerIdentity, palette: BitchatPalette): Color {
+     for (byte in identity.stableKey.toByteArray()) {
+         hash = ((hash shl 5) + hash) + byte.toUByte().toULong()
+     }
++    // Passmot: shades of the logo's colours (brand/BrandTheme.kt).
++    com.bitchat.android.brand.brandNameColor(hash, palette)?.let { return it }
+ 
+     var hue = (hash % 360UL).toDouble() / 360.0
+     val orange = 30.0 / 360.0

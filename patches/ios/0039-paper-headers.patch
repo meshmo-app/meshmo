@@ -1,0 +1,78 @@
+diff --git a/bitchat/Views/ContentHeaderView.swift b/bitchat/Views/ContentHeaderView.swift
+--- a/bitchat/Views/ContentHeaderView.swift
++++ b/bitchat/Views/ContentHeaderView.swift
+@@ -241,6 +241,8 @@ struct ContentHeaderView: View {
+         // Type.
+         .frame(height: headerHeight)
+         .padding(.horizontal, 12)
++        // Passmot: the forest band with its torn edge, as on home (Brand/BrandSettingsView.swift).
++        .brandForestHeader()
+         .onReceive(CourierStore.shared.$carriedCount) { count in
+             carriedMailCount = count
+         }
+@@ -298,7 +300,6 @@ struct ContentHeaderView: View {
+         .sheet(item: $activeSharePayload) { payload in
+             ShareActivityView(text: payload.text)
+         }
+-        .themedChromePanel(edge: .top)
+     }
+ 
+     private func requestHeaderShare(forGeohash geohash: String) {
+@@ -379,8 +380,8 @@ private extension ContentHeaderView {
+             let count = peerListModel.visibleGeohashPeerCount
+             return (count, count > 0 ? palette.locationAccent : palette.secondary)
+         case .mesh:
+-            let meshBlue = Color(hue: 0.60, saturation: 0.85, brightness: 0.82)
+-            let color: Color = peerListModel.connectedMeshPeerCount > 0 ? meshBlue : palette.secondary
++            // Passmot: apricot on the forest band, the logo's colours, instead of bitchat's blue.
++            let color: Color = peerListModel.connectedMeshPeerCount > 0 ? BrandColor.apricot : palette.secondary
+             return (peerListModel.reachableMeshPeerCount, color)
+         }
+     }
+diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetViews.swift
+--- a/bitchat/Views/ContentSheetViews.swift
++++ b/bitchat/Views/ContentSheetViews.swift
+@@ -495,7 +495,8 @@ private struct ContentPrivateChatSheetView: View {
+                     Button(action: goHome) {
+                         Image(systemName: "chevron.left")
+                             .font(.system(size: 18, weight: .semibold))
+-                            .foregroundColor(palette.accent)
++                            // Passmot: ivory on the forest band, as the home band's buttons.
++                            .foregroundColor(BrandColor.ivory)
+                             .frame(width: 44, height: 44)
+                             .contentShape(Rectangle())
+                     }
+@@ -518,7 +519,7 @@ private struct ContentPrivateChatSheetView: View {
+                             }) {
+                                 Image(systemName: headerState.isFavorite ? "star.fill" : "star")
+                                     .font(.bitchatSystem(size: 14))
+-                                    .foregroundColor(headerState.isFavorite ? BrandTheme.rust : palette.primary)
++                                    .foregroundColor(headerState.isFavorite ? BrandColor.apricot : BrandColor.ivory)
+                                     // Same visual box + 44pt hit target as SheetCloseButton.
+                                     .frame(width: 32, height: 32)
+                                     .contentShape(Rectangle().inset(by: -6))
+@@ -538,7 +539,8 @@ private struct ContentPrivateChatSheetView: View {
+                 .padding(.horizontal, 16)
+                 .padding(.top, 10)
+                 .padding(.bottom, 12)
+-                .modifier(PrivateHeaderChrome())
++                // Passmot: the forest band with its torn edge, as on home (Brand/BrandSettingsView.swift).
++                .brandForestHeader()
+             }
+ 
+             MessageListView(
+diff --git a/bitchat/Views/ContentView.swift b/bitchat/Views/ContentView.swift
+--- a/bitchat/Views/ContentView.swift
++++ b/bitchat/Views/ContentView.swift
+@@ -541,10 +541,9 @@ struct ContentView: View {
+                 }
+         } else {
+             VStack(spacing: 0) {
++                // Passmot: the header's torn edge separates it from the messages, no line needed.
+                 headerView
+ 
+-                Divider()
+-
+                 GeometryReader { geometry in
+                     VStack(spacing: 0) {
+                         publicMessageList

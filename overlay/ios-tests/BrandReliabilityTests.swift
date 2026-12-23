@@ -234,6 +234,12 @@ final class BrandReliabilityTests: XCTestCase {
         }
     }
 
+    /// The shades the Android client's tests pin for the same identities.
+    func testNameColorIsTheSameAsOnAndroid() {
+        XCTAssertEqual(BrandNameColor.index(for: "noise:abc"), 3)
+        XCTAssertEqual(BrandNameColor.index(for: "mesh"), 2)
+    }
+
     func testPlaceCodes() {
         XCTAssertTrue(BrandRoomsSheet.isValidGeohash("u09tvw0"))
         XCTAssertTrue(BrandRoomsSheet.isValidGeohash(String(repeating: "z", count: 12)))

@@ -1,16 +1,7 @@
 diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetViews.swift
 --- a/bitchat/Views/ContentSheetViews.swift
 +++ b/bitchat/Views/ContentSheetViews.swift
-@@ -475,6 +475,8 @@
- 
-     let headerHeight: CGFloat
-     let onSendMessage: () -> Void
-+    // Passmot: how far the chat has moved right while leaving (Brand/BrandGestures.swift).
-+    @State private var slideOffset: CGFloat = 0
- 
-     #if os(iOS)
-     @Binding var showImagePicker: Bool
-@@ -484,15 +486,9 @@
+@@ -484,15 +484,9 @@ private struct ContentPrivateChatSheetView: View {
      #endif
  
      var body: some View {
@@ -24,31 +15,31 @@ diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetV
 -            BrandHomeState.shared.isPresented = true
 -        }
 +        // Passmot: back from a private chat leads home, as on Android: the arrow and a swipe
-+        // to the right slide the chat out to the right.
++        // to the right slide the chat out to the right (Brand/BrandGestures.swift).
 +        let goHome = { slideHome() }
          VStack(spacing: 0) {
              if let headerState = privateConversationModel.selectedHeaderState {
                  HStack(spacing: 12) {
-@@ -533,13 +529,6 @@
-                                 ? String(localized: "content.accessibility.remove_favorite", comment: "Accessibility label to remove a favorite")
-                                 : String(localized: "content.accessibility.add_favorite", comment: "Accessibility label to add a favorite")
+@@ -535,13 +529,6 @@ private struct ContentPrivateChatSheetView: View {
                              )
--                        }
--                    }
+                         }
+                     }
 -
 -                    SheetCloseButton {
 -                        withAnimation(.easeInOut(duration: TransportConfig.uiAnimationMediumSeconds)) {
 -                            privateConversationModel.endConversation()
 -                            showSidebar = true
-                         }
-                     }
+-                        }
+-                    }
                  }
-@@ -605,7 +594,17 @@
+                 // minHeight so scaled text at accessibility sizes grows the
+                 // bar instead of clipping inside it.
+@@ -605,7 +592,17 @@ private struct ContentPrivateChatSheetView: View {
          }
          .themedSheetBackground()
          .foregroundColor(palette.primary)
 -        .brandEdgeSwipeBack(goHome)
-+        .brandSlideAway(offset: $slideOffset, leaveHome)
++        .brandSlideAway(leaveHome)
 +    }
 +
 +    private func leaveHome() {
@@ -58,11 +49,11 @@ diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetV
 +    }
 +
 +    private func slideHome() {
-+        BrandSlideAway.slideOut(offset: $slideOffset, leave: leaveHome)
++        BrandSlideAway.slideOut(leave: leaveHome)
      }
  
      private var swipeToLeaveGesture: some Gesture {
-@@ -614,10 +613,7 @@
+@@ -614,10 +611,7 @@ private struct ContentPrivateChatSheetView: View {
                  let horizontal = value.translation.width
                  let vertical = abs(value.translation.height)
                  guard horizontal > 80, vertical < 60 else { return }

@@ -1,0 +1,39 @@
+diff --git a/bitchat/ViewModels/ChatMessageFormatter.swift b/bitchat/ViewModels/ChatMessageFormatter.swift
+--- a/bitchat/ViewModels/ChatMessageFormatter.swift
++++ b/bitchat/ViewModels/ChatMessageFormatter.swift
+@@ -501,7 +501,8 @@ private extension ChatMessageFormatter {
+                 return getPeerPaletteColor(for: PeerID(str: spid.id.lowercased()), isDark: isDark)
+             }
+         }
+-        return Color(peerSeed: message.sender.lowercased(), isDark: isDark)
++        // Passmot: shades of the logo's colours, here and below (Brand/BrandTheme.swift).
++        return BrandNameColor.color(for: message.sender.lowercased(), isDark: isDark)
+     }
+ 
+     func meshSeed(for peerID: PeerID) -> String {
+@@ -516,11 +517,7 @@ private extension ChatMessageFormatter {
+             return .orange
+         }
+ 
+-        meshPalette.ensurePalette(for: currentMeshPaletteSeeds())
+-        if let color = meshPalette.color(for: peerID.id, isDark: isDark) {
+-            return color
+-        }
+-        return Color(peerSeed: meshSeed(for: peerID), isDark: isDark)
++        return BrandNameColor.color(for: meshSeed(for: peerID), isDark: isDark)
+     }
+ 
+     func currentMeshPaletteSeeds() -> [String: String] {
+@@ -538,11 +535,7 @@ private extension ChatMessageFormatter {
+             return .orange
+         }
+ 
+-        ensureNostrPalette(excluding: myHex)
+-        if let color = nostrPalette.color(for: pubkeyHexLowercased, isDark: isDark) {
+-            return color
+-        }
+-        return Color(peerSeed: "nostr:" + pubkeyHexLowercased, isDark: isDark)
++        return BrandNameColor.color(for: "nostr:" + pubkeyHexLowercased, isDark: isDark)
+     }
+ 
+     /// Seeds the palette from the tracker's published roster, and only when

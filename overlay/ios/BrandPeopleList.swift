@@ -53,12 +53,7 @@ struct BrandPeopleList: View {
     private var newGroupRow: some View {
         Button { showNewGroup = true } label: {
             HStack(spacing: 12) {
-                Image(systemName: "person.2.fill")
-                    .font(.brand(size: 16, weight: .semibold))
-                    .foregroundColor(BrandColor.apricot)
-                    .frame(width: 44, height: 44)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(BrandColor.forest))
-                    .accessibilityHidden(true)
+                BrandGroupNote(size: 44)
                 Text("brand.group.new", tableName: "Brand")
                     .font(.brand(size: 16, weight: .bold))
                     .foregroundColor(BrandColor.accent)

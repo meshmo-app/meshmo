@@ -1,9 +1,12 @@
 package com.bitchat.android.brand
 
+import android.Manifest
 import android.content.ClipData
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -73,6 +76,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bitchat.android.R
 import com.bitchat.android.core.ui.component.sheet.BitchatBottomSheet
 import com.bitchat.android.features.voice.LiveVoicePreferences
+import com.bitchat.android.geohash.LocationChannelManager
 import com.bitchat.android.hotspot.HotspotActivity
 import com.bitchat.android.net.ArtiTorManager
 import com.bitchat.android.net.TorMode
@@ -217,6 +221,8 @@ private fun MainSettings(
             onClick = onOpenAntenna,
         )
         SettingsDivider()
+        LocationSetting(dark)
+        SettingsDivider()
         SettingsToggle(
             title = stringResource(R.string.brand_settings_tor),
             hint = stringResource(R.string.brand_settings_tor_hint),
@@ -283,6 +289,43 @@ private fun MainSettings(
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
     )
+}
+
+/**
+ * Rooms near me over the Internet: Meshmo's own location switch, the one the home card and the
+ * room selector turn on. Turning it on brings the home card back after a "No thanks".
+ */
+@Composable
+private fun LocationSetting(dark: Boolean) {
+    val context = LocalContext.current
+    val locationManager = remember(context) { LocationChannelManager.getInstance(context) }
+    val appEnabled by locationManager.locationServicesEnabled.collectAsStateWithLifecycle()
+    val systemEnabled by locationManager.systemLocationEnabled.collectAsStateWithLifecycle()
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.any { it }) {
+            locationManager.syncPermissionState()
+            locationManager.enableLocationServices()
+        }
+    }
+    SettingsToggle(
+        title = stringResource(R.string.brand_settings_location),
+        hint = stringResource(R.string.brand_settings_location_hint),
+        checked = appEnabled,
+        dark = dark,
+        onCheckedChange = { on ->
+            if (on) {
+                BrandLocationChoice.set(context, declined = false)
+                locationManager.enableLocationServices()
+                if (locationManager.syncPermissionState() != LocationChannelManager.PermissionState.AUTHORIZED) {
+                    permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                }
+            } else {
+                locationManager.disableLocationServices()
+            }
+        },
+    ) {
+        if (appEnabled && !systemEnabled) SettingsNote(stringResource(R.string.brand_diagnostic_location_off), color = SettingsDanger)
+    }
 }
 
 @Composable

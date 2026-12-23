@@ -3,6 +3,7 @@ package com.bitchat.android.brand
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,10 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -206,14 +210,17 @@ private fun rememberPeople(viewModel: ChatViewModel): List<BrandGroupPerson> {
 
 // Home
 
-/** The forest square with the group mark, where a person has their paper note. */
+/** The group mark on a forest paper note, where a person has their initial. */
 @Composable
 internal fun BrandGroupMark(size: Dp) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.size(size).background(BrandPalette.Forest, RoundedCornerShape(size / 4.8f)),
-    ) {
-        Icon(Icons.Filled.Groups, contentDescription = null, tint = BrandPalette.Apricot, modifier = Modifier.size(size * 0.55f))
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size)) {
+        Image(
+            painter = painterResource(if (brandIsDark()) R.drawable.passmot_billet_foret_1_dark else R.drawable.passmot_billet_foret_1),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(size).rotate(-3f),
+        )
+        Icon(Icons.Filled.Groups, contentDescription = null, tint = BrandPalette.Apricot, modifier = Modifier.size(size * 0.5f))
     }
 }
 
@@ -305,12 +312,7 @@ fun BrandNewGroupRow(viewModel: ChatViewModel, onCreated: (String) -> Unit) {
                 .heightIn(min = 60.dp)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(44.dp).background(BrandPalette.Forest, RoundedCornerShape(10.dp)),
-            ) {
-                Icon(Icons.Filled.Group, contentDescription = null, tint = BrandPalette.Apricot, modifier = Modifier.size(20.dp))
-            }
+            BrandGroupMark(44.dp)
             Text(
                 text = stringResource(R.string.brand_group_new),
                 color = if (dark) BrandPalette.Mint else BrandPalette.Forest,

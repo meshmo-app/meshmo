@@ -8,21 +8,39 @@ final class BrandHomeState: ObservableObject {
     @Published var isPresented = true
     /// How far the room sits to the right while home slides away, from 1 (shifted) to 0.
     @Published var roomShift: CGFloat = 0
+    /// The antenna room "Plus loin" is the room under home, in place of the public room.
+    @Published private(set) var antennaRoomShown = false
+
+    /// How long a page turn takes; a private chat slides out at the same pace.
+    static let pageTurn: Double = 0.25
 
     /// Home slides away to the left while the room comes in from the right, as a page turns.
     func openRoom() {
+        antennaRoomShown = false
+        turnToRoom()
+    }
+
+    func openAntennaRoom() {
+        antennaRoomShown = true
+        turnToRoom()
+    }
+
+    /// Home slides back in from the left, over the room; the antenna room leaves once covered.
+    func returnHome() {
+        withAnimation(.easeInOut(duration: Self.pageTurn)) { isPresented = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.pageTurn) {
+            if self.isPresented { self.antennaRoomShown = false }
+        }
+    }
+
+    private func turnToRoom() {
         roomShift = 1
         DispatchQueue.main.async {
-            withAnimation(.easeInOut(duration: 0.3)) {
+            withAnimation(.easeInOut(duration: Self.pageTurn)) {
                 self.isPresented = false
                 self.roomShift = 0
             }
         }
-    }
-
-    /// Home slides back in from the left, over the room.
-    func returnHome() {
-        withAnimation(.easeInOut(duration: 0.3)) { isPresented = true }
     }
 }
 
@@ -41,15 +59,18 @@ struct BrandHomeView: View {
     @ObservedObject private var relay = BrandRelay.shared
     @ObservedObject private var antennaRoom = BrandRoom.shared
     @ObservedObject private var routes = BrandRoutes.shared
-    @State private var showAntennaRoom = false
     @State private var openSwipeRowID: String?
     @State private var pendingDelete: PeerID?
     @State private var showInfos = false
     @State private var showRoomsSheet = false
     @State private var showScan = false
     @State private var showAntenna = false
+    /// A conversation asked for from a sheet, opened once that sheet is gone.
+    @State private var chatAfterSheet: PeerID?
     /// The room selected when the selector opened from "Elsewhere": a new choice opens its room.
     @State private var roomBeforeSheet: ChannelID?
+    /// "No thanks" on the position card: it stays hidden (BrandLocationChoice).
+    @AppStorage(BrandLocationChoice.declinedKey) private var locationDeclined = false
 
     let onOpenRoom: () -> Void
     let onOpenChat: (PeerID) -> Void
@@ -103,6 +124,20 @@ struct BrandHomeView: View {
             return Row(peerID: chat.peerID, name: name, preview: messages.last.map(preview(of:)) ?? "", date: chat.lastActivity,
                        unread: chat.hasUnread, isPinned: isPinned, byAntenna: routes.wentByAntenna(chat.peerID))
         }
+    }
+
+    /// The sheet leaves at once, so the conversation coming up is the only move on screen.
+    private func openChat(_ peerID: PeerID, closing sheet: Binding<Bool>) {
+        chatAfterSheet = peerID
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { sheet.wrappedValue = false }
+    }
+
+    private func openChatAfterSheet() {
+        guard let peerID = chatAfterSheet else { return }
+        chatAfterSheet = nil
+        onOpenChat(peerID)
     }
 
     /// Media messages carry a file reference as content; name the kind of message instead.
@@ -194,8 +229,8 @@ struct BrandHomeView: View {
             .padding(20)
         }
         .sheet(isPresented: $showInfos) { BrandInfosView() }
-        .sheet(isPresented: $showScan) {
-            BrandScanSheet { peerID in onOpenChat(peerID) }
+        .sheet(isPresented: $showScan, onDismiss: openChatAfterSheet) {
+            BrandScanSheet { peerID in openChat(peerID, closing: $showScan) }
                 .environmentObject(verificationModel)
         }
         .sheet(isPresented: $showRoomsSheet, onDismiss: {
@@ -205,21 +240,14 @@ struct BrandHomeView: View {
                 .environmentObject(locationChannelsModel)
                 .environmentObject(peerListModel)
         }
-        .sheet(isPresented: $showAntenna) {
+        .sheet(isPresented: $showAntenna, onDismiss: openChatAfterSheet) {
             BrandAntennaView(onClose: { showAntenna = false }) { peerID in
-                showAntenna = false
-                onOpenChat(peerID)
+                openChat(peerID, closing: $showAntenna)
             }
         }
         // The area tiles follow where the phone is, once the position is allowed.
         .onAppear {
             if locationChannelsModel.permissionState == .authorized { locationChannelsModel.refreshChannels() }
-        }
-        .fullScreenCover(isPresented: $showAntennaRoom) {
-            BrandRoomView(onClose: { showAntennaRoom = false }) { peerID in
-                showAntennaRoom = false
-                onOpenChat(peerID)
-            }
         }
         // A code scanned in the antenna screens opens its conversation here.
         .onChange(of: mesh.pendingConversation) { peerID in
@@ -230,7 +258,7 @@ struct BrandHomeView: View {
         #if DEBUG
         // Demo mode (BrandDemo.swift) opens "Plus loin" directly for its screenshot.
         .onReceive(BrandDemoNavigator.shared.$request) { screen in
-            if screen == .farRoom { showAntennaRoom = true }
+            if screen == .farRoom { BrandHomeState.shared.openAntennaRoom() }
         }
         #endif
     }
@@ -281,12 +309,7 @@ struct BrandHomeView: View {
     private func groupRow(_ row: Row, size: Int, showDivider: Bool) -> some View {
         Button { onOpenChat(row.peerID) } label: {
             HStack(spacing: 14) {
-                Image(systemName: "person.3.fill")
-                    .font(.brand(size: 17, weight: .semibold))
-                    .foregroundColor(BrandColor.apricot)
-                    .frame(width: 48, height: 48)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(BrandColor.forest))
-                    .accessibilityHidden(true)
+                BrandGroupNote(size: 48)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: row.name)
                         .font(.brand(size: 16, weight: row.unread ? .heavy : .semibold))
@@ -435,7 +458,7 @@ struct BrandHomeView: View {
                 .padding(.bottom, 8)
                 .accessibilityAddTraits(.isHeader)
             publicRoomRow(
-                icon: roomIcon(systemName: "dot.radiowaves.left.and.right", background: BrandColor.forest, tint: BrandColor.apricot),
+                icon: BrandRoomDisc(paper: .forest, systemName: "dot.radiowaves.left.and.right"),
                 title: String(localized: "brand.room.title", table: "Brand"),
                 channel: .mesh,
                 network: String.brandFormat("brand.rooms.bluetooth", peerListModel.reachableMeshPeerCount),
@@ -447,7 +470,7 @@ struct BrandHomeView: View {
             areaTiles(nearby, current: current)
             if let current, !listed.contains(current.geohash), !locationChannelsModel.bookmarks.contains(current.geohash) {
                 publicRoomRow(
-                    icon: roomIcon(systemName: "globe", background: BrandColor.apricot, tint: BrandColor.ink),
+                    icon: BrandRoomDisc(paper: .apricot, systemName: "globe"),
                     title: "#\(current.geohash)",
                     channel: .location(current),
                     network: String.brandFormat("brand.rooms.internet", peerListModel.participantCount(for: current.geohash)),
@@ -459,7 +482,7 @@ struct BrandHomeView: View {
             ForEach(Array(favorites.enumerated()), id: \.element) { index, geohash in
                 let level = GeohashChannelLevel.allCases.first { $0.precision == geohash.count } ?? .city
                 publicRoomRow(
-                    icon: roomIcon(systemName: "star.fill", background: BrandColor.field, tint: BrandColor.rust),
+                    icon: BrandRoomDisc(paper: .forest, systemName: "star.fill"),
                     title: locationChannelsModel.bookmarkNames[geohash] ?? "#\(geohash)",
                     channel: .location(GeohashChannel(level: level, geohash: geohash)),
                     network: String.brandFormat("brand.rooms.internet", peerListModel.participantCount(for: geohash)),
@@ -480,7 +503,7 @@ struct BrandHomeView: View {
         if mesh.antenna.rememberedAntenna != nil || relay.nearby != nil {
             let last = antennaRoom.messages.last
             roomRow(
-                icon: roomIcon(systemName: "antenna.radiowaves.left.and.right", background: BrandColor.apricot, tint: BrandColor.ink),
+                icon: BrandRoomDisc(paper: .apricot, systemName: "antenna.radiowaves.left.and.right"),
                 title: title,
                 preview: last.map {
                     String.brandFormat("brand.rooms.preview", BrandRoom.author(of: $0, ownNickname: mesh.transport.myNickname, contactNames: BrandRoom.contactNames()), $0.text)
@@ -488,11 +511,11 @@ struct BrandHomeView: View {
                 time: last?.timestamp,
                 network: network,
                 networkColor: BrandColor.rust,
-                action: { showAntennaRoom = true }
+                action: { BrandHomeState.shared.openAntennaRoom() }
             )
         } else {
             roomRow(
-                icon: roomIcon(systemName: "antenna.radiowaves.left.and.right.slash", background: BrandColor.field, tint: BrandColor.muted),
+                icon: BrandRoomDisc(paper: .apricot, systemName: "antenna.radiowaves.left.and.right.slash", dimmed: true),
                 title: title,
                 preview: String(localized: "brand.far_room.no_antenna", table: "Brand"),
                 time: nil,
@@ -527,7 +550,7 @@ struct BrandHomeView: View {
                     .foregroundColor(BrandColor.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if nearby.isEmpty { positionCard }
+            if nearby.isEmpty && !locationDeclined { positionCard }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(nearby, id: \.geohash) { area in
                     let count = peerListModel.participantCount(for: area.geohash)
@@ -604,9 +627,15 @@ struct BrandHomeView: View {
                 .fixedSize(horizontal: false, vertical: true)
             switch locationChannelsModel.permissionState {
             case .notDetermined:
-                positionButton("brand.rooms.enable_location") { locationChannelsModel.enableAndRefresh() }
+                HStack(spacing: 18) {
+                    positionButton("brand.rooms.enable_location") { locationChannelsModel.enableAndRefresh() }
+                    declineButton
+                }
             case .denied, .restricted:
-                positionButton("brand.rooms.sheet.open_settings", action: SystemSettings.location.open)
+                HStack(spacing: 18) {
+                    positionButton("brand.rooms.sheet.open_settings", action: SystemSettings.location.open)
+                    declineButton
+                }
             case .authorized:
                 ProgressView()
             }
@@ -618,6 +647,17 @@ struct BrandHomeView: View {
         .onChange(of: locationChannelsModel.permissionState) { state in
             if state == .authorized { locationChannelsModel.refreshChannels() }
         }
+    }
+
+    private var declineButton: some View {
+        Button { locationDeclined = true } label: {
+            Text("brand.location.decline", tableName: "Brand")
+                .font(.brand(size: 14, weight: .bold))
+                .foregroundColor(BrandColor.accent)
+                .frame(minHeight: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func positionButton(_ key: LocalizedStringKey, action: @escaping () -> Void) -> some View {
@@ -714,13 +754,6 @@ struct BrandHomeView: View {
         .buttonStyle(.plain)
     }
 
-    private func roomIcon(systemName: String, background: Color, tint: Color) -> some View {
-        Image(systemName: systemName)
-            .font(.brand(size: 20, weight: .semibold))
-            .foregroundColor(tint)
-            .frame(width: 44, height: 44)
-            .background(Circle().fill(background))
-    }
 
     private var empty: some View {
         VStack(spacing: 12) {
@@ -737,5 +770,15 @@ struct BrandHomeView: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 32)
         .padding(.vertical, 16)
+    }
+}
+
+/// "No thanks" on the home position card hides it for good. Location stays available in
+/// Settings, under Location, which brings the card back.
+enum BrandLocationChoice {
+    static let declinedKey = "meshmo.location.declined"
+
+    static func reset() {
+        UserDefaults.standard.set(false, forKey: declinedKey)
     }
 }

@@ -17,10 +17,15 @@ with the ordinary session encryption. BitChat clients do not know the type and d
 |---|---|
 | 0 | `0xFB` (brand type) |
 | 1 | `0x01` (version) |
-| 2 | kind: `0x01` offer, `0x02` to the antenna, `0x03` from the antenna |
-| 3… | offer: nothing. Otherwise one Reticulum packet, 1 to 500 bytes |
+| 2 | kind: `0x01` offer, `0x02` to the antenna, `0x03` from the antenna, `0x04` scanned you |
+| 3… | offer and scanned you: nothing. Otherwise one Reticulum packet, 1 to 500 bytes |
 
 Anything else (another version, an unknown kind, a wrong size) is dropped.
+
+Kind `0x04` has nothing to do with antennas: after scanning someone's code in "Scan each
+other", the phone tells them, and their scan screen turns to its camera so that they scan
+back (BrandScan.swift, BrandScan.kt). It plays no part in verification, which stays BitChat's
+own challenge and response. Older Meshmo versions drop it as an unknown kind.
 
 ## Antenna phone
 

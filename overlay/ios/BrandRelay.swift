@@ -2,8 +2,9 @@ import BitFoundation
 import BitLogger
 import Foundation
 
-/// Wire format v1 of antenna sharing (docs/ANTENNA-RELAY.md), identical on Android. A Noise
-/// payload type unknown to BitChat clients, which drop it: [0xFB][version][kind][packet].
+/// Wire format v1 of antenna sharing (docs/ANTENNA-RELAY.md), identical on Android, which also
+/// carries the "scanned you" notice of BrandScan.swift. A Noise payload type unknown to BitChat
+/// clients, which drop it: [0xFB][version][kind][packet].
 enum BrandRelayCodec {
     static let type: UInt8 = 0xFB
     static let version: UInt8 = 0x01
@@ -17,11 +18,13 @@ enum BrandRelayCodec {
         case toAntenna = 0x02
         /// A Reticulum packet from the antenna phone to a neighbor.
         case fromAntenna = 0x03
+        /// "I just scanned your code" (BrandScan.swift): no packet, and no part in verification.
+        case scanned = 0x04
 
         /// The name Python uses for the direction (brand_lxmf.py, tunnel_in and tunnel_out).
         var direction: String? {
             switch self {
-            case .offer: return nil
+            case .offer, .scanned: return nil
             case .toAntenna: return "to_antenna"
             case .fromAntenna: return "from_antenna"
             }
@@ -38,7 +41,7 @@ enum BrandRelayCodec {
 
     static func encode(_ kind: Kind, packet: Data = Data()) -> Data? {
         switch kind {
-        case .offer: guard packet.isEmpty else { return nil }
+        case .offer, .scanned: guard packet.isEmpty else { return nil }
         case .toAntenna, .fromAntenna: guard (1...maxPacket).contains(packet.count) else { return nil }
         }
         return Data([type, version, kind.rawValue]) + packet
@@ -174,6 +177,8 @@ final class BrandRelay: ObservableObject {
         case .fromAntenna:
             guard uplink == peerID else { return }
             tunnelIn(kind, peerID: peerID, packet: packet)
+        case .scanned:
+            BrandScanSignal.shared.received(from: peerID)
         }
     }
 
@@ -192,9 +197,17 @@ final class BrandRelay: ObservableObject {
         sendNoise(plaintext, to: PeerID(str: peer))
     }
 
-    private func sendNoise(_ plaintext: Data, to peerID: PeerID) {
-        guard let mesh, let session = mesh.brandNoiseSession(for: peerID) else { return }
+    /// Tells `peerID` we scanned its code; false while no Noise session is open with it.
+    func sendScanned(to peerID: PeerID) -> Bool {
+        guard !BrandMesh.shared.wiped, !isBlocked(peerID), let notice = BrandRelayCodec.encode(.scanned) else { return false }
+        return sendNoise(notice, to: peerID)
+    }
+
+    @discardableResult
+    private func sendNoise(_ plaintext: Data, to peerID: PeerID) -> Bool {
+        guard let mesh, let session = mesh.brandNoiseSession(for: peerID) else { return false }
         mesh.brandSendNoisePlaintext(plaintext, to: peerID, sessionGeneration: session.generation)
+        return true
     }
 
     // MARK: State

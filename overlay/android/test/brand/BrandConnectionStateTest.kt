@@ -1,8 +1,12 @@
 package com.bitchat.android.brand
 
+import com.bitchat.android.ui.PeerIdentity
+import com.bitchat.android.ui.theme.DarkBitchatPalette
+import com.bitchat.android.ui.theme.colorForPeer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -51,6 +55,14 @@ class BrandConnectionStateTest {
         for (name in listOf("Léa", "anon1234", "", "contact_" + "ab".repeat(32))) {
             assertEquals(abs(name.hashCode()), brandNoteVariant(name))
         }
+    }
+
+    @Test fun roomNamesTakeTheLogoShadesInMeshmoPalettesOnly() {
+        // The shade the iPhone client's tests pin for the same identity (BrandReliabilityTests).
+        val person = PeerIdentity.mesh("abc")
+        assertEquals("noise:abc", person.stableKey)
+        assertEquals(BrandPalette.Brick, colorForPeer(person, BrandLightPalette))
+        assertNull(brandNameColor(0UL, DarkBitchatPalette))
     }
 
     @Test fun noteVariantIsTheSameAsOnIphone() {

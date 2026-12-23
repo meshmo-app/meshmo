@@ -268,9 +268,9 @@ enum BrandDemo {
     /// Peer IDs of the script. Karim's starts with digits, so a missing name reads as a
     /// default one and the home falls back to his own messages' sender.
     static let leaID = PeerID(str: "1ea0000000000001")
-    static let samiID = PeerID(str: "5a00000000000002")
+    static let samiID = PeerID(str: "5a00000000000001")
     static let inesID = PeerID(str: "1e50000000000003")
-    static let noeID = PeerID(str: "70e0000000000004")
+    static let noeID = PeerID(str: "70e0000000000001")
     static let karimID = PeerID(str: "4521000000000005")
 
     static let transport = BrandDemoTransport()

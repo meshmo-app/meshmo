@@ -723,6 +723,7 @@ object MeshmoLxmf {
         MeshmoLxmfExchange.forget()
         MeshmoRelay.wipe()
         MeshmoRoutes.forget()
+        BrandAliases.wipe(app)
         links?.forgetMemory()
         // The block lists go with the preferences below; start again from empty ones.
         roomBlocked.clear()

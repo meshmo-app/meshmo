@@ -74,12 +74,16 @@ ALLOWED = {
         ANDROID_PACKAGE + 'util/AppConstants.kt',
         ANDROID_PACKAGE + 'ui/NotificationManager.kt',
         ANDROID_PACKAGE + 'ui/theme/ChatVisualTokens.kt',
+        # Names in the rooms take shades of the logo's colours (0044).
+        ANDROID_PACKAGE + 'ui/theme/PeerColors.kt',
         ANDROID_PACKAGE + 'ui/theme/Typography.kt',
         ANDROID_PACKAGE + 'ui/MessageComponents.kt',
         ANDROID_PACKAGE + 'ui/media/MediaBubbleShell.kt',
         ANDROID_PACKAGE + 'ui/ChatScreen.kt',
         ANDROID_PACKAGE + 'ui/ChatHeader.kt',
         ANDROID_PACKAGE + 'ui/MeshPeerListSheet.kt',
+        # The shared sheet takes a shade colour, faded as a private chat slides out (0042).
+        ANDROID_PACKAGE + 'core/ui/component/sheet/BitchatBottomSheet.kt',
         ANDROID_PACKAGE + 'ui/theme/ThemePreference.kt',
         ANDROID_PACKAGE + 'ui/CommandProcessor.kt',
         ANDROID_PACKAGE + 'ui/PrivateChatManager.kt',

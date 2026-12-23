@@ -390,12 +390,18 @@ struct BrandAdvancedSettingsView: View {
             }
             .buttonStyle(.plain)
         case .notDetermined:
-            Button { locationChannelsModel.enableLocationChannels() } label: {
+            Button {
+                BrandLocationChoice.reset()
+                locationChannelsModel.enableLocationChannels()
+            } label: {
                 BrandSettingsLink(title: "brand.settings.location.ask", hint: "brand.settings.location.ask.hint")
             }
             .buttonStyle(.plain)
         case .denied, .restricted:
-            Button(action: SystemSettings.location.open) {
+            Button {
+                BrandLocationChoice.reset()
+                SystemSettings.location.open()
+            } label: {
                 BrandSettingsLink(title: "brand.settings.location.off", hint: "brand.settings.location.off.hint")
             }
             .buttonStyle(.plain)
@@ -466,13 +472,46 @@ struct BrandSettingsBand: View {
 struct BrandTornEdge: View {
     @Environment(\.colorScheme) private var colorScheme
 
+    /// The edge is drawn 20 points high; it shows at this height, scaled down as a whole.
+    static let height: CGFloat = 11
+    private static let drawnHeight: CGFloat = 20
+
     var body: some View {
-        Image(colorScheme == .dark ? "passmot_bandeau_bord_dark" : "passmot_bandeau_bord")
-            .resizable(resizingMode: .tile)
-            .frame(height: 20)
+        let scale = Self.height / Self.drawnHeight
+        Color.clear
+            .frame(height: Self.height)
+            .overlay(alignment: .topLeading) {
+                GeometryReader { proxy in
+                    Image(colorScheme == .dark ? "passmot_bandeau_bord_dark" : "passmot_bandeau_bord")
+                        .resizable(resizingMode: .tile)
+                        .frame(width: proxy.size.width / scale, height: Self.drawnHeight)
+                        .scaleEffect(scale, anchor: .topLeading)
+                }
+            }
+            .clipped()
             // Overlap the band by a point so no hairline shows between them.
             .padding(.top, -1)
             .accessibilityHidden(true)
+    }
+}
+
+/// A conversation or room header on the forest band, with the torn edge under it, as on home.
+/// Its text and icons take their dark-mode colors, which read on the forest in both modes.
+private struct BrandForestHeader: ViewModifier {
+    func body(content: Content) -> some View {
+        VStack(spacing: 0) {
+            content
+                .environment(\.colorScheme, .dark)
+                .background(BrandColor.band.ignoresSafeArea(edges: .top))
+            BrandTornEdge()
+        }
+    }
+}
+
+extension View {
+    /// See `BrandForestHeader`.
+    func brandForestHeader() -> some View {
+        modifier(BrandForestHeader())
     }
 }
 

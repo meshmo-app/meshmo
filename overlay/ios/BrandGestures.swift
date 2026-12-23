@@ -45,36 +45,90 @@ extension View {
 }
 
 #if os(iOS)
-/// Leaving a private chat: the screen goes out to the right, toward home, instead of the
-/// sheet dropping down. A drag from the left edge carries it along; past a third of the
-/// width, or on the back arrow, it slides out and `leave` runs without the sheet's own
-/// animation.
+/// Leaving a private chat: the chat goes out to the right, toward home, instead of dropping
+/// down (up and down scroll the conversation). A drag from the left edge carries the sheet
+/// along; past a third of the width, or on the back arrow, it slides out while the shade over
+/// home fades. The sheet itself is hidden at once and closes out of sight, and a picture of it
+/// makes the slide, so nothing else moves.
 enum BrandSlideAway {
     static var width: CGFloat {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen.bounds.width }.first ?? 430
     }
 
+    /// How dark iOS makes the screen under a sheet.
+    private static let shadeOpacity: CGFloat = 0.5
+
+    /// Moves the sheet with the finger.
     @MainActor
-    static func slideOut(offset: Binding<CGFloat>, leave: @escaping () -> Void) {
-        withAnimation(.easeOut(duration: 0.22)) { offset.wrappedValue = width }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) { leave() }
-            offset.wrappedValue = 0
+    static func follow(_ distance: CGFloat) {
+        Sheet.current?.card.transform = CGAffineTransform(translationX: distance, y: 0)
+    }
+
+    /// Puts the sheet back when the drag stops short.
+    @MainActor
+    static func settleBack() {
+        guard let sheet = Sheet.current else { return }
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0) {
+            sheet.card.transform = .identity
+        }
+    }
+
+    @MainActor
+    static func slideOut(leave: @escaping () -> Void) {
+        withoutAnimation { BrandHomeState.shared.isPresented = true }
+        guard let sheet = Sheet.current, let window = sheet.card.window,
+              let picture = sheet.card.snapshotView(afterScreenUpdates: false)
+        else { return withoutAnimation(leave) }
+        picture.frame = sheet.card.convert(sheet.card.bounds, to: window)
+        let shade = UIView(frame: window.bounds)
+        shade.backgroundColor = UIColor.black.withAlphaComponent(shadeOpacity)
+        window.addSubview(shade)
+        window.addSubview(picture)
+        sheet.container.isHidden = true
+        withoutAnimation(leave)
+        UIView.animate(withDuration: BrandHomeState.pageTurn, delay: 0, options: .curveEaseOut) {
+            picture.frame.origin.x = width
+            shade.alpha = 0
+        } completion: { _ in
+            picture.removeFromSuperview()
+            shade.removeFromSuperview()
+        }
+    }
+
+    @MainActor
+    private static func withoutAnimation(_ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
+    }
+
+    /// The presented sheet: its card, and the container that also holds the shade under it.
+    private struct Sheet {
+        let card: UIView
+        let container: UIView
+
+        @MainActor
+        static var current: Sheet? {
+            let root = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .flatMap(\.windows)
+                .first { $0.isKeyWindow }?
+                .rootViewController
+            guard let presentation = root?.presentedViewController?.presentationController,
+                  let card = presentation.presentedView,
+                  let container = presentation.containerView
+            else { return nil }
+            return Sheet(card: card, container: container)
         }
     }
 }
 
 private struct BrandSlideAwayModifier: ViewModifier {
-    @Binding var offset: CGFloat
     let leave: () -> Void
     @State private var tracking = false
 
     func body(content: Content) -> some View {
         content
-            .offset(x: offset)
-            .background(clearSheet)
             .simultaneousGesture(
                 DragGesture(minimumDistance: BrandEdgeSwipe.minimumDistance, coordinateSpace: .global)
                     .onChanged { value in
@@ -84,35 +138,26 @@ private struct BrandSlideAwayModifier: ViewModifier {
                             else { return }
                             tracking = true
                         }
-                        offset = max(0, value.translation.width)
+                        BrandSlideAway.follow(max(0, value.translation.width))
                     }
                     .onEnded { value in
                         guard tracking else { return }
                         tracking = false
                         let third = BrandSlideAway.width / 3
                         if value.translation.width > third || value.predictedEndTranslation.width > BrandSlideAway.width / 2 {
-                            BrandSlideAway.slideOut(offset: $offset, leave: leave)
+                            BrandSlideAway.slideOut(leave: leave)
                         } else {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { offset = 0 }
+                            BrandSlideAway.settleBack()
                         }
                     }
             )
-    }
-
-    /// Home shows behind the chat while it moves, rather than the sheet's own background.
-    @ViewBuilder private var clearSheet: some View {
-        if #available(iOS 16.4, *) {
-            Color.clear.presentationBackground(.clear)
-        } else {
-            Color.clear
-        }
     }
 }
 
 extension View {
     /// See `BrandSlideAway`.
-    func brandSlideAway(offset: Binding<CGFloat>, _ leave: @escaping () -> Void) -> some View {
-        modifier(BrandSlideAwayModifier(offset: offset, leave: leave))
+    func brandSlideAway(_ leave: @escaping () -> Void) -> some View {
+        modifier(BrandSlideAwayModifier(leave: leave))
     }
 }
 #endif

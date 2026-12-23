@@ -55,6 +55,23 @@ enum BrandColor {
     static let pale = Color.brandAdaptive(light: paleLight, dark: graphiteCard)
 }
 
+/// The color of a person's name in the rooms: shades of the logo's forest and apricot, the same
+/// for a given seed at every launch (Android `brandNameColor`). Several shades, so that people
+/// stay easy to tell apart.
+enum BrandNameColor {
+    private static let onPaper: [UInt32] = [0x174B3C, 0x9C4F1D, 0x2F7355, 0xB9452F, 0x5C6B24, 0x6E4A2A]
+    private static let onGraphite: [UInt32] = [0x8AC6A7, 0xF3A46B, 0xC3E3D0, 0xF0907A, 0xB9C98A, 0xF8D0AE]
+
+    static func index(for seed: String) -> Int {
+        Int(seed.djb2() % UInt64(onPaper.count))
+    }
+
+    static func color(for seed: String, isDark: Bool) -> Color {
+        let hex = (isDark ? onGraphite : onPaper)[index(for: seed)]
+        return Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+}
+
 /// The appearance chosen in Meshmo's settings: follow the phone, or force light or dark.
 enum BrandAppearance: String, CaseIterable {
     case system, light, dark

@@ -80,7 +80,7 @@ Couleurs qui contournent encore le thème : orange, rouge, vert, cyan, violet et
 | Alerte | `#C8102E` | `#FF5A5F` |
 | Privé (verrou, mention) | abricot foncé `#9C4F1D` | abricot |
 
-L'abricot `#F3A46B` ne sert jamais pour du texte sur ivoire (contraste 2,1:1, insuffisant). Pour du texte, c'est `#9C4F1D`. Les couleurs par personne (teinte dérivée du nom) sont conservées pour les salons publics, désaturées pour rester dans la gamme.
+L'abricot `#F3A46B` ne sert jamais pour du texte sur ivoire (contraste 2,1:1, insuffisant). Pour du texte, c'est `#9C4F1D`. Dans les salons publics, chaque personne garde sa couleur, prise dans 6 teintes de la famille forêt et abricot.
 
 ### 3.2 Premier lancement : 3 écrans
 

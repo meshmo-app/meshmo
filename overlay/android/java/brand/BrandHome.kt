@@ -2,6 +2,7 @@ package com.bitchat.android.brand
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import android.text.format.DateUtils
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Signpost
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -88,6 +90,7 @@ import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -116,6 +119,8 @@ import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /** Longer than the slide that brings home over the room. */
@@ -141,6 +146,7 @@ fun BrandHome(
     val connectedPeers by viewModel.connectedPeers.collectAsStateWithLifecycle()
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
     val privateMessages by AppStateStore.privateMessages.collectAsStateWithLifecycle()
+    val aliases = rememberBrandAliases()
     val nickname by viewModel.nickname.collectAsStateWithLifecycle()
     val dark = brandIsDark()
     val scope = rememberCoroutineScope()
@@ -168,6 +174,7 @@ fun BrandHome(
     var bandHeight by remember { mutableStateOf(0.dp) }
     var showInfos by remember { mutableStateOf(false) }
     var showAntenna by remember { mutableStateOf(false) }
+    var showScan by remember { mutableStateOf(false) }
     // Private groups sit among the conversations, with or without a message yet (BrandGroups.kt).
     val groups = rememberBrandGroups()
     val rows = remember(conversations, groups) { BrandGroupRules.rows(conversations, groups) }
@@ -218,7 +225,8 @@ fun BrandHome(
                         return@itemsIndexed
                     }
                     ConversationSwipeRow(
-                        conversation = conversation,
+                        conversation = BrandAliases.of(viewModel, id, aliases)
+                            ?.let { conversation.copy(displayName = it) } ?: conversation,
                         byAntenna = brandLastDeliveryByAntenna(privateMessages[id].orEmpty(), nickname),
                         dark = dark,
                         showDivider = index < rows.lastIndex,
@@ -264,6 +272,20 @@ fun BrandHome(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(20.dp),
         ) {
+            // Face to face: show my code, scan theirs, and the conversation opens (BrandScan.kt).
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(if (dark) MaterialTheme.colorScheme.surfaceVariant else BrandPalette.Ivory)
+                    .border(1.dp, if (dark) BrandPalette.Mint.copy(alpha = 0.35f) else BrandPalette.Forest.copy(alpha = 0.25f), CircleShape)
+                    .clickable(onClickLabel = stringResource(R.string.brand_scan_title)) { showScan = true }
+                    .semantics { contentDescription = context.getString(R.string.brand_scan_title) },
+            ) {
+                Icon(Icons.Outlined.QrCodeScanner, contentDescription = null,
+                    tint = if (dark) BrandPalette.Mint else BrandPalette.Forest, modifier = Modifier.size(24.dp))
+            }
             ExtendedFloatingActionButton(
                 onClick = onWrite,
                 containerColor = if (dark) BrandPalette.Apricot else BrandPalette.Forest,
@@ -276,6 +298,7 @@ fun BrandHome(
     }
 
     if (showInfos) BrandInfosSheet(onDismiss = { showInfos = false })
+    if (showScan) BrandScanSheet(viewModel, onDismiss = { showScan = false }, onOpen = onOpenPrivateChat)
     if (showAntenna) BrandAntennaSheet(viewModel, onDismiss = { showAntenna = false })
 
     pendingDelete?.let { conversation ->
@@ -324,7 +347,7 @@ private fun ConversationSwipeRow(
             PaperAction(
                 label = stringResource(if (conversation.isMuted) R.string.brand_swipe_unmute else R.string.brand_swipe_mute),
                 icon = Icons.Outlined.NotificationsOff,
-                note = R.drawable.passmot_billet_ivoire_2,
+                note = R.drawable.passmot_billet_abricot_3,
                 ink = BrandPalette.Ink,
                 onClick = onToggleMuted,
             ),
@@ -425,6 +448,9 @@ private fun HomeBand(
     }
 }
 
+/** How tall the torn paper edge under a forest band shows. */
+val BrandPaperEdgeHeight = 11.dp
+
 /** Torn paper edge under a forest band, repeated across the width. */
 @Composable
 internal fun PaperEdge(dark: Boolean) {
@@ -432,7 +458,7 @@ internal fun PaperEdge(dark: Boolean) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(20.dp)
+            .height(BrandPaperEdgeHeight)
             // Overlap the band by 1 dp so no hairline shows between them.
             .offset(y = (-1).dp)
             .drawBehind {
@@ -478,6 +504,8 @@ private fun PublicRoom(
     val bookmarks by bookmarksStore.bookmarks.collectAsStateWithLifecycle()
     val bookmarkNames by bookmarksStore.bookmarkNames.collectAsStateWithLifecycle()
     val selected by viewModel.selectedLocationChannel.collectAsStateWithLifecycle()
+    LaunchedEffect(context) { BrandLocationChoice.load(context) }
+    val locationDeclined by BrandLocationChoice.declined.collectAsStateWithLifecycle()
     val counts by viewModel.geohashParticipantCounts.collectAsStateWithLifecycle()
     val meshMessages by viewModel.messages.collectAsStateWithLifecycle()
     val channelMessages by viewModel.channelMessages.collectAsStateWithLifecycle()
@@ -507,8 +535,7 @@ private fun PublicRoom(
         )
         RoomRow(
             icon = Icons.Filled.Bluetooth,
-            iconBackground = BrandPalette.Forest,
-            iconTint = BrandPalette.Apricot,
+            paper = BrandRoomPaper.FOREST,
             title = stringResource(R.string.brand_room_title),
             last = meshMessages.lastOrNull { it.sender != UPSTREAM_SYSTEM_SENDER },
             network = stringResource(R.string.brand_rooms_bluetooth, meshCount),
@@ -525,9 +552,8 @@ private fun PublicRoom(
         val accent = if (brandIsDark()) BrandPalette.Apricot else BrandPalette.Rust
         RoomRow(
             icon = brandAntennaIcon(),
-            iconBackground = if (hasAntenna) BrandPalette.Apricot
-                else if (brandIsDark()) MaterialTheme.colorScheme.surfaceVariant else BrandPalette.Sand,
-            iconTint = if (hasAntenna) BrandPalette.Ink else MaterialTheme.colorScheme.onSurfaceVariant,
+            paper = BrandRoomPaper.APRICOT,
+            dimmed = !hasAntenna,
             title = stringResource(R.string.brand_far_room_title),
             last = farLast,
             preview = if (hasAntenna) nearbyText else stringResource(R.string.brand_far_room_no_antenna),
@@ -543,12 +569,13 @@ private fun PublicRoom(
             currentGeohash = current?.geohash,
             onOpenArea = { area -> locationManager.select(ChannelID.Location(area)); openRoom() },
             onElsewhere = { roomBeforeSheet = selected; showRooms = true },
+            locationDeclined = locationDeclined,
+            onDeclineLocation = { BrandLocationChoice.set(context, declined = true) },
         )
         if (current != null && current.geohash !in bookmarks && nearby.none { it.geohash == current.geohash }) {
             RoomRow(
                 icon = Icons.Outlined.Public,
-                iconBackground = BrandPalette.Apricot,
-                iconTint = BrandPalette.Ink,
+                paper = BrandRoomPaper.APRICOT,
                 title = "#${current.geohash}",
                 last = lastOf(current.geohash),
                 network = stringResource(R.string.brand_rooms_internet, counts[current.geohash] ?: 0),
@@ -559,8 +586,7 @@ private fun PublicRoom(
         favorites.forEach { bookmark ->
             RoomRow(
                 icon = Icons.Filled.Star,
-                iconBackground = if (brandIsDark()) MaterialTheme.colorScheme.surfaceVariant else BrandPalette.Sand,
-                iconTint = BrandPalette.Rust,
+                paper = BrandRoomPaper.FOREST,
                 title = bookmarkNames[bookmark] ?: "#$bookmark",
                 last = lastOf(bookmark),
                 network = stringResource(R.string.brand_rooms_internet, counts[bookmark] ?: 0),
@@ -585,7 +611,7 @@ private fun PublicRoom(
 /**
  * The rooms of the street, neighborhood, city, region and country as square tiles, three per
  * line, then "Elsewhere". They need the approximate position: until there is one, a card
- * sends to the room selector, which asks for it.
+ * sends to the room selector, which asks for it, unless the person said "No thanks".
  */
 @Composable
 private fun AreaTiles(
@@ -594,6 +620,8 @@ private fun AreaTiles(
     currentGeohash: String?,
     onOpenArea: (GeohashChannel) -> Unit,
     onElsewhere: () -> Unit,
+    locationDeclined: Boolean,
+    onDeclineLocation: () -> Unit,
 ) {
     val line = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else BrandPalette.Forest.copy(alpha = 0.12f)
     Column(
@@ -607,7 +635,7 @@ private fun AreaTiles(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.semantics { heading() },
         )
-        if (nearby.isEmpty()) {
+        if (nearby.isEmpty() && !locationDeclined) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
@@ -620,8 +648,17 @@ private fun AreaTiles(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
                 )
-                TextButton(onClick = onElsewhere, contentPadding = PaddingValues(0.dp)) {
-                    Text(stringResource(R.string.brand_rooms_sheet_enable_location), fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    TextButton(onClick = onElsewhere, contentPadding = PaddingValues(0.dp)) {
+                        Text(stringResource(R.string.brand_rooms_sheet_enable_location), fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(onClick = onDeclineLocation, contentPadding = PaddingValues(0.dp)) {
+                        Text(
+                            stringResource(R.string.brand_location_decline),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
         }
@@ -744,8 +781,9 @@ private fun areaName(level: GeohashChannelLevel): Int = when (level) {
 @Composable
 private fun RoomRow(
     icon: ImageVector,
-    iconBackground: Color,
-    iconTint: Color,
+    paper: BrandRoomPaper,
+    /** A room that cannot be opened yet: its round is faded. */
+    dimmed: Boolean = false,
     title: String,
     last: BitchatMessage?,
     network: String,
@@ -766,9 +804,7 @@ private fun RoomRow(
                 .heightIn(min = 72.dp)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp).background(iconBackground, CircleShape)) {
-                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
-            }
+            BrandRoomDisc(paper, icon, dimmed = dimmed)
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -932,7 +968,7 @@ internal fun BrandNote(name: String, size: Dp) {
 }
 
 /**
- * Which note a person gets, from the hash of their name: 3 colours by 3 cuts, the same on
+ * Which note a person gets, from the hash of their name: 2 colours by 3 cuts, the same on
  * every screen and on the iPhone client (`BrandNoteView.variant`). Never negative: the
  * absolute value of Int.MIN_VALUE is itself negative, and a nickname can hash to it.
  */
@@ -941,12 +977,12 @@ internal fun brandNoteVariant(key: String): Int = abs(key.hashCode()).coerceAtLe
 /** Initial on a small torn paper note, slightly tilted like the notes in the asset pack. */
 @Composable
 private fun Billet(name: String, variant: Int, size: Dp, dark: Boolean, modifier: Modifier = Modifier) {
-    val color = variant % 3
-    val cut = variant / 3 % 3 + 1
-    val image = when (color) {
-        0 -> if (dark) "passmot_billet_foret_${cut}_dark" else "passmot_billet_foret_$cut"
-        1 -> "passmot_billet_abricot_$cut"
-        else -> "passmot_billet_ivoire_$cut"
+    val forest = variant % 2 == 0
+    val cut = variant / 2 % 3 + 1
+    val image = when {
+        forest && dark -> "passmot_billet_foret_${cut}_dark"
+        forest -> "passmot_billet_foret_$cut"
+        else -> "passmot_billet_abricot_$cut"
     }
     val res = remember(image) { BILLETS.getValue(image) }
     Box(contentAlignment = Alignment.Center, modifier = modifier.size(size)) {
@@ -956,9 +992,9 @@ private fun Billet(name: String, variant: Int, size: Dp, dark: Boolean, modifier
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .size(size)
-                .rotate(if (variant % 2 == 0) -4f else 3f),
+                .rotate(if (variant / 6 % 2 == 0) -4f else 3f),
         )
-        val ink = if (color == 0) BrandPalette.Ivory else BrandPalette.Ink
+        val ink = if (forest) BrandPalette.Ivory else BrandPalette.Ink
         if (isDefaultNickname(name)) {
             // Default "anonNNNN" names carry no initial worth showing: a plain silhouette instead.
             Icon(Icons.Filled.Person, contentDescription = null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(size * 0.5f))
@@ -989,9 +1025,6 @@ private val BILLETS = mapOf(
     "passmot_billet_abricot_1" to R.drawable.passmot_billet_abricot_1,
     "passmot_billet_abricot_2" to R.drawable.passmot_billet_abricot_2,
     "passmot_billet_abricot_3" to R.drawable.passmot_billet_abricot_3,
-    "passmot_billet_ivoire_1" to R.drawable.passmot_billet_ivoire_1,
-    "passmot_billet_ivoire_2" to R.drawable.passmot_billet_ivoire_2,
-    "passmot_billet_ivoire_3" to R.drawable.passmot_billet_ivoire_3,
 )
 
 @Composable
@@ -1017,4 +1050,26 @@ private fun EmptyConversations() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/**
+ * "No thanks" on the home position card: the card stays hidden. Location can still be turned
+ * on in Settings, under Location, which brings the card back.
+ */
+object BrandLocationChoice {
+    private const val PREFS = "meshmo_home"
+    private const val DECLINED_KEY = "location_declined"
+    private val _declined = MutableStateFlow(false)
+    val declined: StateFlow<Boolean> = _declined
+
+    fun load(context: Context) {
+        _declined.value = prefs(context).getBoolean(DECLINED_KEY, false)
+    }
+
+    fun set(context: Context, declined: Boolean) {
+        prefs(context).edit().putBoolean(DECLINED_KEY, declined).apply()
+        _declined.value = declined
+    }
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

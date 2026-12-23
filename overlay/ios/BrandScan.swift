@@ -1,12 +1,16 @@
 import AVFoundation
 import BitFoundation
+import Combine
 import SwiftUI
 
 /// "Se scanner", from the round button beside "Write": my bitchat verification code, which
 /// the camera replaces in the same card when the button below is tapped. Scanning someone's
-/// code runs bitchat's own QR verification (they must be in Bluetooth range) and opens our
-/// conversation; a Meshmo antenna code opens its antenna conversation, as in the antenna
-/// screens.
+/// code runs bitchat's own QR verification (they must be in Bluetooth range); a Meshmo antenna
+/// code opens its antenna conversation, as in the antenna screens.
+///
+/// Both ways: after scanning someone, my code comes back for them to scan, and their phone,
+/// told by `BrandScanSignal`, turns to its camera. Once they have scanned mine, the
+/// conversation opens on both phones.
 struct BrandScanSheet: View {
     @EnvironmentObject private var verificationModel: VerificationModel
     @Environment(\.dismiss) private var dismiss
@@ -17,7 +21,11 @@ struct BrandScanSheet: View {
     @State private var problem: String?
     /// One scan at a time: the camera keeps reporting the same code.
     @State private var handled = false
-    /// Called with the conversation to open once the sheet has closed.
+    /// I scanned them and show my code for their turn.
+    @State private var waitingFor: PeerID?
+    /// They scanned me: my turn to scan theirs.
+    @State private var scannedBy: PeerID?
+    /// Called with the conversation to open; the caller closes the sheet.
     let onOpen: (PeerID) -> Void
 
     /// The code's side; the card around it, the button and the text below share its width.
@@ -27,10 +35,20 @@ struct BrandScanSheet: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                BrandSettingsNote("brand.scan.intro")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let waitingFor {
+                    banner(String.brandFormat("brand.scan.their_turn", name(of: waitingFor)), icon: "checkmark.circle")
+                } else if let scannedBy {
+                    banner(String.brandFormat("brand.scan.my_turn", name(of: scannedBy)), icon: "qrcode.viewfinder")
+                } else {
+                    BrandSettingsNote("brand.scan.intro")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 card
-                toggleButton
+                if let waitingFor {
+                    openButton(waitingFor)
+                } else {
+                    toggleButton
+                }
                 if let problem {
                     BrandSettingsNote(verbatim: problem, color: BrandSettingsStyle.danger)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -45,6 +63,62 @@ struct BrandScanSheet: View {
             BrandSettingsBand(title: "brand.scan.title", onClose: { dismiss() })
         }
         .background(BrandSettingsStyle.page(colorScheme).ignoresSafeArea())
+        .onReceive(BrandScanSignal.shared.scannedBy) { peerID in
+            guard !handled || waitingFor != nil else { return }
+            if BrandScanRules.opensOnSignal(from: peerID, waitingFor: waitingFor) {
+                open(peerID)
+            } else {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    scannedBy = peerID
+                    waitingFor = nil
+                    scanning = true
+                    handled = false
+                    problem = nil
+                }
+            }
+        }
+    }
+
+    /// A note above the card when it is someone's turn to scan.
+    private func banner(_ text: String, icon: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.brand(size: 18, weight: .semibold))
+                .accessibilityHidden(true)
+            Text(verbatim: text)
+                .font(.brand(size: 14))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .foregroundColor(BrandColor.accent)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(BrandColor.accent.opacity(0.1)))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// While the other person scans my code, the button opens our conversation.
+    private func openButton(_ peerID: PeerID) -> some View {
+        Button { open(peerID) } label: {
+            Text("brand.scan.open", tableName: "Brand")
+                .font(.brand(size: 17, weight: .bold))
+                .foregroundColor(BrandColor.ivory)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(RoundedRectangle(cornerRadius: 16).fill(BrandColor.forest))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func name(of peerID: PeerID) -> String {
+        let short = peerID.toShort()
+        let nickname = BrandMesh.shared.chatViewModel?.unifiedPeers.first { $0.peerID.toShort() == short }?.nickname
+        return nickname.flatMap { $0.isEmpty ? nil : $0 } ?? String(short.id.prefix(8))
+    }
+
+    private func open(_ peerID: PeerID) {
+        handled = true
+        problem = nil
+        onOpen(peerID)
     }
 
     /// One card: my code, or in its place the camera, the same size, while scanning.
@@ -133,12 +207,21 @@ struct BrandScanSheet: View {
     private func scanned(_ code: String) {
         guard !handled else { return }
         switch BrandScan.open(code, verificationModel: verificationModel) {
+        case .verifying(let peerID):
+            BrandScanSignal.shared.send(to: peerID)
+            if BrandScanRules.opensAfterScan(peerID, scannedBy: scannedBy) {
+                open(peerID)
+            } else {
+                handled = true
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    waitingFor = peerID
+                    scannedBy = nil
+                    scanning = false
+                    problem = nil
+                }
+            }
         case .open(let peerID):
-            handled = true
-            problem = nil
-            dismiss()
-            // The sheet must be gone before the conversation sheet can show.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { onOpen(peerID) }
+            open(peerID)
         case .notInRange:
             problem = String(localized: "brand.scan.not_in_range", table: "Brand")
         case .linked(let name):
@@ -153,6 +236,9 @@ struct BrandScanSheet: View {
 @MainActor
 enum BrandScan {
     enum Outcome: Equatable {
+        /// bitchat's verification of this peer has started.
+        case verifying(PeerID)
+        /// An antenna conversation.
         case open(PeerID)
         case notInRange
         /// An antenna address that already belongs to this Bluetooth contact.
@@ -167,7 +253,7 @@ enum BrandScan {
                       $0.noisePublicKey.hexEncodedString().lowercased() == qr.noiseKeyHex.lowercased()
                   })
             else { return .notInRange }
-            return .open(peer.peerID)
+            return .verifying(peer.peerID)
         }
         if let address = BrandLXMFAddressCodec.parseQr(code),
            let opened = try? BrandMesh.shared.openScanned(address) {
@@ -177,5 +263,43 @@ enum BrandScan {
             }
         }
         return .unknownCode
+    }
+}
+
+/// "I just scanned your code", carried by the Meshmo channel (BrandRelay, kind `scanned`). It
+/// only moves the other phone's scan screen along: verification stays bitchat's own.
+@MainActor
+final class BrandScanSignal {
+    static let shared = BrandScanSignal()
+    /// Right after a scan the Noise session may still be opening: try for this long.
+    private static let tries = 10
+
+    /// The peers that just scanned my code.
+    let scannedBy = PassthroughSubject<PeerID, Never>()
+
+    func received(from peerID: PeerID) {
+        scannedBy.send(peerID)
+    }
+
+    func send(to peerID: PeerID) {
+        Task { @MainActor in
+            for _ in 0..<Self.tries {
+                if BrandRelay.shared.sendScanned(to: peerID.toShort()) { return }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+}
+
+/// What the scan screen decides, kept apart from the camera for the tests.
+enum BrandScanRules {
+    /// After my scan: open at once when they scanned me first, else show my code for them.
+    static func opensAfterScan(_ scanned: PeerID, scannedBy: PeerID?) -> Bool {
+        scannedBy.map { $0.toShort() == scanned.toShort() } ?? false
+    }
+
+    /// Their notice: open when I scanned them first, else it is my turn to scan.
+    static func opensOnSignal(from peerID: PeerID, waitingFor: PeerID?) -> Bool {
+        waitingFor.map { $0.toShort() == peerID.toShort() } ?? false
     }
 }

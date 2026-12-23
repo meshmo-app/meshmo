@@ -1,0 +1,71 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/SecurityVerificationSheet.kt b/app/src/main/java/com/bitchat/android/ui/SecurityVerificationSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/SecurityVerificationSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/SecurityVerificationSheet.kt
+@@ -77,7 +77,12 @@ fun SecurityVerificationSheet(
+ 
+     BitchatBottomSheet(
+         modifier = modifier,
+-        onDismissRequest = onDismiss,
++        // Passmot: the close button and Back return to the conversation, a swipe down leaves
++        // for home (brand/BrandAliases.kt).
++        onDismissRequest = {
++            onDismiss()
++            com.bitchat.android.brand.BrandProfileExit.dismissed(viewModel)
++        },
+     ) {
+         Column(
+             modifier = Modifier
+@@ -85,6 +90,7 @@ fun SecurityVerificationSheet(
+                 .padding(horizontal = 16.dp, vertical = 12.dp),
+             verticalArrangement = Arrangement.spacedBy(12.dp)
+         ) {
++            com.bitchat.android.brand.BrandProfileBackToConversation()
+             SecurityVerificationHeader(
+                 accent = accent,
+                 onClose = onDismiss
+@@ -120,6 +126,9 @@ fun SecurityVerificationSheet(
+                     statusInfo = statusInfo
+                 )
+ 
++                // Passmot: a name for this person, on this phone only (brand/BrandAliases.kt).
++                com.bitchat.android.brand.BrandAliasField(fingerprint, accent)
++
+                 FingerprintBlock(
+                     title = stringResource(R.string.fingerprint_their),
+                     fingerprint = fingerprint,
+@@ -168,7 +177,10 @@ private fun SecurityVerificationHeader(
+         )
+         Spacer(modifier = Modifier.weight(1f))
+         val dismiss = LocalSheetDismiss.current
+-        CloseButton(onClick = { dismiss?.invoke() ?: onClose() })
++        CloseButton(onClick = {
++            com.bitchat.android.brand.BrandProfileExit.closingToConversation()
++            dismiss?.invoke() ?: onClose()
++        })
+     }
+ }
+ 
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -1740,14 +1740,17 @@ fun PrivateChatSheet(
+         !isConnected && favoriteRelationship?.isMutual == true && favoriteRelationship.peerNostrPublicKey != null
+ 
+     // Compute display name and title text reactively
+-    val displayName = remember(peerID, peerNicknames, favoriteRelationship) {
+-        peerNicknames[peerID]
++    // Passmot: a local alias comes first (brand/BrandAliases.kt).
++    val brandAliases = com.bitchat.android.brand.rememberBrandAliases()
++    val displayName = remember(peerID, peerNicknames, favoriteRelationship, brandAliases) {
++        com.bitchat.android.brand.BrandAliases.of(viewModel, peerID, brandAliases)
++            ?: peerNicknames[peerID]
+             ?: activeMeshPeerID?.let { peerNicknames[it] }
+             ?: contactResolution.displayName
+             ?: favoriteRelationship?.peerNickname?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
+             ?: viewModel.resolvePeerDisplayNameForFingerprint(peerID)
+     }
+-    val titleText = remember(peerID, peerNicknames, favoriteRelationship) {
++    val titleText = remember(peerID, peerNicknames, favoriteRelationship, displayName) {
+         if (isNostrPeer) {
+             val gh = GeohashConversationRegistry.get(peerID) ?: "geohash"
+             val fullPubkey = GeohashAliasRegistry.get(peerID) ?: ""

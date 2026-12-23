@@ -310,6 +310,15 @@ class MeshmoRelayTest {
     }
 
     @Test
+    fun theScannedNoticeCarriesNothing() {
+        val notice = byteArrayOf(0xFB.toByte(), 0x01, 0x04)
+        assertArrayEquals(notice, MeshmoRelayCodec.encode(MeshmoRelayCodec.Kind.SCANNED))
+        assertEquals(MeshmoRelayCodec.Kind.SCANNED, MeshmoRelayCodec.decode(notice)?.kind)
+        assertNull(MeshmoRelayCodec.encode(MeshmoRelayCodec.Kind.SCANNED, packet))
+        assertNull(MeshmoRelayCodec.decode(notice + packet))
+    }
+
+    @Test
     fun malformedPayloadsAreDropped() {
         assertNull(MeshmoRelayCodec.decode(byteArrayOf(0xFB.toByte(), 0x02, 0x01)))
         assertNull(MeshmoRelayCodec.decode(byteArrayOf(0xFB.toByte(), 0x01, 0x09) + packet))
@@ -341,5 +350,51 @@ class MeshmoRelayTest {
         val closer = more + MeshmoRelayRules.Offer("b", 1, now)
         assertEquals("b", MeshmoRelayRules.best(closer, "d", now)?.peerID)
         assertNull(MeshmoRelayRules.best(emptyList(), "a", now))
+    }
+}
+
+/** "Se scanner": the peer a verification code names, and Meshmo's QR code. */
+class BrandScanTest {
+    @Test
+    fun theConnectedPeerWithTheScannedNoiseKeyOpens() {
+        val keys = mapOf("aaaa" to ByteArray(32) { 1 }, "bbbb" to ByteArray(32) { 2 })
+        val wanted = MeshmoLxmfAddressCodec.hex(ByteArray(32) { 2 }).uppercase()
+        assertEquals("bbbb", BrandScanRules.peerWithNoiseKey(listOf("aaaa", "bbbb"), wanted) { keys[it] })
+        assertNull(BrandScanRules.peerWithNoiseKey(listOf("aaaa"), wanted) { keys[it] })
+    }
+
+    @Test
+    fun bothWaysTheSecondScanOpensTheConversation() {
+        // A scans B first: A shows its code and waits, B's notice turns B to its camera.
+        assertFalse(BrandScanRules.opensAfterScan("bbbb", scannedBy = null))
+        assertFalse(BrandScanRules.opensOnSignal("aaaa", waitingFor = null))
+        // B scans A back: B opens at once, and B's notice opens A's conversation.
+        assertTrue(BrandScanRules.opensAfterScan("aaaa", scannedBy = "aaaa"))
+        assertTrue(BrandScanRules.opensOnSignal("bbbb", waitingFor = "bbbb"))
+        // Someone else's notice or scan does not open the wrong conversation.
+        assertFalse(BrandScanRules.opensOnSignal("cccc", waitingFor = "bbbb"))
+        assertFalse(BrandScanRules.opensAfterScan("cccc", scannedBy = "aaaa"))
+    }
+
+    @Test
+    fun theLogoLeavesFinderPatternsAndMostOfTheCodeAlone() {
+        val matrix = BrandQRMatrix.of("bitchat://verify?" + "a".repeat(400))!!
+        assertTrue(matrix.count >= 21)
+        assertTrue(matrix.isFinder(0, 0) && matrix.isFinder(matrix.count - 1, 0) && !matrix.isFinder(matrix.count - 1, matrix.count - 1))
+        val logo = matrix.logoCells
+        assertFalse(logo.contains(6, 6))
+        // At most 5 % of the modules sit under the logo, well within what level Q recovers.
+        assertTrue(logo.width * logo.width * 100 <= matrix.count * matrix.count * 5)
+        assertEquals(0, (matrix.count - logo.width) % 2)
+    }
+}
+
+class BrandAliasTest {
+    @Test
+    fun anAliasIsTrimmedAndKeptShort() {
+        assertEquals("Maman", BrandAliasRules.clean("  Maman  "))
+        assertEquals("Tante Lou", BrandAliasRules.clean("Tante \n  Lou"))
+        assertEquals("", BrandAliasRules.clean("   "))
+        assertEquals(BrandAliasRules.MAX_LENGTH, BrandAliasRules.clean("a".repeat(80)).length)
     }
 }

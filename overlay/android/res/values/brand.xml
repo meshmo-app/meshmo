@@ -340,6 +340,25 @@
     <!-- Public antenna room "Plus loin" (docs/PUBLIC-ROOM-ANTENNA.md) -->
     <string name="brand_far_room_title">Farther away</string>
     <string name="brand_far_room_subtitle">Public room · by antenna</string>
+    <string name="brand_scan_title">Scan each other</string>
+    <string name="brand_scan_intro">Show your code to the person in front of you, then scan theirs: your conversation opens and they are verified. Do it on both phones to be verified both ways.</string>
+    <string name="brand_scan_my_code">My code</string>
+    <string name="brand_scan_scan_me">Scan me with Meshmo</string>
+    <string name="brand_scan_start">Scan a code</string>
+    <string name="brand_scan_show">Show my code</string>
+    <string name="brand_scan_aim_hint">Keep it in the frame, it reads by itself.</string>
+    <string name="brand_scan_aim">Point at the other phone’s code</string>
+    <string name="brand_scan_not_in_range">This person is not in Bluetooth range. Move closer, then scan again.</string>
+    <string name="brand_scan_unknown">This is not a Meshmo or bitchat code.</string>
+    <string name="brand_scan_their_turn">%1$s’s code is read. Now show them your code.</string>
+    <string name="brand_scan_my_turn">%1$s just scanned you. Now scan their code.</string>
+    <string name="brand_scan_open">Open the conversation</string>
+    <string name="brand_location_decline">No thanks</string>
+    <string name="brand_settings_location">Location</string>
+    <string name="brand_settings_location_hint">To see the rooms of your neighborhood and city.</string>
+    <string name="brand_alias_title">Local alias</string>
+    <string name="brand_alias_placeholder">Name for this person</string>
+    <string name="brand_alias_hint">Only on this phone. Leave blank to keep their own nickname.</string>
     <string name="brand_far_room_nearby">Antenna %1$s</string>
     <string name="brand_far_room_distance_direct">close by</string>
     <string name="brand_far_room_distance_away">%1$d phones away</string>

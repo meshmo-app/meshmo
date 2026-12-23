@@ -47,6 +47,7 @@ fun BrandPeopleSection(
     onWrite: (String) -> Unit,
 ) {
     val peerDirect by viewModel.peerDirect.collectAsStateWithLifecycle()
+    val aliases = rememberBrandAliases()
     val favorites by viewModel.favoritePeers.collectAsStateWithLifecycle()
     val unread by viewModel.unreadPrivateMessages.collectAsStateWithLifecycle()
 
@@ -67,7 +68,7 @@ fun BrandPeopleSection(
             )
         }
         peers.forEach { peerID ->
-            val name = peerNicknames[peerID] ?: peerID.take(8)
+            val name = BrandAliases.of(viewModel, peerID, aliases) ?: peerNicknames[peerID] ?: peerID.take(8)
             val direct = peerDirect[peerID] == true
             // favoritePeers holds fingerprints; the view model resolves a peer to it.
             val isFavorite = favorites.isNotEmpty() && viewModel.isFavorite(peerID)

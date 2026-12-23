@@ -1,0 +1,86 @@
+diff --git a/app/src/main/java/com/bitchat/android/core/ui/component/sheet/BitchatBottomSheet.kt b/app/src/main/java/com/bitchat/android/core/ui/component/sheet/BitchatBottomSheet.kt
+--- a/app/src/main/java/com/bitchat/android/core/ui/component/sheet/BitchatBottomSheet.kt
++++ b/app/src/main/java/com/bitchat/android/core/ui/component/sheet/BitchatBottomSheet.kt
+@@ -3,6 +3,7 @@ package com.bitchat.android.core.ui.component.sheet
+ import androidx.compose.foundation.layout.ColumnScope
+ import androidx.compose.foundation.layout.statusBarsPadding
+ import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.BottomSheetDefaults
+ import androidx.compose.material3.ExperimentalMaterial3Api
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.ModalBottomSheet
+@@ -14,6 +15,7 @@ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.runtime.staticCompositionLocalOf
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.unit.dp
+ import kotlinx.coroutines.launch
+ 
+@@ -36,6 +38,8 @@ fun BitchatBottomSheet(
+     modifier: Modifier = Modifier,
+     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+     onDismissRequest: () -> Unit,
++    // Passmot: a private chat fades the shade as it slides out (brand/BrandGestures.kt).
++    scrimColor: Color = BottomSheetDefaults.ScrimColor,
+     content: @Composable (ColumnScope.() -> Unit),
+ ) {
+     val scope = rememberCoroutineScope()
+@@ -59,6 +63,7 @@ fun BitchatBottomSheet(
+         dragHandle = null,
+         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+         containerColor = MaterialTheme.colorScheme.background,
++        scrimColor = scrimColor,
+     ) {
+         CompositionLocalProvider(LocalSheetDismiss provides animatedDismiss) {
+             content()
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -1,6 +1,7 @@
+ package com.bitchat.android.ui
+ 
+-import com.bitchat.android.brand.brandEdgeSwipeBack
++import com.bitchat.android.brand.brandSlideAway
++import com.bitchat.android.brand.brandSlideAwayDrag
+ 
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.filled.ArrowBack
+@@ -1836,12 +1837,17 @@ fun PrivateChatSheet(
+     )
+ 
+     if (isPresented) {
++        // Passmot: back from a private chat slides it out to the right, toward home
++        // (brand/BrandGestures.kt); up and down scroll the conversation.
++        val slide = com.bitchat.android.brand.rememberBrandSlideAway(onDismiss)
+         BitchatBottomSheet(
++            modifier = Modifier.brandSlideAway(slide),
+             onDismissRequest = onDismiss,
++            scrimColor = slide.scrim(),
+             sheetState = sheetState,
+         ) {
+-            val swipeDismiss = LocalSheetDismiss.current
+-            Box(modifier = Modifier.fillMaxSize().brandEdgeSwipeBack { swipeDismiss?.invoke() ?: onDismiss() }) {
++            androidx.activity.compose.BackHandler { slide.slideOut() }
++            Box(modifier = Modifier.fillMaxSize().brandSlideAwayDrag(slide)) {
+                 Column(
+                     modifier = Modifier.fillMaxSize()
+                 ) {
+@@ -1945,7 +1951,7 @@ fun PrivateChatSheet(
+                         viewModel = viewModel,
+                         group = brandGroup,
+                         height = ChatHeaderHeight,
+-                        onBack = { headerDismiss?.invoke() ?: onDismiss() },
++                        onBack = { slide.slideOut() },
+                     ) else
+                     com.bitchat.android.brand.BrandConversationHeader(
+                         title = titleText,
+@@ -1955,7 +1961,7 @@ fun PrivateChatSheet(
+                         byAntenna = com.bitchat.android.brand.brandLastDeliveryByAntenna(messages, nickname),
+                         blocked = brandAntennaChat?.blocked == true,
+                         height = ChatHeaderHeight,
+-                        onBack = { headerDismiss?.invoke() ?: onDismiss() },
++                        onBack = { slide.slideOut() },
+                         // Passmot: the name area opens security verification, as on iOS.
+                         onShowDetails = if (!isNostrPeer && !isNostrReachableFavorite) {
+                             { viewModel.showSecurityVerificationSheet() }

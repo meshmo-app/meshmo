@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -454,9 +453,7 @@ private fun MeshRoomRow(count: Int, isSelected: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(10.dp),
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp).background(BrandPalette.Forest, CircleShape)) {
-            Icon(Icons.Filled.Bluetooth, contentDescription = null, tint = BrandPalette.Apricot, modifier = Modifier.size(20.dp))
-        }
+        BrandRoomDisc(BrandRoomPaper.FOREST, Icons.Filled.Bluetooth, size = 40.dp)
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.brand_room_title), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
             Text(stringResource(R.string.brand_rooms_sheet_mesh_subtitle, count), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

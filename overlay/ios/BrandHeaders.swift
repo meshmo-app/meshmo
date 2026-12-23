@@ -24,21 +24,19 @@ struct BrandRoomTitle: View {
             Button(action: onBack) {
                 Image(systemName: "chevron.left")
                     .font(.brand(size: 18, weight: .semibold))
-                    .foregroundColor(palette.accent)
+                    // Ivory on the forest band, as the home band's buttons.
+                    .foregroundColor(BrandColor.ivory)
                     .frame(width: 32, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("brand.header.back_home", tableName: "Brand"))
 
-            ZStack {
-                Circle().fill(BrandColor.apricot)
-                Image(systemName: "person.2.fill")
-                    .font(.brand(size: 14, weight: .semibold))
-                    .foregroundColor(BrandColor.ink)
+            if geohash == nil {
+                BrandRoomDisc(paper: .forest, systemName: "dot.radiowaves.left.and.right", size: 38)
+            } else {
+                BrandRoomDisc(paper: .apricot, systemName: "globe", size: 38)
             }
-            .frame(width: 36, height: 36)
-            .accessibilityHidden(true)
 
             Button(action: { onSelectRoom?() }) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -51,7 +49,7 @@ struct BrandRoomTitle: View {
                         if onSelectRoom != nil {
                             Image(systemName: "chevron.down")
                                 .font(.brand(size: 11, weight: .bold))
-                                .foregroundColor(palette.accent)
+                                .foregroundColor(BrandColor.ivory)
                         }
                     }
                     Text(subtitle)
@@ -162,7 +160,7 @@ struct BrandNoteView: View {
             || trimmed.range(of: "^anon[0-9]{3,}(#\\w+)?$", options: [.regularExpression, .caseInsensitive]) != nil
     }
 
-    /// Which note a name gets: 3 colours by 3 cuts. Kotlin's `String.hashCode()`, so the note
+    /// Which note a name gets: 2 colours by 3 cuts. Kotlin's `String.hashCode()`, so the note
     /// is the same at every launch and on the Android client (`brandNoteVariant`).
     static func variant(for name: String) -> Int {
         let hash = name.utf16.reduce(Int32(0)) { $0 &* 31 &+ Int32($1) }
@@ -171,22 +169,18 @@ struct BrandNoteView: View {
 
     var body: some View {
         let variant = Self.variant(for: name)
-        let color = variant % 3
-        let cut = variant / 3 % 3 + 1
-        // Ivory on the forest note, ink on the apricot and ivory ones.
-        let ink = color == 0 ? BrandColor.ivory : BrandColor.ink
-        let image: String = {
-            switch color {
-            case 0: return colorScheme == .dark ? "passmot_billet_foret_\(cut)_dark" : "passmot_billet_foret_\(cut)"
-            case 1: return "passmot_billet_abricot_\(cut)"
-            default: return "passmot_billet_ivoire_\(cut)"
-            }
-        }()
+        let forest = variant % 2 == 0
+        let cut = variant / 2 % 3 + 1
+        // Ivory on the forest note, ink on the apricot one.
+        let ink = forest ? BrandColor.ivory : BrandColor.ink
+        let image = forest
+            ? (colorScheme == .dark ? "passmot_billet_foret_\(cut)_dark" : "passmot_billet_foret_\(cut)")
+            : "passmot_billet_abricot_\(cut)"
         return ZStack {
             Image(image)
                 .resizable()
                 .scaledToFit()
-                .rotationEffect(.degrees(variant % 2 == 0 ? -4 : 3))
+                .rotationEffect(.degrees(variant / 6 % 2 == 0 ? -4 : 3))
             if Self.isDefaultName(name) {
                 // Default "anonNNNN" names carry no initial worth showing: a plain silhouette instead.
                 Image(systemName: "person.fill")
@@ -197,6 +191,60 @@ struct BrandNoteView: View {
                     .font(.brand(size: size * 0.4, weight: .bold))
                     .foregroundColor(ink)
             }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A room's icon on a round of torn paper, cut from the same paper as the people's notes.
+struct BrandRoomDisc: View {
+    enum Paper { case forest, apricot }
+
+    let paper: Paper
+    let systemName: String
+    var size: CGFloat = 44
+    /// A room that cannot be used yet, such as "Farther away" without an antenna.
+    var dimmed = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack {
+            Image(image)
+                .resizable()
+                .scaledToFit()
+                .rotationEffect(.degrees(paper == .forest ? -5 : 4))
+            Image(systemName: systemName)
+                .font(.brand(size: size * 0.42, weight: .semibold))
+                .foregroundColor(paper == .forest ? BrandColor.ivory : BrandColor.ink)
+        }
+        .frame(width: size, height: size)
+        .opacity(dimmed ? 0.45 : 1)
+        .accessibilityHidden(true)
+    }
+
+    private var image: String {
+        switch paper {
+        case .forest: return colorScheme == .dark ? "passmot_rond_foret_dark" : "passmot_rond_foret"
+        case .apricot: return "passmot_rond_abricot"
+        }
+    }
+}
+
+/// A private group's mark: its people on a forest paper note, as a person has their initial.
+struct BrandGroupNote: View {
+    let size: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack {
+            Image(colorScheme == .dark ? "passmot_billet_foret_1_dark" : "passmot_billet_foret_1")
+                .resizable()
+                .scaledToFit()
+                .rotationEffect(.degrees(-3))
+            Image(systemName: "person.3.fill")
+                .font(.brand(size: size * 0.32, weight: .semibold))
+                .foregroundColor(BrandColor.apricot)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)

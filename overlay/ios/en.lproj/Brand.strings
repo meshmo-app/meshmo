@@ -19,10 +19,14 @@
 "brand.scan.scan_me" = "Scan me with Meshmo";
 "brand.scan.start" = "Scan a code";
 "brand.scan.show" = "Show my code";
-"brand.scan.aim_hint" = "The conversation opens as soon as the code is read.";
+"brand.scan.aim_hint" = "Keep it in the frame, it reads by itself.";
 "brand.scan.aim" = "Point at the other phone’s code";
 "brand.scan.not_in_range" = "This person is not in Bluetooth range. Move closer, then scan again.";
 "brand.scan.unknown" = "This is not a Meshmo or bitchat code.";
+"brand.scan.their_turn" = "%1$@’s code is read. Now show them your code.";
+"brand.scan.my_turn" = "%1$@ just scanned you. Now scan their code.";
+"brand.scan.open" = "Open the conversation";
+"brand.location.decline" = "No thanks";
 "brand.group.new" = "New group";
 "brand.group.tag" = "Group · %lld";
 "brand.group.name" = "Group name";

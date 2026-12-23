@@ -340,6 +340,25 @@
     <!-- Public antenna room "Plus loin" (docs/PUBLIC-ROOM-ANTENNA.md) -->
     <string name="brand_far_room_title">Plus loin</string>
     <string name="brand_far_room_subtitle">Salon public · par antenne</string>
+    <string name="brand_scan_title">Se scanner</string>
+    <string name="brand_scan_intro">Montre ton code à la personne en face, puis scanne le sien. Votre conversation s’ouvre et la personne est vérifiée. Faites-le chacun de votre côté pour être vérifiés tous les deux.</string>
+    <string name="brand_scan_my_code">Mon code</string>
+    <string name="brand_scan_scan_me">Scanne-moi avec Meshmo</string>
+    <string name="brand_scan_start">Scanner un code</string>
+    <string name="brand_scan_show">Montrer mon code</string>
+    <string name="brand_scan_aim_hint">Garde-le dans le cadre, il se lit tout seul.</string>
+    <string name="brand_scan_aim">Vise le code de l’autre téléphone</string>
+    <string name="brand_scan_not_in_range">Cette personne n’est pas à portée Bluetooth. Approche-toi, puis scanne à nouveau.</string>
+    <string name="brand_scan_unknown">Ce code n’est pas un code Meshmo ou bitchat.</string>
+    <string name="brand_scan_their_turn">Code de %1$s lu. À son tour, montre-lui ton code.</string>
+    <string name="brand_scan_my_turn">%1$s vient de te scanner. Scanne son code à ton tour.</string>
+    <string name="brand_scan_open">Ouvrir la conversation</string>
+    <string name="brand_location_decline">Non merci</string>
+    <string name="brand_settings_location">Position</string>
+    <string name="brand_settings_location_hint">Pour voir les salons de ton quartier et de ta ville.</string>
+    <string name="brand_alias_title">Alias local</string>
+    <string name="brand_alias_placeholder">Nom pour cette personne</string>
+    <string name="brand_alias_hint">Seulement sur ce téléphone. Laisse vide pour garder son pseudo.</string>
     <string name="brand_far_room_nearby">Antenne %1$s</string>
     <string name="brand_far_room_distance_direct">tout près</string>
     <string name="brand_far_room_distance_away">à %1$d téléphones de toi</string>

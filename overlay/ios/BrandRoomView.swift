@@ -15,8 +15,11 @@ struct BrandRoomView: View {
     @ObservedObject private var room = BrandRoom.shared
     @ObservedObject private var mesh = BrandMesh.shared
     @ObservedObject private var relay = BrandRelay.shared
+    @Environment(\.colorScheme) private var colorScheme
     @State private var draft = ""
     @State private var selected: BrandRoomMessage?
+    /// "Write privately" opens the conversation once the actions sheet is gone.
+    @State private var chatAfterSheet: PeerID?
     /// Ticks once a second while the 30 s spacing runs.
     @State private var now = Date()
 
@@ -52,7 +55,7 @@ struct BrandRoomView: View {
             composer
         }
         .background(BrandColor.page.ignoresSafeArea())
-        .sheet(item: $selected) { message in
+        .sheet(item: $selected, onDismiss: openChatAfterSheet) { message in
             BrandRoomActions(message: message, name: name(of: message), onDone: { selected = nil },
                              onWritePrivately: { writePrivately(to: message) },
                              onBlock: { block(message) })
@@ -77,12 +80,21 @@ struct BrandRoomView: View {
     private func writePrivately(to message: BrandRoomMessage) -> String? {
         switch try? mesh.openScanned(message.address) {
         case .conversation(let peerID):
-            selected = nil
-            openConversation(peerID)
+            // The sheet leaves at once, so the conversation coming up is the only move on screen.
+            chatAfterSheet = peerID
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { selected = nil }
             return nil
         case .linked(let name): return name
         case nil: return nil
         }
+    }
+
+    private func openChatAfterSheet() {
+        guard let peerID = chatAfterSheet else { return }
+        chatAfterSheet = nil
+        openConversation(peerID)
     }
 
     private func block(_ message: BrandRoomMessage) {
@@ -104,16 +116,12 @@ struct BrandRoomView: View {
             Button(action: onClose) {
                 Image(systemName: "chevron.left")
                     .font(.brand(size: 20, weight: .bold))
-                    .foregroundColor(BrandColor.accent)
+                    // Ivory on the forest band, as the home band's buttons.
+                    .foregroundColor(BrandColor.ivory)
                     .frame(width: 44, height: 44)
             }
             .accessibilityLabel(Text("brand.header.back_home", tableName: "Brand"))
-            Image(systemName: "antenna.radiowaves.left.and.right")
-                .font(.brand(size: 18, weight: .semibold))
-                .foregroundColor(BrandColor.ink)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(BrandColor.apricot))
-                .accessibilityHidden(true)
+            BrandRoomDisc(paper: .apricot, systemName: "antenna.radiowaves.left.and.right")
             VStack(alignment: .leading, spacing: 1) {
                 Text("brand.far_room.title", tableName: "Brand")
                     .font(.brand(size: 20, weight: .heavy))
@@ -129,7 +137,7 @@ struct BrandRoomView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .overlay(alignment: .bottom) { BrandColor.line.frame(height: 1) }
+        .brandForestHeader()
     }
 
     private func name(of message: BrandRoomMessage) -> String {
@@ -142,7 +150,7 @@ struct BrandRoomView: View {
                 if !message.isMine {
                     Text(verbatim: name(of: message))
                         .font(.brand(size: 12, weight: .bold))
-                        .foregroundColor(BrandColor.rust)
+                        .foregroundColor(BrandNameColor.color(for: name(of: message).lowercased(), isDark: colorScheme == .dark))
                         .padding(.leading, 14)
                 }
                 BrandMessageBubble(isSelf: message.isMine) {

@@ -936,6 +936,26 @@ final class BrandRelayTests: XCTestCase {
         XCTAssertFalse(BrandRelay.isRelay(Data([BrandLXMFAddressCodec.type])))
     }
 
+    func testTheScannedNoticeCarriesNothing() {
+        XCTAssertEqual(BrandRelayCodec.encode(.scanned), Data([0xFB, 0x01, 0x04]))
+        XCTAssertEqual(BrandRelayCodec.decode(Data([0xFB, 0x01, 0x04]))?.kind, .scanned)
+        XCTAssertNil(BrandRelayCodec.encode(.scanned, packet: packet))
+        XCTAssertNil(BrandRelayCodec.decode(Data([0xFB, 0x01, 0x04]) + packet))
+    }
+
+    func testBothWaysTheSecondScanOpensTheConversation() {
+        let a = PeerID(str: "aaaaaaaaaaaaaaaa"), b = PeerID(str: "bbbbbbbbbbbbbbbb"), c = PeerID(str: "cccccccccccccccc")
+        // A scans B first: A shows its code and waits, B's notice turns B to its camera.
+        XCTAssertFalse(BrandScanRules.opensAfterScan(b, scannedBy: nil))
+        XCTAssertFalse(BrandScanRules.opensOnSignal(from: a, waitingFor: nil))
+        // B scans A back: B opens at once, and B's notice opens A's conversation.
+        XCTAssertTrue(BrandScanRules.opensAfterScan(a, scannedBy: a))
+        XCTAssertTrue(BrandScanRules.opensOnSignal(from: b, waitingFor: b))
+        // Someone else's notice or scan does not open the wrong conversation.
+        XCTAssertFalse(BrandScanRules.opensOnSignal(from: c, waitingFor: b))
+        XCTAssertFalse(BrandScanRules.opensAfterScan(c, scannedBy: a))
+    }
+
     func testMalformedPayloadsAreDropped() {
         XCTAssertNil(BrandRelayCodec.decode(Data([0xFB, 0x02, 0x01])), "Another version")
         XCTAssertNil(BrandRelayCodec.decode(Data([0xFB, 0x01, 0x09]) + packet), "Unknown kind")

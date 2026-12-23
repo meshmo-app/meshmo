@@ -16,8 +16,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Wire format v1 of antenna sharing (docs/ANTENNA-RELAY.md), identical on iOS
- * (BrandRelayCodec). A Noise payload type unknown to BitChat clients, which drop it:
- * [0xFB][version][kind][packet].
+ * (BrandRelayCodec), which also carries the "scanned you" notice of BrandScan.kt. A Noise
+ * payload type unknown to BitChat clients, which drop it: [0xFB][version][kind][packet].
  */
 object MeshmoRelayCodec {
     const val TYPE: Byte = 0xFB.toByte()
@@ -31,7 +31,9 @@ object MeshmoRelayCodec {
         /** A Reticulum packet from a neighbor to the antenna phone. */
         TO_ANTENNA(0x02, "to_antenna"),
         /** A Reticulum packet from the antenna phone to a neighbor. */
-        FROM_ANTENNA(0x03, "from_antenna");
+        FROM_ANTENNA(0x03, "from_antenna"),
+        /** "I just scanned your code" (BrandScan.kt): no packet, and no part in verification. */
+        SCANNED(0x04, null);
 
         companion object {
             fun of(code: Byte) = entries.firstOrNull { it.code == code }
@@ -45,7 +47,7 @@ object MeshmoRelayCodec {
     }
 
     fun encode(kind: Kind, packet: ByteArray = ByteArray(0)): ByteArray? {
-        val valid = if (kind == Kind.OFFER) packet.isEmpty() else packet.size in 1..MAX_PACKET
+        val valid = if (kind.direction == null) packet.isEmpty() else packet.size in 1..MAX_PACKET
         return if (valid) byteArrayOf(TYPE, VERSION, kind.code) + packet else null
     }
 
@@ -187,6 +189,7 @@ object MeshmoRelay {
                 if (synchronized(lock) { lending }) MeshmoLxmf.tunnelIn("to_antenna", peerID, frame.packet)
             MeshmoRelayCodec.Kind.FROM_ANTENNA ->
                 if (synchronized(lock) { uplink == peerID }) MeshmoLxmf.tunnelIn("from_antenna", peerID, frame.packet)
+            MeshmoRelayCodec.Kind.SCANNED -> BrandScanSignal.received(peerID)
         }
     }
 
@@ -197,6 +200,13 @@ object MeshmoRelay {
         val kind = MeshmoRelayCodec.Kind.ofDirection(direction) ?: return
         val plaintext = MeshmoRelayCodec.encode(kind, packet) ?: return
         sendNoise(plaintext, peerID)
+    }
+
+    /** Tells [peerID] we scanned its code; false while no Noise session is open with it. */
+    fun sendScanned(peerID: String): Boolean {
+        if (wiped || isBlocked(peerID)) return false
+        val plaintext = MeshmoRelayCodec.encode(MeshmoRelayCodec.Kind.SCANNED) ?: return false
+        return sendNoise(plaintext, peerID)
     }
 
     private fun sendNoise(plaintext: ByteArray, peerID: String): Boolean {
