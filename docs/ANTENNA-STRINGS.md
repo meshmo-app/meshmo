@@ -35,7 +35,7 @@ states the mockup does not draw (pairing in progress, errors, confirmation, QR p
 | `brand_antenna_next` | Ensuite | Next | Link page, section | mockup |
 | `brand_antenna_code_title` | Un code à 6 chiffres | A 6-digit code | Link page | mockup |
 | `brand_antenna_code_body` | Ton antenne affiche un code sur son écran. Tape-le quand ton téléphone le demande. C’est à faire une seule fois. | Your antenna shows a code on its screen. Type it when your phone asks for it. You only do this once. | Link page | mockup |
-| `brand_antenna_missing` | Ton antenne n’apparaît pas ? Elle doit d’abord être préparée, une fois, depuis un ordinateur. | Can’t see your antenna? It first has to be set up, once, from a computer. | Link page | mockup |
+| `brand_antenna_missing` | Ton antenne n’apparaît pas ? Elle doit d’abord être préparée, une fois, depuis un ordinateur. | Can’t see your antenna? It first has to be set up, once, from a computer. | Link page | mockup |
 | `brand_antenna_guide` | Voir le guide | See the guide | Link page, link to the guide | mockup |
 | `brand_antenna_mine` | Mon antenne | My antenna | Linked, section | mockup |
 | `brand_antenna_state_linked` | Reliée | Linked | Linked, state | mockup |
@@ -54,13 +54,13 @@ states the mockup does not draw (pairing in progress, errors, confirmation, QR p
 | `brand_antenna_show_code` | Montrer mon code | Show my code | Linked, button; title of the code page | mockup |
 | `brand_antenna_scan_code` | Scanner un code | Scan a code | Linked, button; title of the scan page | mockup |
 | `brand_antenna_show_code_body` | Fais scanner ce code à la personne qui veut t’écrire par antenne. | Have the person who wants to write to you by antenna scan this code. | Code page | added |
-| `brand_antenna_scan_code_body` | Scanne le code affiché sur l’autre téléphone, dans Antenne puis « Montrer mon code ». | Scan the code shown on the other phone, under Antenna then “Show my code”. | Scan page | added |
+| `brand_antenna_scan_code_body` | Scanne le code affiché sur l’autre téléphone, dans Antenne puis « Montrer mon code ». | Scan the code shown on the other phone, under Antenna then “Show my code”. | Scan page | added |
 | `brand_antenna_scan_invalid` | Ce code n’est pas une adresse Meshmo. | This code is not a Meshmo address. | Scan page, wrong code | added |
 | `brand_antenna_camera` | Meshmo a besoin de l’appareil photo pour scanner un code. | Meshmo needs the camera to scan a code. | Scan page, camera permission | added |
 | `brand_antenna_restart` | Ferme Meshmo puis rouvre-le pour utiliser cette antenne. | Close Meshmo and open it again to use this antenna. | Linked, when the radio cannot start in this session | added |
 | `brand_antenna_forget` | Oublier cette antenne | Forget this antenna | Linked, button | mockup |
 | `brand_antenna_forget_note` | Tes conversations restent. Les messages repassent par le Bluetooth seul. | Your conversations stay. Messages go back to Bluetooth alone. | Linked, under the button; confirmation text | mockup |
-| `brand_antenna_forget_title` | Oublier cette antenne ? | Forget this antenna? | Confirmation, title | added |
+| `brand_antenna_forget_title` | Oublier cette antenne ? | Forget this antenna? | Confirmation, title | added |
 | `brand_antenna_forget_confirm` | Oublier | Forget | Confirmation, button | added |
 | `brand_antenna_share_section` | Partage | Sharing | Antenna linked, section | mockup |
 | `brand_antenna_share` | Partager mon antenne | Share my antenna | Antenna linked, switch (on by default) | mockup |
