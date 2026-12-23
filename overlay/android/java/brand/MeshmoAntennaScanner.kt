@@ -80,8 +80,14 @@ class MeshmoAntennaScanner(context: Context) {
         val record = result.scanRecord
         val name = record?.deviceName ?: runCatching { result.device.name }.getOrNull()
         val services = record?.serviceUuids?.map { it.uuid }.orEmpty()
-        if (!MeshmoAntennaRules.isAntenna(name, services)) return
         val address = result.device.address ?: return
+        if (!MeshmoAntennaRules.isAntenna(name, services)) {
+            // Listed before its name was known, and it turns out to be something else.
+            if (MeshmoAntennaRules.isOtherDevice(name)) synchronized(seen) {
+                if (seen.remove(address) != null) _found.value = seen.values.sortedByDescending { it.rssi }
+            }
+            return
+        }
         synchronized(seen) {
             seen[address] = Found(address, MeshmoAntennaRules.displayName(name, address), result.rssi)
             _found.value = seen.values.sortedByDescending { it.rssi }

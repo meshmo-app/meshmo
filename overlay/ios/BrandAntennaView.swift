@@ -76,54 +76,8 @@ private struct BrandAntennaIntro: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             status
-            Text("brand.antenna.ways_title", tableName: "Brand")
-                .font(.brand(size: 22, weight: .heavy))
-                .foregroundColor(BrandColor.title)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
-                .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0) {
-                way(1, "brand.antenna.way_neighbor", "brand.antenna.way_neighbor_body")
-                BrandSettingsDivider()
-                way(2, "brand.antenna.way_own", "brand.antenna.way_own_body")
-                BrandSettingsDivider()
-                BrandAntennaGuideLink(url: BrandAntennaRules.mapURL) {
-                    HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: "map")
-                            .font(.brand(size: 15, weight: .bold))
-                            .foregroundColor(BrandColor.accent)
-                            .frame(width: 30, height: 30)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("brand.antenna.map", tableName: "Brand")
-                                .font(.brand(size: 16, weight: .bold))
-                                .foregroundColor(BrandColor.accent)
-                            Text("brand.antenna.map_body", tableName: "Brand")
-                                .font(.brand(size: 14))
-                                .foregroundColor(BrandSettingsStyle.muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right")
-                            .font(.brand(size: 13, weight: .bold))
-                            .foregroundColor(BrandSettingsStyle.muted)
-                            .padding(.top, 6)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .contentShape(Rectangle())
-                }
-            }
-            .background(RoundedRectangle(cornerRadius: 16).fill(BrandSettingsStyle.card(colorScheme)))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(BrandSettingsStyle.line, lineWidth: 1))
-            BrandAntennaButton(title: "brand.antenna.find", filled: true, action: onFind)
-                .padding(.top, 8)
-            BrandAntennaGuideLink {
-                Text("brand.antenna.which", tableName: "Brand")
-                    .font(.brand(size: 15, weight: .bold))
-                    .underline()
-                    .foregroundColor(BrandColor.accent)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
+            ownAntenna
+            map
         }
         .padding(.horizontal, 16)
         .padding(.top, 16)
@@ -132,18 +86,17 @@ private struct BrandAntennaIntro: View {
     /// Whether a nearby Meshmo lends us its antenna (BrandRelay).
     private var status: some View {
         let nearby = relay.nearby
-        return HStack(alignment: .top, spacing: 12) {
-            Image(systemName: nearby == nil ? "antenna.radiowaves.left.and.right.slash" : "antenna.radiowaves.left.and.right")
-                .font(.brand(size: 20, weight: .semibold))
-                .foregroundColor(nearby == nil ? BrandColor.muted : BrandColor.ink)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(nearby == nil ? BrandColor.field : BrandColor.apricot))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
+        return HStack(spacing: 12) {
+            BrandRoomDisc(
+                paper: .apricot,
+                systemName: nearby == nil ? "antenna.radiowaves.left.and.right.slash" : "antenna.radiowaves.left.and.right",
+                size: 46,
+                dimmed: nearby == nil
+            )
+            VStack(alignment: .leading, spacing: 3) {
                 Text(nearby == nil ? "brand.antenna.none_title" : "brand.antenna.nearby_title", tableName: "Brand")
                     .font(.brand(size: 17, weight: .heavy))
                     .foregroundColor(BrandColor.text)
-                    .fixedSize(horizontal: false, vertical: true)
                 Group {
                     if let nearby {
                         Text(verbatim: String.brandFormat("brand.antenna.nearby_body", BrandRelayText.distance(nearby)))
@@ -153,38 +106,97 @@ private struct BrandAntennaIntro: View {
                 }
                 .font(.brand(size: 14))
                 .foregroundColor(BrandSettingsStyle.muted)
-                .fixedSize(horizontal: false, vertical: true)
             }
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 16).fill(BrandSettingsStyle.card(colorScheme)))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(BrandSettingsStyle.line, lineWidth: 1))
+        .padding(.horizontal, 4)
         .accessibilityElement(children: .combine)
     }
 
-    private func way(_ number: Int, _ title: LocalizedStringKey, _ body: LocalizedStringKey) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text(verbatim: "\(number)")
-                .font(.brand(size: 15, weight: .heavy))
-                .foregroundColor(BrandColor.apricot)
-                .frame(width: 30, height: 30)
-                .background(Circle().fill(BrandColor.forest))
+    private var ownAntenna: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Image(colorScheme == .dark ? "passmot_antenne_kit_dark" : "passmot_antenne_kit")
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: 280)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity)
+                .background(RoundedRectangle(cornerRadius: 12).fill(colorScheme == .dark ? BrandColor.field : BrandColor.pale))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title, tableName: "Brand")
-                    .font(.brand(size: 16, weight: .bold))
-                    .foregroundColor(BrandColor.text)
-                Text(body, tableName: "Brand")
-                    .font(.brand(size: 14))
-                    .foregroundColor(BrandSettingsStyle.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+            Text("brand.antenna.own_title", tableName: "Brand")
+                .font(.brand(size: 22, weight: .heavy))
+                .foregroundColor(BrandColor.title)
+                .padding(.top, 14)
+                .accessibilityAddTraits(.isHeader)
+            Text("brand.antenna.own_body", tableName: "Brand")
+                .font(.brand(size: 15))
+                .foregroundColor(BrandSettingsStyle.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+            BrandAntennaGuideLink(url: BrandAntennaRules.orderURL) {
+                Text("brand.antenna.order", tableName: "Brand")
+                    .font(.brand(size: 17, weight: .bold))
+                    .foregroundColor(BrandColor.ivory)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(BrandColor.forest))
+                    .contentShape(Rectangle())
             }
-            Spacer(minLength: 0)
+            .padding(.top, 16)
+            Button(action: onFind) {
+                Text("brand.antenna.have_one", tableName: "Brand")
+                    .font(.brand(size: 16, weight: .bold))
+                    .foregroundColor(BrandColor.accent)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .accessibilityElement(children: .combine)
+        .padding([.horizontal, .top], 14)
+        .padding(.bottom, 6)
+        .background(RoundedRectangle(cornerRadius: 18).fill(BrandSettingsStyle.card(colorScheme)))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(BrandSettingsStyle.line, lineWidth: 1))
+    }
+
+    /// The community map. The picture is a drawing: its dots are not real antennas.
+    private var map: some View {
+        BrandAntennaGuideLink(url: BrandAntennaRules.mapURL) {
+            VStack(spacing: 0) {
+                Color.clear
+                    .frame(height: 96)
+                    .overlay(
+                        Image(colorScheme == .dark ? "passmot_antenne_carte_dark" : "passmot_antenne_carte")
+                            .resizable()
+                            .scaledToFill()
+                    )
+                    .clipped()
+                    .accessibilityHidden(true)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("brand.antenna.map", tableName: "Brand")
+                            .font(.brand(size: 16, weight: .bold))
+                            .foregroundColor(BrandColor.accent)
+                        Text("brand.antenna.map_body", tableName: "Brand")
+                            .font(.brand(size: 14))
+                            .foregroundColor(BrandSettingsStyle.muted)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.brand(size: 13, weight: .bold))
+                        .foregroundColor(BrandSettingsStyle.muted)
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+            }
+            .background(BrandSettingsStyle.card(colorScheme))
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(BrandSettingsStyle.line, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
     }
 }
 
@@ -206,7 +218,7 @@ final class BrandAntennaScanner: ObservableObject {
         antenna.start()
         antenna.startScanning { [weak self] id, name, rssi in
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.seen(Found(id: id, name: BrandAntennaRules.displayName(name, identifier: id), rssi: rssi)) }
+                MainActor.assumeIsolated { self?.seen(id: id, name: name, rssi: rssi) }
             }
         }
     }
@@ -215,9 +227,10 @@ final class BrandAntennaScanner: ObservableObject {
         BrandMesh.shared.antenna.stopScanning()
     }
 
-    private func seen(_ antenna: Found) {
-        found.removeAll { $0.id == antenna.id }
-        found.append(antenna)
+    private func seen(id: UUID, name: String?, rssi: Int) {
+        found.removeAll { $0.id == id }
+        guard !BrandAntennaRules.isOtherDevice(name: name) else { return }
+        found.append(Found(id: id, name: BrandAntennaRules.displayName(name, identifier: id), rssi: rssi))
         found.sort { $0.rssi > $1.rssi }
     }
 }

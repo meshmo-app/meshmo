@@ -13,19 +13,16 @@ states the mockup does not draw (pairing in progress, errors, confirmation, QR p
 | `brand_antenna_home_linked` | Antenne reliée · longue portée | Antenna linked · long range | Home, card "Connexion de proximité" | mockup |
 | `brand_antenna_title` | Antenne | Antenna | Sheet title, settings row, home card button | mockup |
 | `brand_antenna_settings_hint` | Un petit boîtier radio pour parler plus loin, sans Internet. | A small radio box to talk farther, without the internet. | Settings, row "Antenne" | added |
-| `brand_antenna_none_title` | Pas d’antenne Reticulum à proximité | No Reticulum antenna nearby | First time, status card (docs/ANTENNA-RELAY.md) | mockup |
-| `brand_antenna_none_body` | Meshmo cherche en Bluetooth les Meshmo autour de toi qui ont une antenne Reticulum. Dès qu’il en trouve une, Plus loin s’ouvre tout seul. | Meshmo looks over Bluetooth for Meshmo users around you who have a Reticulum antenna. As soon as it finds one, Further opens by itself. | First time, status card | mockup |
-| `brand_antenna_nearby_title` | Antenne Reticulum à proximité | Reticulum antenna nearby | First time, status card, a nearby antenna in use | added |
-| `brand_antenna_nearby_body` | Tes messages Plus loin passent par l’antenne d’un Meshmo, %1$s. Tes messages privés restent chiffrés et cette personne ne peut pas les lire. | Your Further messages go through a Meshmo user’s antenna, %1$s. Your private messages stay encrypted: that person cannot read them. | First time, status card | added |
-| `brand_antenna_ways_title` | Deux façons de rejoindre Reticulum | Two ways to join Reticulum | First time | mockup |
-| `brand_antenna_way_neighbor` | Croiser quelqu’un qui a une antenne | Meet someone who has an antenna | First time, way 1 | mockup |
-| `brand_antenna_way_neighbor_body` | Tes messages passent par son antenne, sur le réseau Reticulum. Plus tu es près, mieux ça passe. Tes messages privés restent chiffrés et cette personne ne peut pas les lire. | Your messages go through their antenna, on the Reticulum network. The closer you are, the better it works. Your private messages stay encrypted: that person cannot read them. | First time, way 1 | mockup |
-| `brand_antenna_way_own` | Avoir la tienne | Get your own | First time, way 2 | mockup |
-| `brand_antenna_way_own_body` | Un petit boîtier radio LoRa, relié en Bluetooth, qui rejoint le réseau Reticulum. Il porte tes messages à plusieurs kilomètres, sans Internet. | A small LoRa radio box, linked over Bluetooth, that joins the Reticulum network. It carries your messages several kilometers, without the Internet. | First time, way 2 | mockup |
-| `brand_antenna_map` | Carte des antennes Reticulum | Map of Reticulum antennas | First time, link to rmap.world | mockup |
-| `brand_antenna_map_body` | Tenue par la communauté. Celles réglées sur 869,525 MHz, comme Meshmo, relaient tes messages. | Kept by the community. Those set to 869.525 MHz, like Meshmo, relay your messages. | First time, link to rmap.world | mockup |
-| `brand_antenna_find` | Chercher mon antenne | Find my antenna | First time, button | mockup |
-| `brand_antenna_which` | Quelle antenne choisir ? | Which antenna should I get? | First time, link to the guide | mockup |
+| `brand_antenna_none_title` | Pas d’antenne à proximité | No antenna nearby | First time, status | mockup 2026-12 |
+| `brand_antenna_none_body` | Dès qu’un Meshmo autour de toi en a une, « Plus loin » s’ouvre tout seul. | As soon as a Meshmo user around you has one, “Farther away” opens by itself. | First time, status | mockup 2026-12 |
+| `brand_antenna_nearby_title` | Antenne à proximité | Antenna nearby | First time, status, a nearby antenna in use | mockup 2026-12 |
+| `brand_antenna_nearby_body` | Tes messages « Plus loin » passent par l’antenne d’un Meshmo, %1$s. Tes messages privés restent chiffrés et cette personne ne peut pas les lire. | Your “Farther away” messages go through a Meshmo user’s antenna, %1$s. Your private messages stay encrypted: that person cannot read them. | First time, status | mockup 2026-12 |
+| `brand_antenna_own_title` | Ta propre antenne | Your own antenna | First time, card title | mockup 2026-12 |
+| `brand_antenna_own_body` | Un petit boîtier radio relié à ton téléphone. Tes messages peuvent faire plusieurs kilomètres, sans Internet. | A small radio box linked to your phone. Your messages can travel several kilometers, without the Internet. | First time, card | mockup 2026-12 |
+| `brand_antenna_order` | Commander une antenne | Order an antenna | First time, main button, opens the site | mockup 2026-12 |
+| `brand_antenna_have_one` | J’en ai une, la relier | I have one, link it | First time, second button, opens the link page | mockup 2026-12 |
+| `brand_antenna_map` | Carte des antennes | Antenna map | First time, map card, opens rmap.world | mockup 2026-12 |
+| `brand_antenna_map_body` | Tenue par la communauté. Seules celles qui ont tous les réglages radio de Meshmo peuvent relayer tes messages. | Kept by the community. Only those with all of Meshmo’s radio settings can relay your messages. | First time, link to rmap.world | mockup |
 | `brand_antenna_link_title` | Relier une antenne | Link an antenna | Link page, title | mockup |
 | `brand_antenna_link_intro` | Allume ton antenne et garde-la près du téléphone. | Turn on your antenna and keep it close to your phone. | Link page | mockup |
 | `brand_antenna_found` | Antennes trouvées | Antennas found | Link page, section | mockup |
@@ -115,7 +112,8 @@ The row and the room also reuse `brand_antenna_title` (Antenne, right label of t
 | `brand_diagnostic_settings` | Ouvrir les réglages | Link page, next to "Activer" |
 | `brand_settings_back`, `brand_settings_close` | Retour, Fermer | Screen reader labels of the header buttons |
 
-The guide link ("Quelle antenne choisir ?", "Voir le guide") opens `https://meshmo.app/antennes/`.
+"Voir le guide" opens `https://meshmo.app/antennes/` (`/en/antennas/` in English). "Commander une
+antenne" opens the hardware part of the same page, `#materiel`, until the site has a shop page.
 
 ## Security fixes (2026-12-10)
 

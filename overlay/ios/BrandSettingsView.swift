@@ -683,6 +683,7 @@ enum BrandSite {
     static let contactURL = URL(string: "mailto:contact@meshmo.app")!
     private static var isFrench: Bool { Locale.preferredLanguages.first?.hasPrefix("fr") ?? false }
     static var helpPath: String { isFrench ? "/aide/" : "/en/help/" }
+    static var antennasPath: String { isFrench ? "/antennes/" : "/en/antennas/" }
     static var termsPath: String { isFrench ? "/conditions/" : "/en/terms/" }
     static func url(_ path: String) -> URL { URL(string: origin + path)! }
 }

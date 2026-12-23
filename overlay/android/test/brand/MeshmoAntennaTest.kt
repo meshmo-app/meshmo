@@ -41,6 +41,18 @@ class MeshmoAntennaTest {
     }
 
     @Test
+    fun `a sensor with the UART service and its own name is not an antenna`() {
+        val uart = listOf(MeshmoAntennaRules.UART_SERVICE)
+        assertFalse(MeshmoAntennaRules.isAntenna("Ruuvi 09A1", uart))
+        assertTrue(MeshmoAntennaRules.isAntenna("RNode 3F2A", uart))
+        assertTrue(MeshmoAntennaRules.isAntenna(" ", uart))
+        assertTrue(MeshmoAntennaRules.isOtherDevice("Ruuvi 09A1"))
+        assertFalse(MeshmoAntennaRules.isOtherDevice("RNode 3F2A"))
+        assertFalse(MeshmoAntennaRules.isOtherDevice(null))
+        assertFalse(MeshmoAntennaRules.isOtherDevice(" "))
+    }
+
+    @Test
     fun `an antenna without a name is shown with the end of its address`() {
         assertEquals("RNode 3F2A", MeshmoAntennaRules.displayName("RNode 3F2A", "AA:BB:CC:DD:EE:FF"))
         assertEquals("RNode EEFF", MeshmoAntennaRules.displayName(null, "AA:BB:CC:DD:EE:FF"))

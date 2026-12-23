@@ -11,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,13 +29,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,10 +60,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -85,6 +88,7 @@ import com.bitchat.android.ui.ScannerView
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
+import java.util.Locale
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -92,7 +96,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
-private const val ANTENNA_GUIDE_URL = "https://meshmo.app/antennes/"
+private fun antennaGuideUrl(): String =
+    "https://$ANTENNA_GUIDE_HOST" + if (Locale.getDefault().language == "fr") "/antennes/" else "/en/antennas/"
+/** Where an antenna is ordered: the hardware part of the guide until the site has a shop page. */
+private fun antennaOrderUrl(): String = antennaGuideUrl() + "#materiel"
 private const val ANTENNA_GUIDE_HOST = "meshmo.app"
 /** Community map of Reticulum interfaces (rmap.world), LoRa antennas included. */
 private const val ANTENNA_MAP_URL = "https://rmap.world/"
@@ -164,110 +171,109 @@ fun BrandAntennaSheet(viewModel: ChatViewModel, onDismiss: () -> Unit) {
 
 @Composable
 private fun AntennaIntro(dark: Boolean, onFind: () -> Unit) {
-    var showGuide by remember { mutableStateOf(false) }
-    if (showGuide) AntennaGuidePage(onDismiss = { showGuide = false })
     val uriHandler = LocalUriHandler.current
     val nearby by MeshmoRelay.nearby.collectAsStateWithLifecycle()
+    // Ordering and the community map need scripts, which the guide page keeps off: browser.
+    val open: (String) -> Unit = { url -> runCatching { uriHandler.openUri(url) } }
     AntennaNearbyStatus(nearby, dark)
-    Text(
-        text = stringResource(R.string.brand_antenna_ways_title),
-        fontSize = 22.sp,
-        lineHeight = 26.sp,
-        fontWeight = FontWeight.ExtraBold,
-        color = if (dark) BrandPalette.Apricot else SettingsForest,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp).semantics { heading() },
-    )
-    SettingsCard(dark, Modifier.padding(top = 12.dp)) {
-        AntennaWay(1, stringResource(R.string.brand_antenna_way_neighbor), stringResource(R.string.brand_antenna_way_neighbor_body), dark)
-        SettingsDivider()
-        AntennaWay(2, stringResource(R.string.brand_antenna_way_own), stringResource(R.string.brand_antenna_way_own_body), dark)
-        SettingsDivider()
-        Row(
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                // The community map needs JavaScript: it opens in the browser.
-                .clickable { runCatching { uriHandler.openUri(ANTENNA_MAP_URL) } }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            Icon(Icons.Outlined.Map, contentDescription = null, tint = SettingsForest, modifier = Modifier.size(30.dp).padding(4.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(stringResource(R.string.brand_antenna_map), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SettingsForest)
-                SettingsNote(stringResource(R.string.brand_antenna_map_body))
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = SettingsMuted,
-                modifier = Modifier.padding(top = 4.dp))
-        }
-    }
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AntennaButton(
-            text = stringResource(R.string.brand_antenna_find),
-            dark = dark,
-            onClick = onFind,
-            modifier = Modifier.fillMaxWidth().height(54.dp),
-            large = true,
-        )
-        AntennaLinkButton(stringResource(R.string.brand_antenna_which), Modifier.fillMaxWidth()) {
-            showGuide = true
-        }
-    }
+    OwnAntennaCard(dark, onOrder = { open(antennaOrderUrl()) }, onFind = onFind)
+    AntennaMapCard(dark, onOpen = { open(ANTENNA_MAP_URL) })
 }
 
 /** Whether a nearby Meshmo lends us its antenna (MeshmoRelay). */
 @Composable
 private fun AntennaNearbyStatus(nearby: MeshmoRelay.Nearby?, dark: Boolean) {
-    SettingsCard(dark, Modifier.padding(top = 8.dp)) {
-        Row(
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(14.dp).semantics(mergeDescendants = true) {},
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(
-                        if (nearby != null) BrandPalette.Apricot
-                        else if (dark) MaterialTheme.colorScheme.surfaceVariant else BrandPalette.Sand,
-                        CircleShape,
-                    ),
-            ) {
-                Icon(brandAntennaIcon(), contentDescription = null, modifier = Modifier.size(22.dp),
-                    tint = if (nearby != null) BrandPalette.Ink else SettingsMuted)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = stringResource(if (nearby != null) R.string.brand_antenna_nearby_title else R.string.brand_antenna_none_title),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
-                )
-                Text(
-                    text = if (nearby != null) stringResource(R.string.brand_antenna_nearby_body, brandRelayDistance(nearby))
-                        else stringResource(R.string.brand_antenna_none_body),
-                    fontSize = 14.sp,
-                    lineHeight = 19.sp,
-                    color = SettingsMuted,
-                )
-            }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp).semantics(mergeDescendants = true) {},
+    ) {
+        BrandRoomDisc(BrandRoomPaper.APRICOT, brandAntennaIcon(), size = 46.dp, dimmed = nearby == null)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = stringResource(if (nearby != null) R.string.brand_antenna_nearby_title else R.string.brand_antenna_none_title),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
+            )
+            Text(
+                text = if (nearby != null) stringResource(R.string.brand_antenna_nearby_body, brandRelayDistance(nearby))
+                    else stringResource(R.string.brand_antenna_none_body),
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                color = SettingsMuted,
+            )
         }
     }
 }
 
 @Composable
-private fun AntennaWay(number: Int, title: String, body: String, dark: Boolean) {
-    Row(
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp).semantics(mergeDescendants = true) {},
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(30.dp).background(BrandPalette.Forest, CircleShape)) {
-            Text(number.toString(), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = BrandPalette.Apricot)
+private fun OwnAntennaCard(dark: Boolean, onOrder: () -> Unit, onFind: () -> Unit) {
+    SettingsCard(dark, Modifier.padding(top = 4.dp)) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(if (dark) MaterialTheme.colorScheme.surfaceVariant else BrandPalette.Pale, RoundedCornerShape(12.dp))
+                    .padding(vertical = 10.dp),
+            ) {
+                Image(
+                    painter = painterResource(if (dark) R.drawable.passmot_antenne_kit_dark else R.drawable.passmot_antenne_kit),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.widthIn(max = 280.dp).fillMaxWidth(),
+                )
+            }
+            Text(
+                text = stringResource(R.string.brand_antenna_own_title),
+                fontSize = 22.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (dark) BrandPalette.Apricot else SettingsForest,
+                modifier = Modifier.padding(top = 14.dp).semantics { heading() },
+            )
+            Text(
+                text = stringResource(R.string.brand_antenna_own_body),
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                color = SettingsMuted,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            AntennaButton(
+                text = stringResource(R.string.brand_antenna_order),
+                dark = dark,
+                onClick = onOrder,
+                modifier = Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 54.dp),
+                large = true,
+            )
+            AntennaLinkButton(stringResource(R.string.brand_antenna_have_one), Modifier.fillMaxWidth().padding(top = 4.dp), onFind)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            SettingsTitle(title, dark)
-            Text(body, fontSize = 14.sp, lineHeight = 19.sp, color = SettingsMuted)
+    }
+}
+
+/** The community map. The picture is a drawing: its dots are not real antennas. */
+@Composable
+private fun AntennaMapCard(dark: Boolean, onOpen: () -> Unit) {
+    SettingsCard(dark, Modifier.padding(top = 16.dp)) {
+        Column(Modifier.clickable(onClick = onOpen)) {
+            Image(
+                painter = painterResource(if (dark) R.drawable.passmot_antenne_carte_dark else R.drawable.passmot_antenne_carte),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(96.dp),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(stringResource(R.string.brand_antenna_map), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SettingsForest)
+                    SettingsNote(stringResource(R.string.brand_antenna_map_body))
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = SettingsMuted)
+            }
         }
     }
 }
@@ -910,7 +916,7 @@ private fun AntennaGuidePage(onDismiss: () -> Unit) {
                     Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.brand_antenna_guide_close))
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { runCatching { uriHandler.openUri(ANTENNA_GUIDE_URL) } }) {
+                TextButton(onClick = { runCatching { uriHandler.openUri(antennaGuideUrl()) } }) {
                     Text(stringResource(R.string.brand_antenna_guide_browser), fontWeight = FontWeight.Bold)
                 }
             }
@@ -927,7 +933,7 @@ private fun AntennaGuidePage(onDismiss: () -> Unit) {
                                 return true
                             }
                         }
-                        loadUrl(ANTENNA_GUIDE_URL)
+                        loadUrl(antennaGuideUrl())
                     }
                 },
             )

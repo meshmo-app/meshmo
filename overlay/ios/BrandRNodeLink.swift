@@ -39,6 +39,8 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
     /// Antennas seen while scanning: identifier, advertised name and signal strength (dBm).
     /// Set and called on the link queue only.
     private var onDiscover: (@Sendable (UUID, String?, Int) -> Void)?
+    /// Devices reported during this scan before they had given a name.
+    private var reportedUnnamed: Set<UUID> = []
     /// Waits between 2 failed connections, doubled each time up to a minute.
     private var retryDelay = BrandRNodeLink.firstRetryDelay
     private var retryScheduled = false
@@ -79,10 +81,12 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Reports each antenna seen, on the link queue, until `stopScanning`.
+    /// Reports each antenna seen, on the link queue, until `stopScanning`. A device reported
+    /// without a name is reported once more if its name turns out not to be an RNode's.
     func startScanning(onDiscover: @escaping @Sendable (UUID, String?, Int) -> Void) {
         queue.async { [self] in
             self.onDiscover = onDiscover
+            reportedUnnamed.removeAll()
             wantsScan = true
             if central?.state == .poweredOn { scan() }
         }
@@ -193,8 +197,13 @@ extension BrandRNodeLink: CBCentralManagerDelegate {
                         advertisementData: [String: Any], rssi: NSNumber) {
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
         let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
-        guard BrandAntennaRules.isAntenna(name: name, services: services) else { return }
-        onDiscover?(peripheral.identifier, name, rssi.intValue)
+        let id = peripheral.identifier
+        if BrandAntennaRules.isAntenna(name: name, services: services) {
+            if name?.trimmingCharacters(in: .whitespaces).isEmpty ?? true { reportedUnnamed.insert(id) }
+        } else {
+            guard BrandAntennaRules.isOtherDevice(name: name), reportedUnnamed.remove(id) != nil else { return }
+        }
+        onDiscover?(id, name, rssi.intValue)
     }
 
     func centralManager(_ central: CBCentralManager, willRestoreState state: [String: Any]) {

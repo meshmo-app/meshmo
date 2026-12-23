@@ -684,6 +684,12 @@ final class BrandAntennaTests: XCTestCase {
         XCTAssertTrue(BrandAntennaRules.isAntenna(name: "RNode 3F2A", services: []))
         XCTAssertTrue(BrandAntennaRules.isAntenna(name: nil, services: [BrandRNodeLink.service]))
         XCTAssertFalse(BrandAntennaRules.isAntenna(name: "Headphones", services: []))
+        XCTAssertFalse(BrandAntennaRules.isAntenna(name: "Ruuvi 09A1", services: [BrandRNodeLink.service]))
+        XCTAssertTrue(BrandAntennaRules.isAntenna(name: "RNode 3F2A", services: [BrandRNodeLink.service]))
+        XCTAssertTrue(BrandAntennaRules.isOtherDevice(name: "Ruuvi 09A1"))
+        XCTAssertFalse(BrandAntennaRules.isOtherDevice(name: "RNode 3F2A"))
+        XCTAssertFalse(BrandAntennaRules.isOtherDevice(name: nil))
+        XCTAssertFalse(BrandAntennaRules.isOtherDevice(name: " "))
         let uuid = UUID(uuidString: "00000000-0000-0000-0000-00000000ABCD")!
         XCTAssertEqual(BrandAntennaRules.displayName("  RNode 91C0 ", identifier: uuid), "RNode 91C0")
         XCTAssertEqual(BrandAntennaRules.displayName(" ", identifier: uuid), "RNode ABCD")

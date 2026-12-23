@@ -8,7 +8,9 @@ enum BrandAntennaRules {
     static let nearRSSI = -65
     /// How long "searching" is shown before the antenna counts as out of range.
     static let searchGrace: TimeInterval = 45
-    static let guideURL = BrandSite.url("/antennes/")
+    static let guideURL = BrandSite.url(BrandSite.antennasPath)
+    /// Where an antenna is ordered: the hardware part of the guide until the site has a shop page.
+    static let orderURL = BrandSite.url(BrandSite.antennasPath + "#materiel")
     /// Community map of Reticulum interfaces (rmap.world), LoRa antennas included.
     static let mapURL = URL(string: "https://rmap.world/")!
     /// The radio state brand_rnode.py reports once the antenna has confirmed its settings.
@@ -17,9 +19,17 @@ enum BrandAntennaRules {
     enum Proximity: Equatable { case near, far }
     enum LinkState: Equatable { case linked, searching, outOfRange, bluetoothUnavailable }
 
-    /// True for an advertisement that can be an RNode: its UART service or its name.
+    /// True for an advertisement that can be an RNode: its name, or its UART service while the
+    /// name is still unknown. Sensors such as Ruuvi tags advertise the same service.
     static func isAntenna(name: String?, services: [CBUUID]) -> Bool {
-        services.contains(BrandRNodeLink.service) || name?.hasPrefix(namePrefix) == true
+        name?.trimmingCharacters(in: .whitespaces).hasPrefix(namePrefix) == true
+            || (services.contains(BrandRNodeLink.service) && !isOtherDevice(name: name))
+    }
+
+    /// True once a device has given a name that is not an RNode's.
+    static func isOtherDevice(name: String?) -> Bool {
+        guard let name = name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return false }
+        return !name.hasPrefix(namePrefix)
     }
 
     /// 127 dBm means the system had no reading.

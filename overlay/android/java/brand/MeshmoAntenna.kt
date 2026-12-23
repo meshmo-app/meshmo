@@ -16,9 +16,16 @@ object MeshmoAntennaRules {
     enum class Proximity { NEAR, FAR }
     enum class LinkState { LINKED, SEARCHING, OUT_OF_RANGE, BLUETOOTH_UNAVAILABLE }
 
-    /** True for an advertisement that can be an RNode: its UART service or its name. */
+    /**
+     * True for an advertisement that can be an RNode: its name, or its UART service while the
+     * name is still unknown. Sensors such as Ruuvi tags advertise the same service.
+     */
     fun isAntenna(name: String?, services: Collection<UUID>): Boolean =
-        UART_SERVICE in services || name?.startsWith(NAME_PREFIX) == true
+        name?.trim()?.startsWith(NAME_PREFIX) == true || (UART_SERVICE in services && !isOtherDevice(name))
+
+    /** True once a device has given a name that is not an RNode's. */
+    fun isOtherDevice(name: String?): Boolean =
+        !name.isNullOrBlank() && !name.trim().startsWith(NAME_PREFIX)
 
     fun proximity(rssi: Int): Proximity = if (rssi >= NEAR_RSSI_DBM) Proximity.NEAR else Proximity.FAR
 
