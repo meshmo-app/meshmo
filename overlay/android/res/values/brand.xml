@@ -343,11 +343,11 @@
     <string name="brand_scan_scan_me">Scan me with Meshmo</string>
     <string name="brand_scan_start">Scan a code</string>
     <string name="brand_scan_show">Show my code</string>
-    <string name="brand_scan_aim_hint">Keep it in the frame, it reads by itself.</string>
+    <string name="brand_scan_aim_hint">Keep it in the frame. It scans automatically.</string>
     <string name="brand_scan_aim">Point at the other phone’s code</string>
     <string name="brand_scan_not_in_range">This person is not in Bluetooth range. Move closer, then scan again.</string>
     <string name="brand_scan_unknown">This is not a Meshmo or bitchat code.</string>
-    <string name="brand_scan_their_turn">%1$s’s code is read. Now show them your code.</string>
+    <string name="brand_scan_their_turn">You scanned %1$s’s code. Now show them yours.</string>
     <string name="brand_scan_my_turn">%1$s just scanned you. Now scan their code.</string>
     <string name="brand_scan_open">Open the conversation</string>
     <string name="brand_location_decline">No thanks</string>

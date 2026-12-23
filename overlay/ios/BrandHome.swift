@@ -438,7 +438,7 @@ struct BrandHomeView: View {
         Self.areaLevels.compactMap { level in locationChannelsModel.availableChannels.first { $0.level == level } }
     }
 
-    /// Public rooms. "Around me" (Bluetooth mesh) and "Further" (antenna) are listed like
+    /// Public rooms. "Around me" (Bluetooth mesh) and "Farther away" (antenna) are listed like
     /// conversations; the Internet rooms of the area are tiles, with "Elsewhere" for the room
     /// selector; then a place opened from there and bitchat's bookmarks as favorites.
     private var rooms: some View {
@@ -753,7 +753,6 @@ struct BrandHomeView: View {
         }
         .buttonStyle(.plain)
     }
-
 
     private var empty: some View {
         VStack(spacing: 12) {

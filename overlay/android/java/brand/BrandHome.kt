@@ -487,7 +487,7 @@ private val HomeAreaLevels = listOf(
 )
 
 /**
- * Public rooms. "Around me" (Bluetooth mesh) and "Further" (antenna) are listed like
+ * Public rooms. "Around me" (Bluetooth mesh) and "Farther away" (antenna) are listed like
  * conversations; the Internet rooms of the area are tiles, with "Elsewhere" for the room
  * selector; then a place opened from there and bitchat's bookmarks as favorites.
  */
