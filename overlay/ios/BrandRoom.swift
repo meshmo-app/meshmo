@@ -103,6 +103,20 @@ enum BrandRoomCodec {
     }
 }
 
+/// A reply belongs to the submitted edit, even if the user types the same text again.
+@MainActor
+final class BrandRoomDraft: ObservableObject {
+    @Published var text = "" { didSet { revision &+= 1 } }
+    private var revision = 0
+
+    func send(to room: BrandRoom, nickname: String, online: Bool, addressReady: Bool) {
+        _ = room.send(text, nickname: nickname, online: online, addressReady: addressReady) { [weak self, revision] in
+            guard let self, self.revision == revision else { return }
+            self.text = ""
+        }
+    }
+}
+
 /// The public antenna room: reception rules, sending rules and the room's own block list.
 /// Nothing is stored but the blocked keys (Keychain, removed by the panic wipe): the room
 /// keeps what arrived while the app was listening.
@@ -149,7 +163,7 @@ final class BrandRoom: ObservableObject {
     private var seenSet: Set<String> = []
     private var authorTimes: [Data: [Date]] = [:]
     private var roomTimes: [Date] = []
-    private var pending: BrandRoomMessage?
+    private var pending: (message: BrandRoomMessage, onAccepted: (() -> Void)?)?
 
     init(sendPacket: @escaping (Data) -> Void = { BrandPythonRuntime.shared.send(["cmd": "room_send", "data": $0.hexEncodedString()]) }) {
         self.sendPacket = sendPacket
@@ -270,9 +284,9 @@ final class BrandRoom: ObservableObject {
         return true
     }
 
-    /// Hands our text to the antenna if the rules allow it; `.ready` means it left for the
-    /// antenna, and the message shows once the antenna has taken it (`sent(_:)`).
-    func send(_ text: String, nickname: String, online: Bool, addressReady: Bool, now: Date = Date()) -> Gate {
+    /// The gate only checks eligibility. Wait for sent(true) before clearing the composer.
+    func send(_ text: String, nickname: String, online: Bool, addressReady: Bool,
+              now: Date = Date(), onAccepted: (() -> Void)? = nil) -> Gate {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let gate = Self.gate(trimmed, online: online, addressReady: addressReady && identity != nil,
                              sinceLastSend: lastSent.map { now.timeIntervalSince($0) })
@@ -295,9 +309,10 @@ final class BrandRoom: ObservableObject {
         notice = nil
         sending = true
         remember(id.uuidString)
-        pending = BrandRoomMessage(id: id.uuidString, timestamp: now, publicKey: publicKey,
-                                   nickname: String(decoding: BrandRoomCodec.nicknameBytes(nickname), as: UTF8.self),
-                                   text: trimmed, isMine: true)
+        let message = BrandRoomMessage(id: id.uuidString, timestamp: now, publicKey: publicKey,
+                                       nickname: String(decoding: BrandRoomCodec.nicknameBytes(nickname), as: UTF8.self),
+                                       text: trimmed, isMine: true)
+        pending = (message, onAccepted)
         sendPacket(data)
         return gate
     }
@@ -305,11 +320,12 @@ final class BrandRoom: ObservableObject {
     /// The antenna's answer to the last `send`.
     func sent(_ ok: Bool, now: Date = Date()) {
         sending = false
-        guard let message = pending else { return }
+        guard let (message, onAccepted) = pending else { return }
         pending = nil
         if ok {
             lastSent = now
             show(message)
+            onAccepted?()
         } else {
             notice = .failed
         }

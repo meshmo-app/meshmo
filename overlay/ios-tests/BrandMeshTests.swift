@@ -979,6 +979,37 @@ final class BrandRoomTests: XCTestCase {
                                    now: now.addingTimeInterval(60)))
     }
 
+    func testDraftWaitsForAcceptanceAndSurvivesFailure() {
+        let room = BrandRoom(sendPacket: { _ in })
+        room.identity = identity
+        let draft = BrandRoomDraft()
+        draft.text = " salut "
+        draft.send(to: room, nickname: "Léa", online: true, addressReady: true)
+        XCTAssertTrue(room.sending)
+        XCTAssertEqual(draft.text, " salut ")
+        room.sent(false)
+        XCTAssertEqual(draft.text, " salut ")
+        draft.send(to: room, nickname: "Léa", online: true, addressReady: true)
+        room.sent(true)
+        XCTAssertEqual(draft.text, "")
+        XCTAssertEqual(room.messages.map(\.text), ["salut"])
+    }
+
+    func testAcceptanceKeepsNewEditsEvenWhenTextMatchesAgain() {
+        for next in ["encore", "salut"] {
+            let room = BrandRoom(sendPacket: { _ in })
+            room.identity = identity
+            let draft = BrandRoomDraft()
+            draft.text = "salut"
+            draft.send(to: room, nickname: "Léa", online: true, addressReady: true)
+            draft.text = ""
+            draft.text = next
+            room.sent(true)
+            XCTAssertEqual(draft.text, next)
+            XCTAssertEqual(room.messages.map(\.text), ["salut"])
+        }
+    }
+
     func testSendingRules() throws {
         var sent: [Data] = []
         let room = BrandRoom(sendPacket: { sent.append($0) })
