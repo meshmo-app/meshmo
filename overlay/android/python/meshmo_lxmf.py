@@ -451,44 +451,51 @@ class Peer:
         wire_fields(message_id)  # Validates the id before anything is queued.
         self.outbox.submit(self._resolve_and_send, bytes.fromhex(address), text, message_id)
 
+    def _wait_for_stamp(self, message_id):
+        deadline = time.monotonic() + STAMP_WAIT_S
+        while not self.stamp_ready():
+            if self.stopped.is_set() or not self.callback.pending(message_id):
+                return False
+            if time.monotonic() > deadline:
+                self.callback.delivery(message_id, False)
+                return False
+            time.sleep(STAMP_POLL_S)
+        return True
+
+    def _resolve_identity(self, destination_hash, message_id):
+        """Return the identity or stop on cancellation or timeout. Only a timeout reports failure."""
+        deadline = time.monotonic() + SEND_TIMEOUT_S
+        next_request = 0
+        interval = PATH_REQUEST_FIRST_WAIT_S
+        while True:
+            if self.stopped.is_set() or not self.callback.pending(message_id):
+                return None
+            identity = RNS.Identity.recall(destination_hash)
+            if identity:
+                return identity
+            now = time.monotonic()
+            if now > deadline:
+                self.callback.delivery(message_id, False)
+                return None
+            if now >= next_request:
+                RNS.Transport.request_path(destination_hash)
+                next_request = now + interval
+                interval = min(interval * 2, PATH_REQUEST_MAX_WAIT_S)
+            time.sleep(PATH_POLL_S)
+
     def _resolve_and_send(self, destination_hash, text, message_id):
         try:
-            stamp_deadline = time.monotonic() + STAMP_WAIT_S
-            while not self.stamp_ready():
-                if self.stopped.is_set() or not self.callback.pending(message_id):
-                    return
-                if time.monotonic() > stamp_deadline:
-                    self.callback.delivery(message_id, False)
-                    return
-                time.sleep(STAMP_POLL_S)
-            deadline = time.monotonic() + SEND_TIMEOUT_S
-            next_request = 0
-            interval = PATH_REQUEST_FIRST_WAIT_S
-            while True:
-                if self.stopped.is_set() or not self.callback.pending(message_id):
-                    return
-                identity = RNS.Identity.recall(destination_hash)
-                if identity and RNS.Transport.has_path(destination_hash):
-                    # One packet without a link costs the least airtime; longer messages
-                    # need a link.
-                    method = (LXMF.LXMessage.OPPORTUNISTIC if fits_one_packet(text, wire_fields(message_id))
-                              else LXMF.LXMessage.DIRECT)
-                    break
-                if identity:
-                    # Known through the address exchange (or an old announce) without a
-                    # path: one opportunistic packet needs none, and LXMF asks for a path
-                    # if it fails. Longer messages fall back to a link.
-                    method = LXMF.LXMessage.OPPORTUNISTIC
-                    break
-                now = time.monotonic()
-                if now > deadline:
-                    self.callback.delivery(message_id, False)
-                    return
-                if now >= next_request:
-                    RNS.Transport.request_path(destination_hash)
-                    next_request = now + interval
-                    interval = min(interval * 2, PATH_REQUEST_MAX_WAIT_S)
-                time.sleep(PATH_POLL_S)
+            if not self._wait_for_stamp(message_id):
+                return
+            identity = self._resolve_identity(destination_hash, message_id)
+            if identity is None:
+                return
+
+            # With a path, use a link only when the text needs more than one packet.
+            # Without one, LXMF can ask for a path if the opportunistic send fails.
+            method = LXMF.LXMessage.OPPORTUNISTIC
+            if RNS.Transport.has_path(destination_hash) and not fits_one_packet(text, wire_fields(message_id)):
+                method = LXMF.LXMessage.DIRECT
             destination = RNS.Destination(identity, RNS.Destination.OUT, RNS.Destination.SINGLE,
                                           "lxmf", "delivery")
             message = LXMF.LXMessage(destination, self.local, text, fields=wire_fields(message_id),

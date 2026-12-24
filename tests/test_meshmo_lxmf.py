@@ -155,6 +155,94 @@ class Address(unittest.TestCase):
             self.assertFalse(lxmf.valid_address(address), address)
 
 
+class OutboundFlow(unittest.TestCase):
+    """Exercise the worker with a local clock and no Reticulum instance."""
+    address = bytes.fromhex(VECTOR_ADDRESS)
+    message_id = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
+
+    def setUp(self):
+        self.peer = lxmf.Peer.__new__(lxmf.Peer)
+        self.peer.stopped = mock.Mock()
+        self.peer.stopped.is_set.return_value = False
+        self.peer.callback = mock.Mock()
+        self.peer.callback.pending.return_value = True
+        self.peer.stamp_ready = mock.Mock(return_value=True)
+        self.peer.local = object()
+        self.peer.router = mock.Mock()
+        self.peer.last_announce = 100
+        self.now = 100
+        self.clock = self.replace(lxmf, "time")
+        self.clock.monotonic.side_effect = lambda: self.now
+        self.clock.sleep.side_effect = self.advance
+        self.recall = self.replace(RNS.Identity, "recall")
+        self.transport = self.replace(RNS, "Transport")
+        self.replace(RNS, "Destination")
+        self.message = self.replace(LXMF, "LXMessage")
+
+    def replace(self, module, name):
+        patch = mock.patch.object(module, name)
+        self.addCleanup(patch.stop)
+        return patch.start()
+
+    def advance(self, seconds):
+        self.now += seconds
+
+    def send(self):
+        self.peer._resolve_and_send(self.address, "bonjour", self.message_id)
+
+    def test_cancel_during_stamp_wait_does_not_report_failure(self):
+        self.peer.stamp_ready.return_value = False
+        self.peer.callback.pending.side_effect = [True, False]
+        self.send()
+        self.clock.sleep.assert_called_once_with(lxmf.STAMP_POLL_S)
+        self.recall.assert_not_called()
+        self.peer.callback.delivery.assert_not_called()
+        self.peer.router.handle_outbound.assert_not_called()
+
+    def test_stamp_timeout_reports_failure_without_requesting_a_path(self):
+        self.peer.stamp_ready.return_value = False
+        with mock.patch.object(lxmf, "STAMP_WAIT_S", 1):
+            self.send()
+        self.peer.callback.delivery.assert_called_once_with(self.message_id, False)
+        self.recall.assert_not_called()
+        self.peer.router.handle_outbound.assert_not_called()
+
+    def test_unknown_identity_retries_at_increasing_intervals_then_times_out(self):
+        self.recall.return_value = None
+        requests = []
+        self.transport.request_path.side_effect = lambda address: requests.append(self.now)
+        with mock.patch.object(lxmf, "SEND_TIMEOUT_S", 16):
+            self.send()
+        self.assertEqual(requests, [100, 105, 115])
+        self.peer.callback.delivery.assert_called_once_with(self.message_id, False)
+        self.peer.router.handle_outbound.assert_not_called()
+
+    def test_cancel_during_resolution_stops_requests_without_reporting_failure(self):
+        self.recall.return_value = None
+        self.peer.callback.pending.side_effect = [True, False]
+        self.send()
+        self.transport.request_path.assert_called_once_with(self.address)
+        self.peer.callback.delivery.assert_not_called()
+        self.peer.router.handle_outbound.assert_not_called()
+
+    def test_delivery_method_after_resolution(self):
+        for path, fits, expected in (
+            (False, False, self.message.OPPORTUNISTIC),
+            (True, True, self.message.OPPORTUNISTIC),
+            (True, False, self.message.DIRECT),
+        ):
+            with self.subTest(path=path, fits=fits):
+                self.recall.side_effect = [None, object()]
+                self.transport.has_path.return_value = path
+                self.peer.router.reset_mock()
+                with mock.patch.object(lxmf, "fits_one_packet", return_value=fits) as check_size:
+                    self.send()
+                self.assertEqual(check_size.called, path)
+                self.assertIs(self.message.call_args.kwargs["desired_method"], expected)
+                self.peer.router.handle_outbound.assert_called_once_with(self.message.return_value)
+                self.peer.callback.delivery.assert_not_called()
+
+
 class Configuration(unittest.TestCase):
     RADIO = {"frequency": 869525000, "bandwidth": 250000, "txpower": 22, "spreadingfactor": 11,
              "codingrate": 5, "airtime_limit_long": 10.0, "airtime_limit_short": 25.0}
