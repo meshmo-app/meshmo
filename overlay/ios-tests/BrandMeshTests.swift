@@ -1061,12 +1061,12 @@ final class BrandRelayTests: XCTestCase {
         let a = PeerID(str: "aaaaaaaaaaaaaaaa"), b = PeerID(str: "bbbbbbbbbbbbbbbb"), c = PeerID(str: "cccccccccccccccc")
         // A scans B first: A shows its code and waits, B's notice turns B to its camera.
         XCTAssertFalse(BrandScanRules.opensAfterScan(b, scannedBy: nil))
-        XCTAssertFalse(BrandScanRules.opensOnSignal(from: a, waitingFor: nil))
+        XCTAssertEqual(BrandScanRules.actionOnSignal(from: a, waitingFor: nil), .scan)
         // B scans A back: B opens at once, and B's notice opens A's conversation.
         XCTAssertTrue(BrandScanRules.opensAfterScan(a, scannedBy: a))
-        XCTAssertTrue(BrandScanRules.opensOnSignal(from: b, waitingFor: b))
+        XCTAssertEqual(BrandScanRules.actionOnSignal(from: b, waitingFor: b), .open)
         // Someone else's notice or scan does not open the wrong conversation.
-        XCTAssertFalse(BrandScanRules.opensOnSignal(from: c, waitingFor: b))
+        XCTAssertEqual(BrandScanRules.actionOnSignal(from: c, waitingFor: b), .ignore)
         XCTAssertFalse(BrandScanRules.opensAfterScan(c, scannedBy: a))
     }
 
