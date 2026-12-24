@@ -1,0 +1,28 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+index 52014dd3..e1d2b95b 100644
+--- a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+@@ -1170,7 +1170,7 @@ class ChatViewModel(
+ 
+                 com.bitchat.android.favorites.FavoritesPersistenceService.shared.updateFavoriteStatus(
+                     noisePublicKey = noiseKey!!,
+-                    nickname = nickname,
++                    nickname = com.bitchat.android.brand.BrandContactNames.toSave(nickname, noiseKey!!),
+                     isFavorite = isNowFavorite
+                 )
+ 
+diff --git a/app/src/main/java/com/bitchat/android/ui/SecurityVerificationSheet.kt b/app/src/main/java/com/bitchat/android/ui/SecurityVerificationSheet.kt
+index b7ac30ac..ef2a3220 100644
+--- a/app/src/main/java/com/bitchat/android/ui/SecurityVerificationSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/SecurityVerificationSheet.kt
+@@ -104,7 +104,9 @@ fun SecurityVerificationSheet(
+                 )
+             } else {
+                 val selectedPeerID = peerID!!
+-                val displayName = viewModel.resolvePeerDisplayNameForFingerprint(selectedPeerID)
++                val displayName = com.bitchat.android.brand.BrandAliases.of(
++                    viewModel, selectedPeerID, com.bitchat.android.brand.rememberBrandAliases()
++                ) ?: viewModel.resolvePeerDisplayNameForFingerprint(selectedPeerID)
+                 val fingerprint = viewModel.getPeerFingerprintForDisplay(selectedPeerID)
+                 val isVerified = fingerprint != null && verifiedFingerprints.contains(fingerprint)
+                 val activeMeshPeerID = ContactDirectory.resolve(selectedPeerID).meshPeerID

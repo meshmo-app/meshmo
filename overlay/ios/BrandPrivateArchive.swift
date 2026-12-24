@@ -53,6 +53,9 @@ final class BrandPrivateArchive: ObservableObject {
         self.database = database
     }
 
+    /// Called once the saved conversations are back.
+    var onRestored: (() -> Void)?
+
     /// Mirrors each direct-chat change, and restores the saved conversations as soon as
     /// they are read.
     func attach(to store: ConversationStore, stablePeerID: @escaping (PeerID) -> PeerID?) {
@@ -217,6 +220,7 @@ final class BrandPrivateArchive: ObservableObject {
         earlyChanges = nil
         isLoading = false
         waiting.forEach(handle)
+        onRestored?()
     }
 }
 

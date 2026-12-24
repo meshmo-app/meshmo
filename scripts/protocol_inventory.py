@@ -217,6 +217,12 @@ REVIEWS = {
             'over Wi-Fi Aware takes them off the queue, as one received over Bluetooth does. Same packets, '
             'message IDs and routes.',
         ),
+        (
+            '0051-reviewed-hashes.json',
+            CHAT_VIEW_MODEL_FILES,
+            'Favorites: the nickname saved with a star goes through brand code, which replaces a technical ID '
+            'by the name already known. Keys, favorite state, notices and storage format unchanged.',
+        ),
     ],
     'ios': [
         (

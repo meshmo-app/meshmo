@@ -1,0 +1,6 @@
+{
+  "app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt": {
+    "upstream_sha256": "e932a56dcdf33335bb48499420035834753730751c83e6dbcd7116b477a443a1",
+    "patched_sha256": "84d1ba6ddc65afca91c7859e15de6a563b9fcc8bc2529d1b528e6fe4cd4b9cdb"
+  }
+}

@@ -65,6 +65,8 @@ object MeshmoLxmfChat {
             }
         })
         MeshmoRoomChat.attach(vm, messageManager, state)
+        // Emits again once the saved conversations are read, with the names they were kept under.
+        scope.launch { AppStateStore.privateConversationDisplayNames.collect { BrandContactNames.repairSaved() } }
         MeshmoRelay.isBlocked = { peerID -> runCatching { privateChatManager.isPeerBlocked(peerID) }.getOrDefault(false) }
         startTransports(app)
     }

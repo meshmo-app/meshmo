@@ -76,6 +76,8 @@ ALLOWED = {
         ANDROID_TESTS + 'brand/BrandNotificationsTest.kt',
         # The 4 color choices, and cards without the double frame of a shadow seen through them (0049).
         ANDROID_TESTS + 'brand/BrandColorChoiceTest.kt',
+        # The name of a favorite starred out of range (0051): one hook in ChatViewModel, reviewed by hash.
+        ANDROID_TESTS + 'brand/BrandContactNamesTest.kt',
         ANDROID_PACKAGE + 'onboarding/BluetoothCheckScreen.kt',
         ANDROID_PACKAGE + 'onboarding/LocationCheckScreen.kt',
         ANDROID_PACKAGE + 'onboarding/InitializingScreen.kt',
@@ -154,6 +156,8 @@ ALLOWED = {
         'bitchat/Services/BLE/BLENoisePacketHandler.swift',
         'bitchat/Services/BLE/BLEService.swift',
         'bitchat/ViewModels/ChatPrivateConversationCoordinator.swift',
+        # The name of a favorite starred out of range (0048).
+        'bitchat/ViewModels/ChatPeerIdentityCoordinator.swift',
         # Blocked people screen (0033): read-only list of blocked identities, reviewed by hash.
         'bitchat/Identity/SecureIdentityStateManager.swift',
         'bitchatTests/BrandBlockedTests.swift',

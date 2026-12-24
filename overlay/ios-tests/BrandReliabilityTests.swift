@@ -265,6 +265,82 @@ final class BrandReliabilityTests: XCTestCase {
         }
     }
 
+    func testStarringSomeoneOutOfRangeKeepsTheirName() {
+        let viewModel = makeViewModel()
+        let favorites = FavoritesPersistenceService.shared
+        let fromMessage = Data(repeating: 0x51, count: 32), announced = Data(repeating: 0x52, count: 32)
+        let nobody = Data(repeating: 0x53, count: 32)
+        defer { [fromMessage, announced, nobody].forEach { favorites.removeFavorite(peerNoisePublicKey: $0) } }
+
+        // Bluetooth messages carry the short ID of their sender, the conversation the full key.
+        let peerID = PeerID(hexData: fromMessage)
+        XCTAssertTrue(viewModel.appendPrivateMessage(message("m1", from: "Léa", peerID.toShort()), to: peerID))
+        XCTAssertTrue(viewModel.appendPrivateMessage(message("m2", from: "Moi", viewModel.myPeerID), to: peerID))
+        viewModel.toggleFavorite(peerID: peerID)
+        XCTAssertEqual(favorites.getFavoriteStatus(for: fromMessage)?.peerNickname, "Léa")
+
+        viewModel.identityManager.updateSocialIdentity(identity(of: announced, announced: "Karim", alias: "Tonton"))
+        viewModel.toggleFavorite(peerID: PeerID(hexData: announced))
+        XCTAssertEqual(favorites.getFavoriteStatus(for: announced)?.peerNickname, "Karim")
+
+        viewModel.toggleFavorite(peerID: PeerID(hexData: nobody))
+        XCTAssertEqual(favorites.getFavoriteStatus(for: nobody)?.peerNickname, "Unknown")
+    }
+
+    func testAliasShowsBeforeAndAfterTheStarOutOfRange() {
+        let viewModel = makeViewModel()
+        let key = Data(repeating: 0x54, count: 32), peerID = PeerID(hexData: key)
+        defer { FavoritesPersistenceService.shared.removeFavorite(peerNoisePublicKey: key) }
+        viewModel.identityManager.updateSocialIdentity(identity(of: key, announced: "Karim", alias: "Tonton"))
+        XCTAssertEqual(viewModel.resolveNickname(for: peerID), "Tonton")
+        viewModel.toggleFavorite(peerID: peerID)
+        XCTAssertEqual(viewModel.resolveNickname(for: peerID), "Tonton")
+    }
+
+    func testFavoritesSavedWithoutANameGetItBack() {
+        let viewModel = makeViewModel()
+        let favorites = FavoritesPersistenceService.shared
+        let lost = Data(repeating: 0x55, count: 32), named = Data(repeating: 0x56, count: 32)
+        defer { [lost, named].forEach { favorites.removeFavorite(peerNoisePublicKey: $0) } }
+        favorites.addFavorite(peerNoisePublicKey: lost, peerNickname: "Unknown")
+        favorites.addFavorite(peerNoisePublicKey: named, peerNickname: "Sami")
+        let peerID = PeerID(hexData: lost)
+        XCTAssertTrue(viewModel.appendPrivateMessage(message("m3", from: "Inès", peerID.toShort()), to: peerID))
+        viewModel.brandRepairFavoriteNames()
+        XCTAssertEqual(favorites.getFavoriteStatus(for: lost)?.peerNickname, "Inès")
+        XCTAssertEqual(favorites.getFavoriteStatus(for: named)?.peerNickname, "Sami")
+    }
+
+    func testPlaceholderNamesAreNotSaved() {
+        let peerID = PeerID(str: "feed000000000001")
+        for name in ["", " ", "Unknown", "unknown", "anon", "anon#12ab", "anonfeed", "peerfeed"] {
+            XCTAssertNil(BrandContactName.usable(name, for: peerID), name)
+        }
+        for name in ["Léa", "anon1234", "anonyme", "Unknown Pleasures"] {
+            XCTAssertEqual(BrandContactName.usable(name, for: peerID), name)
+        }
+    }
+
+    private func makeViewModel() -> ChatViewModel {
+        let keychain = MockKeychain()
+        return ChatViewModel(
+            keychain: keychain,
+            idBridge: NostrIdentityBridge(keychain: MockKeychainHelper()),
+            identityManager: MockIdentityManager(keychain),
+            transport: MockTransport()
+        )
+    }
+
+    private func message(_ id: String, from sender: String, _ senderPeerID: PeerID) -> BitchatMessage {
+        BitchatMessage(id: id, sender: sender, content: "…", timestamp: Date(), isRelay: false, isPrivate: true,
+                       senderPeerID: senderPeerID)
+    }
+
+    private func identity(of key: Data, announced: String, alias: String) -> SocialIdentity {
+        SocialIdentity(fingerprint: key.sha256Fingerprint(), localPetname: alias, claimedNickname: announced,
+                       trustLevel: .unknown, isFavorite: false, isBlocked: false, notes: nil)
+    }
+
     /// The values Kotlin's `String.hashCode()` gives on the Android client.
     func testNoteVariantIsTheSameAsOnAndroid() {
         for (name, variant) in [("Léa", 80356), ("Karim", 72266720), ("Lake Hut 🏔", 695247742), ("GydZG_", 0), ("", 0)] {

@@ -1,0 +1,51 @@
+diff --git a/bitchat/App/AppRuntime.swift b/bitchat/App/AppRuntime.swift
+index 5533c74..e8a012d 100644
+--- a/bitchat/App/AppRuntime.swift
++++ b/bitchat/App/AppRuntime.swift
+@@ -144,6 +144,7 @@ final class AppRuntime: ObservableObject {
+         }
+         #endif
+         // Passmot: encrypted private history, as on Android (Brand/BrandPrivateArchive.swift).
++        BrandPrivateArchive.shared.onRestored = { [weak chatViewModel] in chatViewModel?.brandRepairFavoriteNames() }
+         BrandPrivateArchive.shared.attach(to: conversations) { [chatViewModel, peerIdentityStore] peerID in
+             if let noiseKey = chatViewModel.unifiedPeerService.getPeer(by: peerID)?.noisePublicKey {
+                 return PeerID(hexData: noiseKey)
+diff --git a/bitchat/ViewModels/ChatPeerIdentityCoordinator.swift b/bitchat/ViewModels/ChatPeerIdentityCoordinator.swift
+index b52f759..7197c55 100644
+--- a/bitchat/ViewModels/ChatPeerIdentityCoordinator.swift
++++ b/bitchat/ViewModels/ChatPeerIdentityCoordinator.swift
+@@ -483,9 +483,12 @@ final class ChatPeerIdentityCoordinator {
+             return peerID.id
+         }
+ 
++        // A stable ID carries the key itself: their fingerprint is known out of range too.
++        let fingerprint = getFingerprint(for: peerID) ?? peerID.noiseKey?.sha256Fingerprint()
++
+         // Local aliases outrank announced nicknames so a saved petname is
+         // actually visible after the fingerprint sheet dismisses.
+-        if let fingerprint = getFingerprint(for: peerID),
++        if let fingerprint,
+            let identity = context.socialIdentity(forFingerprint: fingerprint),
+            let petname = identity.localPetname,
+            !petname.isEmpty {
+@@ -496,8 +499,9 @@ final class ChatPeerIdentityCoordinator {
+             return nickname
+         }
+ 
+-        if let fingerprint = getFingerprint(for: peerID),
+-           let identity = context.socialIdentity(forFingerprint: fingerprint) {
++        if let fingerprint,
++           let identity = context.socialIdentity(forFingerprint: fingerprint),
++           !identity.claimedNickname.isEmpty {
+             return identity.claimedNickname
+         }
+ 
+@@ -656,7 +660,7 @@ private extension ChatPeerIdentityCoordinator {
+             context.addFavorite(
+                 noiseKey: noisePublicKey,
+                 nostrPublicKey: nostrKey,
+-                nickname: nickname
++                nickname: context.brandContactName(saved: nickname, noiseKey: noisePublicKey) ?? nickname
+             )
+ 
+         case .remove:

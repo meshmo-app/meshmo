@@ -17,6 +17,7 @@ xcodebuild -project bitchat.xcodeproj -scheme 'bitchat (iOS)' \
   -parallel-testing-enabled NO \
   -only-testing:bitchatTests_iOS/BrandReliabilityTests \
   -only-testing:bitchatTests_iOS/BrandMeshTests \
+  -only-testing:bitchatTests_iOS/ChatPeerIdentityCoordinatorContextTests \
   -only-testing:bitchatTests_iOS/BrandMeshRuntimeTests \
   -only-testing:bitchatTests_iOS/BrandMeshLoopbackTests \
   -only-testing:bitchatTests_iOS/BrandRoomLoopbackTests \

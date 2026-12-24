@@ -120,7 +120,7 @@ struct BrandHomeView: View {
             // After a restart bitchat may not know the name of a restored chat yet; the
             // person's own last message still carries it.
             var name = chat.displayName
-            if BrandNoteView.isDefaultName(name),
+            if BrandNoteView.isDefaultName(name) || BrandContactName.usable(name, for: chat.peerID) == nil,
                let theirs = messages.last(where: { $0.sender != appChromeModel.nickname && !$0.brandIsSystem }) {
                 name = theirs.sender
             }
