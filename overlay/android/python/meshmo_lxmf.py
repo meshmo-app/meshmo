@@ -397,7 +397,10 @@ class Peer:
         while not self.stopped.is_set():
             now = time.monotonic()
             if now >= next_prune:
-                self.relay.prune()
+                try:
+                    self.relay.prune()
+                except Exception as e:
+                    RNS.log(f"Relay prune failed: {e}", RNS.LOG_ERROR)
                 next_prune = now + RELAY_PRUNE_S
             if now >= next_announce:
                 try:
@@ -405,21 +408,29 @@ class Peer:
                 except Exception as e:
                     RNS.log(f"Announce failed: {e}", RNS.LOG_ERROR)
                 next_announce = now + self.announce_interval
+            self._report_status()
+            self._report_radio_stats()
+            self.stopped.wait(STATUS_POLL_S)
+
+    # Only cache a sample once Android has accepted it. A failed read or callback
+    # must not stop announcements or suppress the next poll.
+    def _report_status(self):
+        try:
             status = (self.stamp_ready(), self.radio_status())
             if status != self._status:
+                self.callback.status(*status)
                 self._status = status
-                try:
-                    self.callback.status(status[0], status[1])
-                except Exception as e:
-                    RNS.log(f"Status callback failed: {e}", RNS.LOG_ERROR)
+        except Exception as e:
+            RNS.log(f"Status update failed: {e}", RNS.LOG_ERROR)
+
+    def _report_radio_stats(self):
+        try:
             stats = self.radio_stats()
             if stats != self._stats:
+                self.callback.radioStats(*stats)
                 self._stats = stats
-                try:
-                    self.callback.radioStats(stats[0], stats[1])
-                except Exception as e:
-                    RNS.log(f"Radio stats callback failed: {e}", RNS.LOG_ERROR)
-            self.stopped.wait(STATUS_POLL_S)
+        except Exception as e:
+            RNS.log(f"Radio stats update failed: {e}", RNS.LOG_ERROR)
 
     def _receive(self, message):
         if self.stopped.is_set():
