@@ -148,8 +148,8 @@ class MeshmoGroupCoordinator(
         if (group.members.size >= MeshmoGroup.MAX_MEMBERS) return MeshmoGroupResult.GROUP_FULL
 
         val member = MeshmoGroupMember(identity.fingerprint, identity.signingKey, link.peerNickname(peerID).orEmpty())
-        val (updated, key) = store.rotateKey(groupID, group.members + member) ?: return MeshmoGroupResult.INVITE_FAILED
-        val payload = signedState(updated, key) ?: return MeshmoGroupResult.INVITE_FAILED
+        val (updated, payload) = store.rotateKey(groupID, group.members + member, ::signedState)
+            ?: return MeshmoGroupResult.INVITE_FAILED
 
         link.sendState(MeshmoGroupState.NOISE_INVITE, payload, peerID, identity.fingerprint)
         distribute(payload, updated, excluding = identity.fingerprint)
@@ -168,8 +168,8 @@ class MeshmoGroupCoordinator(
         if (member.fingerprint == group.creatorFingerprint) return MeshmoGroupResult.CANNOT_REMOVE_CREATOR
 
         val remaining = group.members.filter { it.fingerprint != member.fingerprint }
-        val (rotated, key) = store.rotateKey(groupID, remaining) ?: return MeshmoGroupResult.ROTATE_FAILED
-        val payload = signedState(rotated, key) ?: return MeshmoGroupResult.ROTATE_FAILED
+        val (rotated, payload) = store.rotateKey(groupID, remaining, ::signedState)
+            ?: return MeshmoGroupResult.ROTATE_FAILED
 
         distribute(payload, rotated, excluding = null)
         notifyRemoved(member, rotated)

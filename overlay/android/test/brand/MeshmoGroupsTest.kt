@@ -212,12 +212,37 @@ class MeshmoGroupsTest {
     }
 
     @Test
-    fun `a failed signature leaves no state sent`() {
+    fun `a failed invite keeps the saved group and can be retried`() {
         connect(alice, bob)
         val id = alice.coordinator.create("Lapins").second!!.groupID
+        val key = alice.store.key(id)
         alice.canSign = false
         assertEquals(MeshmoGroupResult.INVITE_FAILED, alice.coordinator.invite(id, bob.peerID))
         assertTrue(alice.states.isEmpty())
+        assertFalse(alice.group(id)!!.isMember(bob.fingerprint))
+        alice.restart()
+        assertEquals(1L, alice.group(id)!!.epoch)
+        assertArrayEquals(key, alice.store.key(id))
+        alice.canSign = true
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, bob.peerID))
+        assertEquals(2L, alice.group(id)!!.epoch)
+    }
+
+    @Test
+    fun `a failed removal keeps the saved group and can be retried`() {
+        val id = groupOfThree()
+        val key = alice.store.key(id)
+        val sent = alice.states.size
+        alice.canSign = false
+        assertEquals(MeshmoGroupResult.ROTATE_FAILED, alice.coordinator.remove(id, carol.fingerprint))
+        assertEquals(sent, alice.states.size)
+        assertTrue(alice.group(id)!!.isMember(carol.fingerprint))
+        alice.restart()
+        assertEquals(3L, alice.group(id)!!.epoch)
+        assertArrayEquals(key, alice.store.key(id))
+        alice.canSign = true
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, carol.fingerprint))
+        assertEquals(4L, alice.group(id)!!.epoch)
     }
 
     // MARK: - Messages
@@ -547,7 +572,7 @@ class MeshmoGroupsTest {
         assertFalse(alice.store.upsert(MeshmoGroup(id, group.name, group.epoch, group.members, bob.fingerprint), key))
         assertFalse(alice.store.upsert(MeshmoGroup(ByteArray(15), "court", 1, group.members, alice.fingerprint), key))
         assertEquals(group, alice.group(id))
-        assertNull(alice.store.rotateKey(ByteArray(16), group.members))
+        assertNull(alice.store.rotateKey(ByteArray(16), group.members) { _, _ -> error("Unknown group") })
     }
 
     @Test
