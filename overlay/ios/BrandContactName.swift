@@ -21,14 +21,28 @@ enum BrandContactName {
 
     /// The first usable name: the one already saved, the one they announced, then the one on
     /// their last message.
-    static func known(saved: String?, announced: String?, messages: [BitchatMessage], peerID: PeerID) -> String? {
-        if let name = usable(saved, for: peerID) ?? usable(announced, for: peerID) { return name }
-        let theirs = [peerID, peerID.toShort()]
-        let lastSender = messages.last { message in
-            guard !message.brandIsSystem, let sender = message.senderPeerID, theirs.contains(sender) else { return false }
-            return usable(message.sender, for: peerID) != nil
+    static func known(
+        saved: String?,
+        announced: @autoclosure () -> String?,
+        messages: (PeerID) -> [BitchatMessage],
+        peerID: PeerID
+    ) -> String? {
+        if let name = usable(saved, for: peerID) ?? usable(announced(), for: peerID) { return name }
+
+        // Reverse the old full + short order so the last valid sender wins ties.
+        // Delayed messages can arrive out of order, so check both histories to the end.
+        let shortID = peerID.toShort()
+        var latest: (timestamp: Date, name: String)?
+        for id in [shortID, peerID] {
+            for message in messages(id).reversed() {
+                if let latest, message.timestamp <= latest.timestamp { continue }
+                guard !message.brandIsSystem, let sender = message.senderPeerID,
+                      sender == peerID || sender == shortID,
+                      let name = usable(message.sender, for: peerID) else { continue }
+                latest = (message.timestamp, name)
+            }
         }
-        return usable(lastSender?.sender, for: peerID)
+        return latest?.name
     }
 }
 
@@ -37,11 +51,10 @@ extension ChatPeerIdentityContext {
     /// The name to save with a favorite, or nil when nobody ever gave one.
     func brandContactName(saved: String?, noiseKey: Data) -> String? {
         let peerID = PeerID(hexData: noiseKey)
-        let messages = privateMessages(for: peerID) + privateMessages(for: peerID.toShort())
         return BrandContactName.known(
             saved: saved,
-            announced: socialIdentity(forFingerprint: noiseKey.sha256Fingerprint())?.claimedNickname,
-            messages: messages.sorted { $0.timestamp < $1.timestamp },
+            announced: self.socialIdentity(forFingerprint: noiseKey.sha256Fingerprint())?.claimedNickname,
+            messages: { self.privateMessages(for: $0) },
             peerID: peerID
         )
     }
