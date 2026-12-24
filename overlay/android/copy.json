@@ -287,7 +287,9 @@
     "globe_hint_tap": "Touche un point",
     "fingerprint_yours": "Ton empreinte",
     "fingerprint_verified_message": "Tu as vérifié cette personne.",
-    "fingerprint_not_verified_message_fmt": "Compare avec %1$s par un canal sûr."
+    "fingerprint_not_verified_message_fmt": "Compare avec %1$s par un canal sûr.",
+    "verify_mutual_match_body": "Vérification faite des 2 côtés avec %1$s",
+    "verify_success_body": "Tu as vérifié %1$s"
   },
   "values": {
     "message_hint": "Write a message…",

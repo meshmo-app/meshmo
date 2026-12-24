@@ -11,6 +11,11 @@ FORMAT_RE = re.compile(r'%[0-9$.*-]*[@a-zA-Z]')
 # The "value" entries of a string catalog, in file order.
 CATALOG_VALUE_RE = re.compile(r'("value"\s*:\s*)("(?:[^"\\]|\\.)*")')
 LEGAL_WORDS = ('license', 'copyright', 'credit', 'attribution')
+# Plain-language copy of the share extension, which has its own catalog.
+SHARE_COPY = {
+    'en': {'share.status.saved_for_review': '✓ Saved in {name}. Open the app to review.'},
+    'fr': {'share.status.saved_for_review': '✓ Enregistré dans {name}. Ouvre l’app pour vérifier.'},
+}
 # Texts inserted in the middle of another one: they keep their lowercase.
 FRAGMENT_KEYS = (
     'command.trace.you', 'content.delivery.reason.', 'content.input.group_placeholder',
@@ -38,7 +43,7 @@ def configure(root, dest, cfg, replace):
     # Plain-language copy (overlay/ios/copy.json) goes to the main catalog only.
     copy = json.loads((root / 'overlay/ios/copy.json').read_text())
     rebrand_catalog(dest / 'bitchat/Localizable.xcstrings', cfg, copy)
-    rebrand_catalog(dest / 'bitchatShareExtension/Localization/Localizable.xcstrings', cfg, {})
+    rebrand_catalog(dest / 'bitchatShareExtension/Localization/Localizable.xcstrings', cfg, SHARE_COPY)
     shutil.copytree(
         root / 'overlay/ios/Assets.xcassets/PassmotIcon.appiconset',
         dest / 'bitchat/Assets.xcassets/PassmotIcon.appiconset',
