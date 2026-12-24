@@ -1,5 +1,6 @@
 import BitFoundation
 import Foundation
+import os
 import Security
 import XCTest
 @testable import bitchat
@@ -178,6 +179,24 @@ final class BrandMeshTests: XCTestCase {
 
         transport.handle(["event": "delivery", "message_id": id, "delivered": true])
         XCTAssertFalse(sink.delivered(id), "One answer per message")
+    }
+
+    func testPathRecoveryWhileDeliveryIsPendingDoesNotDuplicateSend() {
+        let (transport, sink) = makeTransport()
+        let id = UUID().uuidString
+        commands.removeAll()
+        func send() {
+            transport.sendPrivateMessage("bonjour", to: contact, recipientNickname: "Alice", messageID: id)
+        }
+        send()
+        for routed in [false, true] {
+            transport.handle(["event": "path", "address": address, "known": true, "routed": routed])
+            send()
+        }
+        XCTAssertEqual(commands.count, 1)
+        XCTAssertFalse(sink.delivered(id))
+        transport.handle(["event": "delivery", "message_id": id, "delivered": true])
+        XCTAssertTrue(sink.delivered(id))
     }
 
     func testOneSendAtATimePerMessage() {
@@ -414,9 +433,8 @@ final class BrandMeshRuntimeTests: XCTestCase {
 
         let runtime = BrandPythonRuntime.shared
         let previousWrite = runtime.onRadioWrite
-        let written = NSMutableData()
-        let lock = NSLock()
-        runtime.onRadioWrite = { data in lock.withLock { written.append(data) } }
+        let written = OSAllocatedUnfairLock(initialState: Data())
+        runtime.onRadioWrite = { data in written.withLock { $0.append(data) } }
         var states: [String] = []
         BrandMesh.shared.observer = { event in
             if event["event"] as? String == "radio", let state = event["state"] as? String { states.append(state) }
@@ -431,7 +449,7 @@ final class BrandMeshRuntimeTests: XCTestCase {
         var settings: [UInt8: Data] = [:]
         for _ in 0..<100 where settings[0x06] == nil {
             try await Task.sleep(nanoseconds: 50_000_000)
-            let data = lock.withLock { written as Data }
+            let data = written.withLock { $0 }
             settings = Dictionary(Self.frames(data).map { ($0.0, $0.1) }, uniquingKeysWith: { first, _ in first })
         }
         XCTAssertEqual(settings[0x08], Data([0x73]), "detect")
