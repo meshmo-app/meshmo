@@ -128,7 +128,7 @@ struct BrandPeopleList: View {
             }
             Spacer(minLength: 4)
             if chat.hasUnread {
-                Circle().fill(BrandColor.apricot).frame(width: 12, height: 12)
+                BrandUnreadDot()
             }
         }
         .padding(.horizontal, 16)
@@ -181,6 +181,8 @@ struct BrandPeopleList: View {
                     .padding(.horizontal, 14)
                     .frame(minHeight: 36)
                     .overlay(Capsule().stroke(BrandColor.accent, lineWidth: 1.5))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }

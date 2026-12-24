@@ -22,7 +22,7 @@
     "about_online_geohash_title": "Salons par zone (Internet)",
     "about_online_geohash_desc": "Discute avec les personnes d’une même zone grâce à des relais Internet publics. Seule une zone approximative est partagée.",
     "notification_active_peers_title": "Du monde à portée !",
-    "mesh_service_notification_content": "Actif, %1$d personnes à portée",
+    "mesh_service_notification_content": "Réseau actif, téléphones à portée : %1$d",
     "notification_mesh_mention_title_singular": "On t’a mentionné à proximité",
     "notification_mesh_mention_title_plural": "%1$d mentions à proximité",
     "cd_connected_peers": "Personnes à portée",
@@ -37,8 +37,8 @@
     "panic_confirm_title": "Tout effacer ?",
     "panic_confirm_body": "Cela supprime définitivement ton identité, tes clés, tes messages et tes médias sur ce téléphone, puis crée une nouvelle identité. C’est irréversible.",
     "panic_confirm_action": "Tout effacer",
-    "system_panic_completed": "Toutes les données sont effacées. Nouvelle identité créée.",
-    "system_panic_incomplete": "Effacement incomplet : des données peuvent rester. Appuie 3 fois sur le logo pour réessayer.",
+    "system_panic_completed": "Toutes les données sont effacées, nouvelle identité créée",
+    "system_panic_incomplete": "Effacement incomplet : des données peuvent rester. Touche 3 fois le logo pour réessayer.",
     "background_location_required_title": "Rester joignable en arrière-plan",
     "background_location_required_subtitle": "Facultatif, mais les messages arrivent mieux",
     "background_location_explanation": "Android demande la position « toujours autorisée » pour que Meshmo cherche les téléphones proches quand l’app est fermée, et après un redémarrage.",
@@ -277,7 +277,17 @@
     "fingerprint_start_handshake": "établir la connexion sécurisée",
     "geohash_placeholder": "code de zone",
     "invalid_geohash": "code de zone invalide",
-    "location_channels_desc": "Discute avec les personnes d’une même zone. Seule une zone approximative est partagée, jamais ta position exacte. Pour protéger ta vie privée, ne fais pas de capture de cet écran et ne le partage pas."
+    "location_channels_desc": "Discute avec les personnes d’une même zone. Seule une zone approximative est partagée, jamais ta position exacte. Pour protéger ta vie privée, ne fais pas de capture de cet écran et ne le partage pas.",
+    "nearby_notes_one": "1 note laissée ici. Touche pour lire.",
+    "nearby_notes_many": "%d notes laissées ici. Touche pour lire.",
+    "location_notes_description": "Ajoute de courtes notes permanentes à cet endroit pour que d’autres visiteurs les trouvent.",
+    "location_notes_no_relays_desc": "Les notes dépendent des relais géo. Vérifie la connexion et réessaie.",
+    "location_notes_empty_desc": "Laisse la première note à cet endroit.",
+    "location_notes_input_placeholder": "Ajoute une note pour cet endroit",
+    "globe_hint_tap": "Touche un point",
+    "fingerprint_yours": "Ton empreinte",
+    "fingerprint_verified_message": "Tu as vérifié cette personne.",
+    "fingerprint_not_verified_message_fmt": "Compare avec %1$s par un canal sûr."
   },
   "values": {
     "message_hint": "Write a message…",
@@ -295,12 +305,16 @@
     "setting_up_bluetooth": "Preparing Bluetooth…",
     "about_offline_mesh_title": "No internet needed",
     "notification_active_peers_title": "People nearby!",
-    "mesh_service_notification_content": "Active, %1$d people in range",
+    "mesh_service_notification_content": "Mesh running, phones in range: %1$d",
     "cd_connected_peers": "People in range",
     "background_location_required_title": "Stay reachable in the background",
     "background_location_required_subtitle": "Optional, but messages arrive more reliably",
     "battery_optimization_enabled_title": "Keep Meshmo running",
     "bluetooth_recommended": "Turn on Bluetooth",
-    "location_services_required": "Turn on location"
+    "location_services_required": "Turn on location",
+    "nearby_notes_one": "1 note left here. Tap to read.",
+    "nearby_notes_many": "%d notes left here. Tap to read.",
+    "system_panic_completed": "All data wiped, new identity created",
+    "system_panic_incomplete": "Wipe incomplete: some data may remain. Tap the logo 3 times to try again."
   }
 }

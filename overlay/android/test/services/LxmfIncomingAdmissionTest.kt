@@ -2,6 +2,8 @@ package com.bitchat.android.services
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.bitchat.android.brand.MeshmoLxmf
+import com.bitchat.android.brand.MeshmoLxmfChat
 import com.bitchat.android.model.BitchatMessage
 import com.bitchat.android.ui.ChatState
 import com.bitchat.android.ui.DataManager
@@ -87,6 +89,21 @@ class LxmfIncomingAdmissionTest {
 
         val saved = repository.loadConversationAndWait("peer-a")
         assertEquals(listOf(message.id), saved?.chats?.getValue("peer-a")?.map { it.id })
+    }
+
+    @Test
+    fun `an antenna message received without a screen is on disk, and shows once`() = runBlocking {
+        val id = UUID.randomUUID().toString().uppercase()
+        val message = MeshmoLxmfChat.messageOf(MeshmoLxmf.Incoming("peer-a", id, "secret", 1L), sender = null)
+
+        assertTrue(MeshmoLxmfChat.storeWithoutScreen("peer-a", message))
+        assertFalse(MeshmoLxmfChat.storeWithoutScreen("peer-a", message))
+        assertFalse(IncomingMessageAdmission.admitToAppState(privateMessage(id)))
+        repository.awaitPendingWrites()
+
+        assertEquals(listOf(id), repository.loadConversationAndWait("peer-a")?.chats?.getValue("peer-a")?.map { it.id })
+        // It counts as unread for the screen that opens next.
+        assertEquals(1, AppStateStore.unreadPrivateMessageCounts.value["peer-a"])
     }
 
     private fun privateMessage(id: String) = BitchatMessage(

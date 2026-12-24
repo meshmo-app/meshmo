@@ -218,6 +218,23 @@ class BridgeEvents(unittest.TestCase):
         self.assertEqual(sent, [(VECTOR_ADDRESS.hex(), "hello", MESSAGE_ID)])
         self.assertEqual(self.events, [])
 
+    def test_reticulum_that_does_not_start_is_reported(self):
+        with mock.patch.object(ios, "Node", side_effect=OSError("no storage")):
+            self.command(cmd="start", storage="/nowhere", identity="", settings={})
+        self.assertEqual(self.named("start_failed"), [{"event": "start_failed", "message": "OSError: no storage"}])
+        self.assertEqual(self.named("ready"), [])
+
+    def test_a_path_is_told_apart_from_a_known_identity(self):
+        node = ios.Node.__new__(ios.Node)
+        node.bridge, node.wiped, node.lock = self.bridge, False, threading.Lock()
+        node.watched, node.known_paths = {VECTOR_ADDRESS.hex()}, {}
+        with mock.patch.object(RNS.Transport, "interfaces", [SimpleNamespace(online=True)]), \
+                mock.patch.object(RNS.Identity, "recall", return_value=object()), \
+                mock.patch.object(RNS.Transport, "has_path", side_effect=[False, False, True]):
+            for _ in range(3):
+                node._check_paths({VECTOR_ADDRESS.hex()})
+        self.assertEqual([(event["known"], event["routed"]) for event in self.named("path")], [(True, False), (True, True)])
+
     def test_room_send_that_fails_answers_not_sent(self):
         def refuse(data):
             raise RuntimeError("no transport")

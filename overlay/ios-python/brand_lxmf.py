@@ -44,6 +44,8 @@ BIND_CONTEXT = b"meshmo-lxmf-bind-v2"
 # Prefix of the marker under which Reticulum remembers an exchanged identity.
 EXCHANGE_MARKER = b"meshmo-lxmf-address-exchange"
 PATH_TIMEOUT = 180
+# The first announce's proof of work, which every message waits for: long on a slow phone.
+STAMP_TIMEOUT = 15 * 60
 # Path requests use airtime on LoRa: the wait between two of them doubles up to a maximum.
 PATH_REQUEST_FIRST_WAIT = 5
 PATH_REQUEST_MAX_WAIT = 60
@@ -223,7 +225,11 @@ class Bridge:
     def on_start(self, storage, identity, settings):
         if self.node:
             return
-        self.node = Node(self, storage, base64.b64decode(identity), settings)
+        try:
+            self.node = Node(self, storage, base64.b64decode(identity), settings)
+        except Exception as error:
+            self.emit("start_failed", message=f"{type(error).__name__}: {error}")
+            return
         self.emit("ready", address=self.node.address, public_key=self.node.local.identity.get_public_key().hex(),
                   prepared=self.node.local.stamp is not None)
 
@@ -275,11 +281,6 @@ class Bridge:
         if kind in ("to_antenna", "from_antenna"):
             self._tunnel_queue.put((kind, peer, bytes.fromhex(data)))
 
-    def on_relay_drop(self, peer):
-        if not self.node:
-            return
-        self.node.relay.detach(peer)
-
     def on_uplink(self, peer=None):
         """Uses the antenna of a nearby Meshmo (`peer`), or none."""
         if not self.node:
@@ -308,7 +309,8 @@ class Node:
         self.address = self.local.hash.hex()
         self.router.register_delivery_callback(self._received)
         self.watched = set()
-        self.known_paths = set()
+        # Watched addresses we can write to, and whether Reticulum has a path to them.
+        self.known_paths = {}
         self.lock = threading.Lock()
         self.rnode = brand_rnode.RNodeBLEInterface(bridge.radio_write, self._radio_state, settings.get("radio"),
                                                    on_stats=self._radio_stats)
@@ -398,15 +400,16 @@ class Node:
                 destination_hash = bytes.fromhex(address)
                 # A remembered identity is enough for an opportunistic packet, as long as
                 # some interface can carry it.
-                known = RNS.Identity.recall(destination_hash) is not None and (
-                    RNS.Transport.has_path(destination_hash) or online)
-                changed = known != (address in self.known_paths)
+                routed = RNS.Transport.has_path(destination_hash)
+                known = RNS.Identity.recall(destination_hash) is not None and (routed or online)
+                before = self.known_paths.get(address)
                 if known:
-                    self.known_paths.add(address)
+                    self.known_paths[address] = routed
                 else:
-                    self.known_paths.discard(address)
+                    self.known_paths.pop(address, None)
+                changed = before != self.known_paths.get(address)
             if changed:
-                self.bridge.emit("path", address=address, known=known)
+                self.bridge.emit("path", address=address, known=known, routed=known and routed)
 
     def announce(self):
         if self.wiped:
@@ -445,7 +448,7 @@ class Node:
         clean = {a for a in addresses if is_address(a)}
         with self.lock:
             self.watched = clean
-            self.known_paths &= clean
+            self.known_paths = {a: routed for a, routed in self.known_paths.items() if a in clean}
         self._check_paths(clean)
 
     def add_tcp_client(self, port):
@@ -493,17 +496,24 @@ class Node:
         def delivery(delivered):
             self.bridge.emit("delivery", message_id=message_id, delivered=delivered)
         try:
+            # Our announce only leaves with its stamp; before that the recipient
+            # cannot check our signature.
+            deadline = time.monotonic() + STAMP_TIMEOUT
+            while self.local.stamp is None:
+                if self.wiped or time.monotonic() >= deadline:
+                    delivery(False)
+                    return
+                time.sleep(SEND_POLL)
             deadline = time.monotonic() + PATH_TIMEOUT
             next_request = 0
             interval = PATH_REQUEST_FIRST_WAIT
-            # Our announce only leaves with its stamp; before that the recipient
-            # cannot check our signature. A known identity needs no path: one
-            # opportunistic packet goes out on every interface.
+            # A known identity needs no path: one opportunistic packet goes out on every
+            # interface.
             while time.monotonic() < deadline:
                 identity = RNS.Identity.recall(destination_hash)
-                if identity and self.local.stamp is not None:
+                if identity:
                     break
-                if not identity and time.monotonic() >= next_request:
+                if time.monotonic() >= next_request:
                     RNS.Transport.request_path(destination_hash)
                     next_request = time.monotonic() + interval
                     interval = min(interval * 2, PATH_REQUEST_MAX_WAIT)

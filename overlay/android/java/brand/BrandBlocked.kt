@@ -218,7 +218,7 @@ class BrandBlockedPeople(
 
         /** Public key behind an antenna conversation's [address]: scanned, or heard in the room. */
         fun publicKeyFor(context: Context, address: String): String? =
-            runCatching { MeshmoLxmf.store(context).scannedKeys()[address] }.getOrNull()
+            runCatching { MeshmoLxmf.store(context).linkedKeys()[address] }.getOrNull()
                 ?.let(MeshmoLxmfAddressCodec::hex)
                 ?: MeshmoRoomChat.publicKeyOf(address)
     }

@@ -35,3 +35,7 @@
 0042-private-chat-slides-home.patch
 0043-paper-headers.patch
 0044-room-name-colors.patch
+0045-queued-dm-new-session.patch
+0046-home-shows-the-room-asked-for.patch
+0047-antenna-in-background.patch
+0048-notification-reply.patch

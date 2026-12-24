@@ -1,0 +1,24 @@
+diff --git a/app/src/main/java/com/bitchat/android/service/ConversationNotificationReceiver.kt b/app/src/main/java/com/bitchat/android/service/ConversationNotificationReceiver.kt
+index 6feca2a7..6a4ad8e0 100644
+--- a/app/src/main/java/com/bitchat/android/service/ConversationNotificationReceiver.kt
++++ b/app/src/main/java/com/bitchat/android/service/ConversationNotificationReceiver.kt
+@@ -47,6 +47,8 @@ class ConversationNotificationReceiver : BroadcastReceiver() {
+                         val mesh = MeshServiceHolder.getUnifiedOrCreate(
+                             context.applicationContext
+                         )
++                        // Meshmo: a private group has its own way out (brand/BrandNotifications.kt).
++                        if (com.bitchat.android.brand.BrandNotifications.replyToGroup(context, conversationID, reply)) return@launch
+                         val message = BitchatMessage(
+                             id = UUID.randomUUID().toString().uppercase(),
+                             sender = mesh.myPeerID,
+@@ -65,7 +67,9 @@ class ConversationNotificationReceiver : BroadcastReceiver() {
+                             forceRead = true
+                         )
+                         if (persisted) {
+-                            MessageRouter.getInstance(context.applicationContext, mesh)
++                            // Meshmo: by antenna first, as from the conversation; true when that is the only route.
++                            val antennaOnly = com.bitchat.android.brand.MeshmoLxmf.dispatch(context, conversationID, reply, message.id)
++                            if (!antennaOnly) MessageRouter.getInstance(context.applicationContext, mesh)
+                                 .sendPrivate(
+                                     content = reply,
+                                     toPeerID = conversationID,

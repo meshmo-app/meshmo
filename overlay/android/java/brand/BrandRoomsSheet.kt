@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,6 +43,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -112,6 +115,8 @@ fun BrandRoomsSheet(
      * place comes first, the usual list follows.
      */
     elsewhereFirst: Boolean = false,
+    /** A room was picked, the one already selected included; the sheet must close. */
+    onRoomChosen: () -> Unit = onDismiss,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -136,7 +141,7 @@ fun BrandRoomsSheet(
         val channel = channelForManualGeohash(value)
         if (channel != null) {
             locationManager.selectManual(channel)
-            onDismiss()
+            onRoomChosen()
         } else {
             customError = invalidCode
         }
@@ -271,7 +276,7 @@ fun BrandRoomsSheet(
             MeshRoomRow(
                 count = connectedPeers.count { it != viewModel.myPeerID },
                 isSelected = selected is ChannelID.Mesh,
-                onClick = { locationManager.select(ChannelID.Mesh); onDismiss() },
+                onClick = { locationManager.select(ChannelID.Mesh); onRoomChosen() },
             )
 
             SectionLabel(stringResource(R.string.brand_rooms_sheet_nearby))
@@ -300,7 +305,8 @@ fun BrandRoomsSheet(
                         count = counts[channel.geohash] ?: 0,
                         isSelected = selectedGeohash == channel.geohash,
                         isFavorite = channel.geohash in bookmarks,
-                        onClick = { locationManager.select(ChannelID.Location(channel)); onDismiss() },
+                        // Known to come from the position: turning it off leaves the room.
+                        onClick = { if (locationManager.selectNearby(channel)) onRoomChosen() },
                         onToggleFavorite = { bookmarksStore.toggle(channel.geohash) },
                     )
                 }
@@ -314,7 +320,7 @@ fun BrandRoomsSheet(
                     count = counts[place.geohash] ?: 0,
                     isSelected = true,
                     isFavorite = false,
-                    onClick = onDismiss,
+                    onClick = onRoomChosen,
                     onToggleFavorite = { bookmarksStore.toggle(place.geohash) },
                 )
             }
@@ -329,7 +335,7 @@ fun BrandRoomsSheet(
                         count = counts[geohash] ?: 0,
                         isSelected = selectedGeohash == geohash,
                         isFavorite = true,
-                        onClick = { locationManager.selectManual(GeohashChannel(geohashLevel(geohash), geohash)); onDismiss() },
+                        onClick = { locationManager.selectManual(GeohashChannel(geohashLevel(geohash), geohash)); onRoomChosen() },
                         onToggleFavorite = { bookmarksStore.toggle(geohash) },
                     )
                 }
@@ -422,7 +428,15 @@ private fun LinkRow(title: String, subtitle: String, onClick: () -> Unit) {
 @Composable
 private fun TorRow() {
     val tor = rememberBrandTorSwitch()
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 8.dp)) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            // One control for screen readers: the switch only shows the state.
+            .toggleable(value = tor.on, enabled = tor.available, role = Role.Switch, onValueChange = tor::switchTo)
+            .heightIn(min = 56.dp)
+            .padding(end = 8.dp),
+    ) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.brand_rooms_sheet_tor), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
             Text(
@@ -434,7 +448,8 @@ private fun TorRow() {
         Switch(
             checked = tor.on,
             enabled = tor.available,
-            onCheckedChange = tor::switchTo,
+            onCheckedChange = null,
+            modifier = Modifier.minimumInteractiveComponentSize(),
             colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
         )
     }
@@ -538,7 +553,7 @@ private fun SectionLabel(text: String) {
 internal fun geohashLevel(geohash: String): GeohashChannelLevel =
     GeohashChannelLevel.values().firstOrNull { it.precision == geohash.length } ?: GeohashChannelLevel.CITY
 
-private fun levelName(level: GeohashChannelLevel): Int = when (level) {
+internal fun levelName(level: GeohashChannelLevel): Int = when (level) {
     GeohashChannelLevel.BUILDING, GeohashChannelLevel.BLOCK -> R.string.brand_rooms_level_block
     GeohashChannelLevel.NEIGHBORHOOD -> R.string.brand_rooms_level_neighborhood
     GeohashChannelLevel.CITY -> R.string.brand_rooms_level_city

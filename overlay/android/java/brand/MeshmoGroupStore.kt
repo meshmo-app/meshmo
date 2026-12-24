@@ -22,6 +22,9 @@ class MeshmoGroupStore internal constructor(private val prefs: SharedPreferences
         private const val PREFS_NAME = "meshmo_groups"
         private const val KEY_GROUPS = "groups"
         private const val KEY_PREFIX = "key."
+        private const val KEY_LEFT = "left"
+        /** Groups left that are remembered; the oldest are forgotten first. */
+        private const val MAX_LEFT = 200
 
         fun encrypted(context: Context): MeshmoGroupStore {
             val masterKey = MasterKey.Builder(context, MasterKey.DEFAULT_MASTER_KEY_ALIAS)
@@ -127,6 +130,7 @@ class MeshmoGroupStore internal constructor(private val prefs: SharedPreferences
         val saved = prefs.edit()
             .putString(KEY_PREFIX + group.groupIDHex, Base64.encodeToString(key, Base64.NO_WRAP))
             .putString(KEY_GROUPS, encode(updated))
+            .putLeft(leftGroups() - group.groupIDHex)
             .commit()
         if (saved) state.value = updated
         return saved
@@ -154,6 +158,26 @@ class MeshmoGroupStore internal constructor(private val prefs: SharedPreferences
         if (saved) state.value = remaining
         return saved
     }
+
+    /**
+     * Removes the group and remembers that we left it: its creator, who is not told, still
+     * sends us each new state. A group stored again (a new invite) is no longer left.
+     */
+    @Synchronized
+    fun leaveGroup(groupID: ByteArray): Boolean {
+        val id = MeshmoGroupBytes.hex(groupID)
+        // Remembered first: a group removed without it would come back at the next update.
+        if (!prefs.edit().putLeft((leftGroups() - id + id).takeLast(MAX_LEFT)).commit()) return false
+        return removeGroup(groupID)
+    }
+
+    fun hasLeft(groupID: ByteArray): Boolean = MeshmoGroupBytes.hex(groupID) in leftGroups()
+
+    private fun leftGroups(): List<String> =
+        prefs.getString(KEY_LEFT, null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+
+    private fun SharedPreferences.Editor.putLeft(ids: List<String>): SharedPreferences.Editor =
+        if (ids.isEmpty()) remove(KEY_LEFT) else putString(KEY_LEFT, ids.joinToString(","))
 
     /** Panic wipe: every group key and all metadata, from memory and from storage. */
     @Synchronized

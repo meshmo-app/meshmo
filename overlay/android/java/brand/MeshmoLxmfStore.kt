@@ -53,12 +53,22 @@ class MeshmoLxmfLinks(
 
     /** Contact to address, for links received in this process and not stored. */
     private val memory = LinkedHashMap<String, String>()
+    /** Public keys of the addresses in [memory]. */
+    private val memoryKeys = HashMap<String, ByteArray>()
 
     @Synchronized
     fun all(): Map<String, String> = memory + store.links()
 
     @Synchronized
     fun address(contact: String): String? = store.address(contact) ?: memory[contact]
+
+    /** The public key behind each linked address, as far as it is known. */
+    @Synchronized
+    fun keys(): Map<String, ByteArray> = store.linkedKeys() + memoryKeys
+
+    private fun forget(contact: String) {
+        memory.remove(contact)?.let(memoryKeys::remove)
+    }
 
     @Synchronized
     fun contact(address: String): String? = all().entries.firstOrNull { it.value == address }?.key
@@ -72,16 +82,18 @@ class MeshmoLxmfLinks(
 
     /** An address proven by exchange for [contact]; [keep] says whether it may be stored. */
     @Synchronized
-    fun bindExchange(contact: String, address: String, keep: Boolean): Bound {
+    fun bindExchange(contact: String, address: String, keep: Boolean, publicKey: ByteArray? = null): Bound {
         if (!MeshmoLxmfLinkRules.canBind(contact, address, all())) return Bound.REFUSED
         val storable = store.address(contact) != null || (keep && storedContacts() < maxStored)
         if (storable && store.bind(contact, address, memory)) {
-            memory.remove(contact)
+            forget(contact)
+            if (publicKey != null) store.saveKey(address, publicKey)
             return Bound.STORED
         }
-        memory.remove(contact)
+        forget(contact)
         memory[contact] = address
-        while (memory.size > maxMemory) memory.remove(memory.keys.first())
+        if (publicKey != null) memoryKeys[address] = publicKey
+        while (memory.size > maxMemory) forget(memory.keys.first())
         return Bound.MEMORY
     }
 
@@ -91,7 +103,8 @@ class MeshmoLxmfLinks(
         val address = memory[contact] ?: return store.address(contact) != null
         if (storedContacts() >= maxStored) return false
         if (!store.bind(contact, address, memory)) return false
-        memory.remove(contact)
+        memoryKeys[address]?.let { store.saveKey(address, it) }
+        forget(contact)
         return true
     }
 
@@ -101,7 +114,10 @@ class MeshmoLxmfLinks(
         store.bind(MeshmoLxmfLinkRules.LXMF_CONTACT_PREFIX + address, address, memory)
 
     @Synchronized
-    fun forgetMemory() = memory.clear()
+    fun forgetMemory() {
+        memory.clear()
+        memoryKeys.clear()
+    }
 }
 
 /**
@@ -183,15 +199,15 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
         }.commit()
     }
 
-    /** Public key behind an address scanned from a QR code, kept so it survives a restart. */
-    fun saveScannedKey(address: String, publicKey: ByteArray): Boolean {
+    /** Public key behind a linked address (QR code, room message or exchange), kept so it survives a restart. */
+    fun saveKey(address: String, publicKey: ByteArray): Boolean {
         if (!MeshmoLxmfLinkRules.isAddress(address)) return false
         return prefs.edit().putString(SCANNED_PREFIX + address, Base64.encodeToString(publicKey, Base64.NO_WRAP)).commit()
     }
 
-    /** Scanned addresses still linked to a conversation, with their public keys. */
+    /** Addresses still linked to a conversation, with their public keys. */
     @Synchronized
-    fun scannedKeys(): Map<String, ByteArray> {
+    fun linkedKeys(): Map<String, ByteArray> {
         val linked = links().values.toSet()
         return prefs.all.mapNotNull { (key, value) ->
             val address = key.removePrefix(SCANNED_PREFIX)

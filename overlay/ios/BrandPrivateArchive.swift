@@ -5,6 +5,9 @@ import CryptoKit
 import Foundation
 import Security
 import SQLite3
+#if os(iOS)
+import UIKit
+#endif
 
 /// Encrypted on-device history of private conversations, copied from the Android client's
 /// `ConversationRepository` and `ConversationStorageCipher`.
@@ -38,6 +41,11 @@ final class BrandPrivateArchive: ObservableObject {
     private var isRestoring = false
     /// Changes seen while the history loads, applied once it is restored; nil otherwise.
     private var earlyChanges: [ConversationChange]?
+    /// Message ID → the saved conversation that holds it, so that a conversation changing peer
+    /// ID writes only what is not saved under its key yet.
+    private var savedKeys: [String: String] = [:]
+    /// Waits for the first unlock after a restart of the phone, when the history was still closed.
+    private var retry: AnyCancellable?
     /// Bumped by `wipe`: a history read before it is never restored.
     private var wipes = 0
 
@@ -55,8 +63,21 @@ final class BrandPrivateArchive: ObservableObject {
         }
         isLoading = true
         earlyChanges = []
+        load()
+    }
+
+    private func load(retrying: Bool = false) {
         let generation = wipes
-        database.loadAll { [weak self] saved in
+        database.loadAll { [weak self] result in
+            #if os(iOS)
+            if result == nil, !retrying {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { self?.loadOnceUnlocked(generation: generation) }
+                }
+                return
+            }
+            #endif
+            let saved = result ?? []
             // Still on the database queue: decoding stays off the main thread too.
             let restored = BrandRestoredHistory(saved)
             DispatchQueue.main.async {
@@ -64,6 +85,25 @@ final class BrandPrivateArchive: ObservableObject {
             }
         }
     }
+
+    #if os(iOS)
+    /// iOS can start the app for Bluetooth before the phone is unlocked for the first time: the
+    /// files are closed until then. Read again once; meanwhile changes wait in `earlyChanges`.
+    private func loadOnceUnlocked(generation: Int) {
+        guard generation == wipes else { return }
+        let center = NotificationCenter.default
+        retry = center.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)
+            .merge(with: center.publisher(for: UIApplication.didBecomeActiveNotification))
+            .first()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.load(retrying: true) }
+            }
+        if UIApplication.shared.applicationState == .active {
+            retry = nil
+            load(retrying: true)
+        }
+    }
+    #endif
 
     /// Waits for queued writes, e.g. when the app moves to the background.
     func saveNow() {
@@ -76,6 +116,8 @@ final class BrandPrivateArchive: ObservableObject {
         earlyChanges = nil
         isLoading = false
         knownStableIDs.removeAll()
+        savedKeys.removeAll()
+        retry = nil
         database.destroy()
         BrandPinnedChats.shared.clear()
     }
@@ -95,11 +137,13 @@ final class BrandPrivateArchive: ObservableObject {
             }
         case .migrated(_, let destination):
             // Migration moves messages without emitting `.appended`.
-            for message in store.conversationsByID[destination]?.messages ?? [] {
+            guard let key = conversationKey(for: destination) else { return }
+            for message in store.conversationsByID[destination]?.messages ?? [] where savedKeys[message.id] != key {
                 persist(message, in: destination)
             }
         case .messageRemoved(let id, let messageID):
             guard conversationKey(for: id) != nil else { return }
+            savedKeys[messageID] = nil
             database.deleteMessage(id: messageID)
         case .cleared(let id), .removed(let id):
             forgetIfGone(id)
@@ -112,6 +156,7 @@ final class BrandPrivateArchive: ObservableObject {
     private func persist(_ message: BitchatMessage, in id: ConversationID) {
         guard let key = conversationKey(for: id),
               let payload = try? JSONEncoder().encode(message) else { return }
+        savedKeys[message.id] = key
         database.upsert(
             messageID: message.id,
             conversationID: key,
@@ -128,6 +173,7 @@ final class BrandPrivateArchive: ObservableObject {
             otherID != id && !conversation.messages.isEmpty && conversationKey(for: otherID) == key
         }
         if !stillHeld {
+            savedKeys = savedKeys.filter { $0.value != key }
             database.deleteConversation(id: key)
         }
     }
@@ -159,6 +205,7 @@ final class BrandPrivateArchive: ObservableObject {
         for saved in restored.conversations {
             let id = ConversationID.directPeer(PeerID(str: saved.conversationID))
             for message in saved.messages {
+                savedKeys[message.id] = saved.conversationID
                 _ = store.append(message, to: id)
             }
             if saved.isUnread {
@@ -237,9 +284,10 @@ final class BrandHistoryDatabase: @unchecked Sendable {
         queue.sync { load() }
     }
 
-    /// Reads and decrypts everything, then calls `completion` on the database queue.
-    func loadAll(then completion: @escaping @Sendable ([SavedConversation]) -> Void) {
-        queue.async { [self] in completion(load()) }
+    /// Reads and decrypts everything, then calls `completion` on the database queue, with nil
+    /// when the database cannot be opened.
+    func loadAll(then completion: @escaping @Sendable ([SavedConversation]?) -> Void) {
+        queue.async { [self] in completion(openIfNeeded() ? load() : nil) }
     }
 
     private func load() -> [SavedConversation] {

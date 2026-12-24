@@ -103,10 +103,14 @@ class MeshmoGroupsTest {
         /** Delivers every state this phone sent since [from] to its recipient, as Noise would. */
         fun deliverStates(from: Int = 0) {
             states.drop(from).forEach { sent ->
-                connected.first { it.peerID == sent.peerID }.coordinator.receivedState(fingerprint, sent.payload)
+                connected.first { it.peerID == sent.peerID }.coordinator.receivedState(fingerprint, sent.payload, sent.type)
             }
         }
     }
+
+    /** A state received as an invite, the type that is never refused for itself. */
+    private fun MeshmoGroupCoordinator.receivedState(senderFingerprint: String?, payload: ByteArray) =
+        receivedState(senderFingerprint, payload, MeshmoGroupState.NOISE_INVITE)
 
     private val alice = Phone("Alice", 0x01)
     private val bob = Phone("Bob", 0x02)
@@ -446,6 +450,31 @@ class MeshmoGroupsTest {
         assertNull(bob.store.key(id))
         assertTrue(bob.lines.isEmpty() && bob.states.isEmpty() && bob.broadcasts.isEmpty())
         assertEquals(MeshmoGroupResult.UNKNOWN_GROUP, bob.coordinator.leave(id))
+    }
+
+    @Test
+    fun `a group left does not come back with the next change of its roster, only with an invite`() {
+        val id = groupOfThree()
+        assertEquals(MeshmoGroupResult.OK, bob.coordinator.leave(id))
+        bob.restart()
+        bob.joined.clear()
+
+        // Alice was not told: she still counts Bob in, and sends him the state with Eve added.
+        connect(alice, eve)
+        val sent = alice.states.size
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, eve.peerID))
+        alice.deliverStates(from = sent)
+        assertNull(bob.group(id))
+        assertTrue(bob.joined.isEmpty())
+        assertNotNull(eve.group(id))
+
+        // Taken out then invited again, he is back, and stays through later changes.
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, bob.fingerprint))
+        val invited = alice.states.size
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, bob.peerID))
+        alice.deliverStates(from = invited)
+        assertEquals(1, bob.joined.size)
+        assertFalse(bob.store.hasLeft(id))
     }
 
     // MARK: - An iPhone's group, byte for byte

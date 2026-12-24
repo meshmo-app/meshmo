@@ -9,11 +9,18 @@ import Foundation
 /// has a path to it. Messages keep their Bluetooth ID in the LXMF custom meta field
 /// `passmot.message-id.v1`, so the conversation store keeps one copy when both networks
 /// deliver. An LXMF delivery proof marks the message delivered.
+///
+/// The router stops at the first transport that knows the contact, and knowing an address does
+/// not put the person in radio range. So this transport also hands the message to `internet`
+/// when that one can deliver, as Android does, and what LXMF does not carry (read receipts,
+/// favorites) goes there only.
 final class BrandLXMFTransport: Transport, @unchecked Sendable {
     weak var delegate: BitchatDelegate?
     weak var eventDelegate: TransportEventDelegate?
     weak var peerEventsDelegate: TransportPeerEventsDelegate?
 
+    /// The transport after this one in the router (Nostr).
+    var internet: Transport?
     /// Called on the main queue when a path to a contact appears, to flush its outbox.
     var onReachable: (@MainActor (PeerID) -> Void)?
     /// Called on the main queue when a private message goes to or comes from a contact.
@@ -24,6 +31,8 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
     private let nickname: @MainActor (PeerID) -> String?
     /// Authors blocked in the antenna room, by LXMF address.
     private let isBlocked: @MainActor (String) -> Bool
+    /// Whether a conversation already holds this message, received over another network.
+    private let isKnown: @MainActor (String) -> Bool
     /// Where the delivery routes are recorded.
     private let routes: @MainActor () -> BrandRoutes
     private var running = false
@@ -32,6 +41,9 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
     private var addresses: [PeerID: String] = [:]
     private var peers: [String: PeerID] = [:]
     private var reachable: Set<String> = []
+    /// Reachable addresses Reticulum has a path to, not only an identity.
+    private var routed: Set<String> = []
+    /// Messages handed to LXMF that it has not answered yet.
     private var pending: [String: PeerID] = [:]
 
     init(sendCommand: @escaping ([String: Any]) -> Void = { BrandPythonRuntime.shared.send($0) },
@@ -39,10 +51,14 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
              peerID.noiseKey.flatMap { FavoritesPersistenceService.shared.getFavoriteStatus(for: $0)?.peerNickname }
          },
          isBlocked: @escaping @MainActor (String) -> Bool = { BrandRoom.shared.blockedAddresses.contains($0) },
+         isKnown: @escaping @MainActor (String) -> Bool = {
+             BrandMesh.shared.chatViewModel?.privateChatsContainMessage(withID: $0) ?? false
+         },
          routes: @escaping @MainActor () -> BrandRoutes = { BrandRoutes.shared }) {
         self.sendCommand = sendCommand
         self.nickname = nickname
         self.isBlocked = isBlocked
+        self.isKnown = isKnown
         self.routes = routes
     }
 
@@ -61,6 +77,7 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
                 if peers[address] == nil { peers[address] = peerID }
             }
             reachable.formIntersection(peers.keys)
+            routed.formIntersection(peers.keys)
             return running ? Array(peers.keys) : []
         }
         if !watched.isEmpty { sendCommand(["cmd": "watch", "addresses": watched]) }
@@ -80,6 +97,7 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
             guard let address = event["address"] as? String, let known = event["known"] as? Bool else { return }
             let peerID: PeerID? = lock.withLock {
                 if known { reachable.insert(address) } else { reachable.remove(address) }
+                if known, event["routed"] as? Bool == true { routed.insert(address) } else { routed.remove(address) }
                 return known ? peers[address] : nil
             }
             if let peerID { onReachable?(peerID) }
@@ -92,7 +110,7 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
             let delivered = event["delivered"] as? Bool == true
             routes().antennaResult(messageID, delivered: delivered, peer: peerID)
             guard delivered else { return }
-            let status = DeliveryStatus.delivered(to: nickname(peerID) ?? peerID.id.prefix(8).description, at: Date())
+            let status = DeliveryStatus.delivered(to: nickname(peerID) ?? Self.fallbackName(peerID), at: Date())
             eventDelegate?.didReceiveTransportEvent(.messageDeliveryStatusUpdated(messageID: messageID, status: status))
         default:
             break
@@ -109,7 +127,7 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
               !isBlocked(source) else { return }
         let message = BitchatMessage(
             id: messageID,
-            sender: nickname(peerID) ?? peerID.id.prefix(8).description,
+            sender: nickname(peerID) ?? Self.fallbackName(peerID),
             content: text,
             // A date in the future is brought back to the time of reception.
             timestamp: min(Date(timeIntervalSince1970: timestamp), now),
@@ -119,7 +137,11 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
             senderPeerID: peerID
         )
         // The route label goes only on a message the conversation took, not on a copy
-        // already delivered over Bluetooth.
+        // already delivered over Bluetooth, which bitchat drops without saying so.
+        guard !isKnown(messageID) else {
+            onTraffic?(peerID)
+            return
+        }
         if let sink = eventDelegate as? SynchronousMessageTransportEventDelegate {
             guard sink.didReceiveTransportMessageSynchronously(message) else { return }
         } else {
@@ -149,11 +171,18 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
         return PeerID(hexData: key)
     }
 
+    /// The name of a contact who has none here. An antenna-only contact gets enough of its
+    /// address to stay apart: bitchat joins recent conversations whose sender names are equal.
+    static func fallbackName(_ peerID: PeerID) -> String {
+        String(peerID.id.prefix(peerID.id.hasPrefix(scannedPrefix) ? scannedPrefix.count + 16 : 8))
+    }
+
     /// Panic wipe: no more sending nor receiving in this process.
     func stop() {
         lock.withLock {
             running = false
             reachable.removeAll()
+            routed.removeAll()
             pending.removeAll()
         }
     }
@@ -179,6 +208,15 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
         }
     }
 
+    /// Without a path, or the Internet, couriers get a copy too (MessageRouter).
+    func canDeliverPromptly(to peerID: PeerID) -> Bool {
+        let hasPath = lock.withLock {
+            guard running, let stable = stablePeerID(peerID), let address = addresses[stable] else { return false }
+            return routed.contains(address)
+        }
+        return hasPath || internet?.canDeliverPromptly(to: peerID) == true
+    }
+
     func peerNickname(peerID: PeerID) -> String? { nil }
     func getPeerNicknames() -> [PeerID: String] { [:] }
 
@@ -191,12 +229,18 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
     func sendPrivateMessage(_ content: String, to peerID: PeerID, recipientNickname: String, messageID: String) {
         // The meta field carries a UUID, as the Bluetooth message ID always is.
         guard let uuid = UUID(uuidString: messageID) else { return }
+        // The router sends again what is not confirmed yet. One LXMF send at a time per
+        // message: a second one would end with the answer meant for the first.
         let address: String? = lock.withLock {
-            guard running, let stable = stablePeerID(peerID), let address = addresses[stable] else { return nil }
+            guard running, let stable = stablePeerID(peerID), let address = addresses[stable],
+                  pending[uuid.uuidString] == nil else { return nil }
             pending[uuid.uuidString] = stable
             return address
         }
         guard let address else { return }
+        if let internet, internet.canDeliverPromptly(to: peerID) {
+            internet.sendPrivateMessage(content, to: peerID, recipientNickname: recipientNickname, messageID: messageID)
+        }
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 self.routes().antennaQueued(uuid.uuidString)
@@ -207,9 +251,16 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
         sendCommand(["cmd": "send", "address": address, "text": content, "message_id": uuid.uuidString])
     }
 
-    // LXMF proofs already confirm delivery; read receipts and favorites over LXMF come later.
-    func sendReadReceipt(_ receipt: ReadReceipt, to peerID: PeerID) {}
-    func sendFavoriteNotification(to peerID: PeerID, isFavorite: Bool) {}
+    // LXMF proofs already confirm delivery; read receipts and favorites do not travel over LXMF.
+    func sendReadReceipt(_ receipt: ReadReceipt, to peerID: PeerID) {
+        guard let internet, internet.isPeerReachable(peerID) else { return }
+        internet.sendReadReceipt(receipt, to: peerID)
+    }
+
+    func sendFavoriteNotification(to peerID: PeerID, isFavorite: Bool) {
+        guard let internet, internet.isPeerReachable(peerID) else { return }
+        internet.sendFavoriteNotification(to: peerID, isFavorite: isFavorite)
+    }
     func sendBroadcastAnnounce() {}
     func sendDeliveryAck(for messageID: String, to peerID: PeerID) {}
 }

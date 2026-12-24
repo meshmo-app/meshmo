@@ -11,7 +11,7 @@ struct BrandQRCode: View {
     let size: CGFloat
 
     var body: some View {
-        if let matrix = BrandQRMatrix(data) {
+        if let matrix = BrandQRMatrix.cached(data) {
             Canvas { context, canvasSize in
                 draw(matrix, in: &context, side: canvasSize.width)
             }
@@ -64,12 +64,24 @@ struct BrandQRMatrix {
     let count: Int
     private let dark: [Bool]
 
+    private static let renderer = CIContext()
+    @MainActor private static var last: (text: String, matrix: BrandQRMatrix)?
+
+    /// The code on screen is asked for at every redraw: the last one is kept.
+    @MainActor
+    static func cached(_ text: String) -> BrandQRMatrix? {
+        if let last, last.text == text { return last.matrix }
+        guard let matrix = BrandQRMatrix(text) else { return nil }
+        last = (text, matrix)
+        return matrix
+    }
+
     init?(_ text: String) {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(text.utf8)
         filter.correctionLevel = "Q"
         guard let image = filter.outputImage,
-              let cg = CIContext().createCGImage(image, from: image.extent) else { return nil }
+              let cg = Self.renderer.createCGImage(image, from: image.extent) else { return nil }
         let width = cg.width, height = cg.height
         var pixels = [UInt8](repeating: 0, count: width * height)
         guard let bitmap = CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,

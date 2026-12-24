@@ -94,6 +94,11 @@ RELAY_FILES = {
     ANDROID_PACKAGE + 'mesh/MessageHandler.kt',
 }
 
+QUEUED_DM_FILES = {
+    ANDROID_PACKAGE + 'services/MessageRouter.kt',
+    ANDROID_PACKAGE + 'mesh/MeshCore.kt',
+}
+
 IOS_KEYCHAIN_FILES = {
     'bitchat/Services/KeychainManager.swift',
 }
@@ -205,6 +210,13 @@ REVIEWS = {
             'with the TTL left on its packet. Noise crypto, handshake, wire format and existing payloads '
             'unchanged.',
         ),
+        (
+            '0045-reviewed-hashes.json',
+            QUEUED_DM_FILES,
+            'Queued mesh DMs: a new Noise session starts their retry delay again; an acknowledgment received '
+            'over Wi-Fi Aware takes them off the queue, as one received over Bluetooth does. Same packets, '
+            'message IDs and routes.',
+        ),
     ],
     'ios': [
         (
@@ -240,6 +252,13 @@ REVIEWS = {
             'Antenna sharing: Noise plaintext type 0xFB handed to brand code before NoisePayloadType decoding, '
             'with the TTL left on its packet. Noise crypto, handshake, wire format and existing payloads '
             'unchanged.',
+        ),
+        (
+            '0044-reviewed-hashes.json',
+            IOS_ROUTER_FILES,
+            'The LXMF transport is given the Nostr transport, so that a message for a contact known by antenna '
+            'also goes over the Internet and read receipts go there. Order of the transports, Bluetooth, Noise, '
+            'Nostr and storage code unchanged.',
         ),
     ],
 }

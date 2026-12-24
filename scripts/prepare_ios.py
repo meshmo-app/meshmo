@@ -4,13 +4,19 @@ import plistlib
 import re
 import shutil
 
-from brand_strings import brand
+from brand_strings import brand, sentence_case
 
 # printf-style arguments of a catalog value; renaming must leave them untouched.
 FORMAT_RE = re.compile(r'%[0-9$.*-]*[@a-zA-Z]')
 # The "value" entries of a string catalog, in file order.
 CATALOG_VALUE_RE = re.compile(r'("value"\s*:\s*)("(?:[^"\\]|\\.)*")')
 LEGAL_WORDS = ('license', 'copyright', 'credit', 'attribution')
+# Texts inserted in the middle of another one: they keep their lowercase.
+FRAGMENT_KEYS = (
+    'command.trace.you', 'content.delivery.reason.', 'content.input.group_placeholder',
+    'content.input.nickname_placeholder', 'content.input.note_placeholder', 'content.input.token_placeholder',
+    'geohash_people.state.', 'mesh_peers.state.', 'notices.fades',
+)
 
 PYTHON_PHASE_ID = '5A1C0DE0B7A1C0DE00000001'
 PYTHON_PHASE = (
@@ -133,7 +139,10 @@ def brand_info_plists(dest, cfg):
 
 
 def rebrand_catalog(path, cfg, copy):
-    """Rename bitchat in the values of a string catalog, then apply `copy` ({language: {key: text}})."""
+    """Rename bitchat in the values of a string catalog, then apply `copy` ({language: {key: text}}).
+
+    Every text then starts its sentences with a capital.
+    """
     if not path.is_file():
         raise ValueError(f'Missing catalog {path}')
     original = path.read_text()
@@ -170,6 +179,22 @@ def rebrand_catalog(path, cfg, copy):
             source = locs.get('en', {}).get('stringUnit', {}).get('value', key)
             assert FORMAT_RE.findall(source) == FORMAT_RE.findall(value), key
             locs[lang]['stringUnit']['value'] = value
+
+    def capitalize(node, lang):
+        if isinstance(node, dict):
+            if 'stringUnit' in node:
+                unit = node['stringUnit']
+                old = unit['value']
+                unit['value'] = sentence_case(old, lang.split('-')[0])
+                assert FORMAT_RE.findall(old) == FORMAT_RE.findall(unit['value'])
+            for item in node.values():
+                capitalize(item, lang)
+
+    for key, item in catalog['strings'].items():
+        if key.startswith(FRAGMENT_KEYS) or any(word in key.lower() for word in LEGAL_WORDS):
+            continue
+        for lang, node in item.get('localizations', {}).items():
+            capitalize(node, lang)
 
     # Keep catalog whitespace/order verbatim to make a small, reviewable diff: only the
     # values that changed are written back, at their place in the original text.

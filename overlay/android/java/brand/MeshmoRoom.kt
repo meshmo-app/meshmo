@@ -131,6 +131,10 @@ object MeshmoRoomRules {
     fun withoutAuthor(messages: List<BitchatMessage>, address: String, generation: Int): List<BitchatMessage> =
         messages.filter { it.senderPeerID != MeshmoLxmfLinkRules.LXMF_CONTACT_PREFIX + address }
             .map { it.copy(id = relabel(it.id, generation)) }
+
+    /** How many of the last [unread] messages are left once those of [address] are gone. */
+    fun unreadWithoutAuthor(messages: List<BitchatMessage>, address: String, unread: Int): Int =
+        messages.takeLast(unread).count { it.senderPeerID != MeshmoLxmfLinkRules.LXMF_CONTACT_PREFIX + address }
 }
 
 /**
@@ -340,13 +344,18 @@ object MeshmoRoomChat {
     private fun removeAuthor(target: Attached, address: String) {
         // Upstream remembers the ids it has shown, so the messages kept get a new local id.
         generation += 1
-        val kept = MeshmoRoomRules.withoutAuthor(
-            target.state.getChannelMessagesValue()[MeshmoRoomRules.CHANNEL].orEmpty(), address, generation
+        val messages = target.state.getChannelMessagesValue()[MeshmoRoomRules.CHANNEL].orEmpty()
+        val kept = MeshmoRoomRules.withoutAuthor(messages, address, generation)
+        val unread = MeshmoRoomRules.unreadWithoutAuthor(
+            messages, address, target.state.getUnreadChannelMessagesValue()[MeshmoRoomRules.CHANNEL] ?: 0
         )
-        val viewing = MeshmoRoomRules.isRoom(target.state.getCurrentChannelValue())
         target.messageManager.clearChannelMessages(MeshmoRoomRules.CHANNEL)
         kept.forEach { target.messageManager.addChannelMessage(MeshmoRoomRules.CHANNEL, it) }
-        if (viewing) target.messageManager.clearChannelUnreadCount(MeshmoRoomRules.CHANNEL)
+        // Adding them back counted them all as unread.
+        target.messageManager.clearChannelUnreadCount(MeshmoRoomRules.CHANNEL)
+        if (unread > 0) {
+            target.state.setUnreadChannelMessages(target.state.getUnreadChannelMessagesValue() + (MeshmoRoomRules.CHANNEL to unread))
+        }
         synchronized(authors) { authors.remove(address) }
     }
 }

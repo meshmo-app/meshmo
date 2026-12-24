@@ -1,0 +1,10 @@
+{
+  "app/src/main/java/com/bitchat/android/mesh/MeshCore.kt": {
+    "upstream_sha256": "6bdb05ff16ab8f62bdaa5e3c536cb44afd0922201b482ce52432e403f0736918",
+    "patched_sha256": "9f3cc88f666a17c087c9b099f0694ef41c6e239fe349a3e6ab43864e09bc38f4"
+  },
+  "app/src/main/java/com/bitchat/android/services/MessageRouter.kt": {
+    "upstream_sha256": "fd9559e2295f5e9cfc7b72e91681485e711fc40e06fc39ffdbfc3f23d83b4eda",
+    "patched_sha256": "4e6455ee34641abd043a0857de8e9c50153eb9a643a45aedf508feb3355996c5"
+  }
+}

@@ -37,4 +37,6 @@ cd "$SOURCE"
   --tests 'com.bitchat.android.brand.MeshmoGroupsTest' \
   --tests 'com.bitchat.android.brand.MeshmoGroupSyncTest' \
   --tests 'com.bitchat.android.brand.BrandGroupsTest' \
-  --tests 'com.bitchat.android.brand.BrandDemoScriptTest'
+  --tests 'com.bitchat.android.brand.BrandDemoScriptTest' \
+  --tests 'com.bitchat.android.brand.BrandNotificationsTest' \
+  --tests 'com.bitchat.android.brand.BrandRouterRetryTest'

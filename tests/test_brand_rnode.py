@@ -185,6 +185,13 @@ class ComingOnline(unittest.TestCase):
             antenna.echo(**changed)
             self.assertFalse(antenna.interface.online, changed)
 
+    def test_a_weaker_board_comes_online_at_its_own_power(self):
+        antenna = Antenna(self)
+        antenna.interface.link_up()
+        antenna.interface.receive(DETECTED)
+        antenna.echo(tx_power=17)
+        self.assertTrue(antenna.interface.online)
+
     def test_echoes_without_a_link_do_nothing(self):
         antenna = Antenna(self)
         antenna.interface.receive(DETECTED)
@@ -201,6 +208,65 @@ class ComingOnline(unittest.TestCase):
         # Echoes of the previous link do not count.
         self.assertFalse(antenna.interface.online)
         self.assertEqual(antenna.states, ["configuring", "online", "disconnected", "configuring"])
+
+
+class Errors(unittest.TestCase):
+    """The retry timers are caught and run by hand."""
+
+    def setUp(self):
+        self.timers = []
+
+        def timer(delay, function, args=()):
+            self.timers.append((delay, lambda: function(*args)))
+            return mock.Mock()
+
+        patcher = mock.patch.object(rnode.threading, "Timer", timer)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.antenna = Antenna(self)
+        self.antenna.bring_online()
+        self.antenna.states.clear()
+
+    def error(self, code):
+        self.antenna.interface.receive(rnode.frame(rnode.CMD_ERROR, bytes([code])))
+
+    def test_a_passing_error_changes_nothing(self):
+        for code in (0x03, 0x04, 0x05, 0x06):
+            self.error(code)
+        self.assertTrue(self.antenna.interface.online)
+        self.assertEqual((self.antenna.states, self.timers), ([], []))
+
+    def test_a_real_error_goes_offline_then_configures_again(self):
+        self.error(0x02)
+        self.error(0x02)
+        self.assertFalse(self.antenna.interface.online)
+        self.assertEqual(self.antenna.states, ["error"])
+        self.assertEqual([delay for delay, _ in self.timers], [rnode.FIRST_RETRY_DELAY], "one retry at a time")
+        self.timers[0][1]()
+        self.antenna.interface.receive(DETECTED)
+        self.antenna.echo()
+        self.assertEqual(self.antenna.states, ["error", "configuring", "online"])
+
+    def test_the_wait_grows_and_starts_over_once_online(self):
+        for _ in range(6):
+            self.error(0x02)
+            self.timers[-1][1]()
+        self.assertEqual([delay for delay, _ in self.timers], [5, 10, 20, 40, 60, 60])
+        self.antenna.interface.receive(DETECTED)
+        self.antenna.echo()
+        self.error(0x02)
+        self.assertEqual(self.timers[-1][0], rnode.FIRST_RETRY_DELAY)
+
+    def test_no_retry_on_a_lost_or_newer_link(self):
+        self.error(0x02)
+        self.antenna.interface.link_down()
+        self.antenna.states.clear()
+        self.timers[0][1]()
+        self.assertEqual(self.antenna.states, [])
+        self.antenna.interface.link_up()
+        self.antenna.states.clear()
+        self.timers[0][1]()
+        self.assertEqual(self.antenna.states, [])
 
 
 class Inbound(unittest.TestCase):

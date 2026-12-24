@@ -1,6 +1,5 @@
 package com.bitchat.android.brand
 
-import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.os.SystemClock
@@ -85,9 +84,6 @@ import com.bitchat.android.core.ui.component.sheet.BitchatBottomSheet
 import com.bitchat.android.ui.ChatViewModel
 import com.bitchat.android.ui.QRCodeImage
 import com.bitchat.android.ui.ScannerView
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
@@ -770,12 +766,11 @@ private fun AntennaShowCode(dark: Boolean) {
     }
 }
 
-@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 private fun AntennaScanCode(dark: Boolean, onOpen: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val camera = rememberPermissionState(Manifest.permission.CAMERA)
+    val camera = rememberBrandCamera()
     var invalid by remember { mutableStateOf(false) }
     // Name of the contact that already has the scanned address: said, never opened in silence.
     var linkedTo by remember { mutableStateOf<String?>(null) }
@@ -786,7 +781,7 @@ private fun AntennaScanCode(dark: Boolean, onOpen: (String) -> Unit) {
         color = SettingsMuted,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
     )
-    if (camera.status.isGranted) {
+    if (camera.isGranted) {
         Box(
             Modifier
                 .padding(start = 16.dp, end = 16.dp, top = 18.dp)
@@ -817,12 +812,7 @@ private fun AntennaScanCode(dark: Boolean, onOpen: (String) -> Unit) {
         SettingsCard(dark, Modifier.padding(top = 18.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingsNote(stringResource(R.string.brand_antenna_camera))
-                AntennaButton(
-                    text = stringResource(R.string.brand_bluetooth_action),
-                    dark = dark,
-                    onClick = { camera.launchPermissionRequest() },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                )
+                BrandCameraButton(camera, dark)
             }
         }
     }

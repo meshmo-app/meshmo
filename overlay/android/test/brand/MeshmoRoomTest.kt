@@ -203,5 +203,9 @@ class MeshmoRoomTest {
         val kept = MeshmoRoomRules.withoutAuthor(messages, vectorAddress, 1)
         assertEquals(listOf("antenna-room:B:1"), kept.map { it.id })
         assertEquals(listOf(MeshmoLxmfLinkRules.LXMF_CONTACT_PREFIX + other), kept.map { it.senderPeerID })
+        // Messages already read stay so once the author is blocked.
+        assertEquals(0, MeshmoRoomRules.unreadWithoutAuthor(messages, vectorAddress, 0))
+        assertEquals(0, MeshmoRoomRules.unreadWithoutAuthor(messages, vectorAddress, 1))
+        assertEquals(1, MeshmoRoomRules.unreadWithoutAuthor(messages, vectorAddress, 2))
     }
 }

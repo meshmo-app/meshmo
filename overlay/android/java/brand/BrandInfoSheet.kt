@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -88,7 +89,8 @@ fun BrandInfosSheet(onDismiss: () -> Unit) {
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .height(350.dp)
+                            // Grows with the text size and on a wide screen, where the drawing is taller.
+                            .heightIn(min = 350.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .background(cardColor)
                             .border(BorderStroke(1.dp, SettingsLine), RoundedCornerShape(20.dp))

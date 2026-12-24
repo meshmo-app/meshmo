@@ -324,7 +324,10 @@ struct BrandAdvancedSettingsView: View {
                         NostrRelaySettings.remove(relay)
                         customRelays = NostrRelaySettings.customRelays()
                     } label: {
-                        Image(systemName: "minus.circle.fill").foregroundColor(BrandSettingsStyle.danger)
+                        Image(systemName: "minus.circle.fill")
+                            .foregroundColor(BrandSettingsStyle.danger)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text("brand.settings.relays.remove", tableName: "Brand"))
@@ -426,9 +429,24 @@ enum BrandSettingsStyle {
 
 /// The forest band with its torn edge, as on the home screen. It stays put; pages scroll under it.
 struct BrandSettingsBand: View {
-    let title: LocalizedStringKey
-    var onClose: (() -> Void)?
-    var onBack: (() -> Void)?
+    private let title: Text
+    private let onClose: (() -> Void)?
+    private let onBack: (() -> Void)?
+
+    init(title: LocalizedStringKey, onClose: (() -> Void)? = nil, onBack: (() -> Void)? = nil) {
+        self.init(title: Text(title, tableName: "Brand"), onClose: onClose, onBack: onBack)
+    }
+
+    /// A name someone chose, shown as it is: no Markdown, so no link in it.
+    init(verbatim name: String, onClose: (() -> Void)? = nil) {
+        self.init(title: Text(verbatim: name), onClose: onClose, onBack: nil)
+    }
+
+    private init(title: Text, onClose: (() -> Void)?, onBack: (() -> Void)?) {
+        self.title = title
+        self.onClose = onClose
+        self.onBack = onBack
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -436,7 +454,7 @@ struct BrandSettingsBand: View {
                 if let onBack {
                     roundButton("chevron.left", label: "brand.settings.back", action: onBack)
                 }
-                Text(title, tableName: "Brand")
+                title
                     .font(.brand(size: 26, weight: .heavy))
                     .foregroundColor(BrandSettingsStyle.ivory)
                     .lineLimit(1)
@@ -505,6 +523,8 @@ private struct BrandForestHeader: ViewModifier {
                 .background(BrandColor.band.ignoresSafeArea(edges: .top))
             BrandTornEdge()
         }
+        // Above an alert banner, which goes up behind the edge.
+        .zIndex(1)
     }
 }
 

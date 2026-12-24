@@ -68,6 +68,12 @@ ALLOWED = {
         ANDROID_TESTS + 'brand/MeshmoGroupsTest.kt',
         ANDROID_TESTS + 'brand/MeshmoGroupSyncTest.kt',
         ANDROID_TESTS + 'brand/BrandGroupsTest.kt',
+        # Queued DMs and Wi-Fi acknowledgments (0045), reviewed by hash; MessageRouter is listed above.
+        ANDROID_PACKAGE + 'mesh/MeshCore.kt',
+        ANDROID_TESTS + 'brand/BrandRouterRetryTest.kt',
+        # Replies typed in the notifications of groups and antenna messages (0048).
+        ANDROID_PACKAGE + 'service/ConversationNotificationReceiver.kt',
+        ANDROID_TESTS + 'brand/BrandNotificationsTest.kt',
         # Other upstream sources edited by patches.
         ANDROID_PACKAGE + 'ui/theme/Theme.kt',
         ANDROID_PACKAGE + 'onboarding/PermissionExplanationScreen.kt',
@@ -122,6 +128,8 @@ ALLOWED = {
         'bitchatShareExtension/Info.plist',
         'bitchat/BitchatApp.swift',
         'bitchat/App/AppRuntime.swift',
+        'bitchat/App/AppChromeModel.swift',
+        'bitchat/Utils/SystemSettings.swift',
         'bitchat/Views/ContentView.swift',
         'bitchat/ViewModels/ChatMessageFormatter.swift',
         'bitchat/Views/Components/TextMessageView.swift',
@@ -164,8 +172,6 @@ ALLOWED = {
         # Files added by the overlay or by prepare_ios.py; the launch screen is patched to show the logo (0002).
         'bitchat/Brand/*',
         'bitchat/Assets.xcassets/PassmotIcon.appiconset/*',
-        'bitchat/Assets.xcassets/BrandHandoff.imageset/Contents.json',
-        'bitchat/Assets.xcassets/BrandHandoff.imageset/mains-transmission.png',
         'bitchat/Assets.xcassets/PassmotLaunchLogo.imageset/*',
         'bitchat/LaunchScreen.storyboard',
         'bitchat/Assets.xcassets/passmot_*.imageset/*',

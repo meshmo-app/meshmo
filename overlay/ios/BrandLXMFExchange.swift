@@ -124,8 +124,13 @@ enum BrandLXMFAddressCodec {
     }
 }
 
-/// Sends our address at most once per Noise session generation and per peer, and handles
-/// at most one received exchange per peer and generation.
+/// Sends our address for each Noise session generation and peer, and handles at most one
+/// received exchange per peer and generation.
+///
+/// Nothing acknowledges an exchange, and one can be lost (a session opens on our side before
+/// the peer can decrypt). It is therefore sent `maxSends` times, spaced by `retryDelays`, and
+/// one time less once the peer's own exchange has come through. The receiver ignores the
+/// copies. Same rule as Android.
 final class BrandLXMFExchanger: @unchecked Sendable {
     /// An established Noise session: its generation and the peer's static key.
     struct Session: Equatable {
@@ -149,19 +154,24 @@ final class BrandLXMFExchanger: @unchecked Sendable {
         let signature: Data
     }
 
-    private let sent: Claims
+    static let maxSends = 3
+    /// Wait after the first send, then after the second.
+    static let retryDelays: [TimeInterval] = [15, 60]
+
+    private let sent: Sends
     private let received: Claims
 
-    init(capacity: Int = 512) {
-        sent = Claims(capacity: capacity)
+    init(capacity: Int = 512, now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        sent = Sends(capacity: capacity, now: now)
         received = Claims(capacity: capacity)
     }
 
     /// True when our address, signed by `identity`, left for `peerID` now.
     @discardableResult
     func offer(_ link: Link, to peerID: PeerID, identity: Data?) -> Bool {
-        guard let identity, let session = link.session(for: peerID),
-              sent.claim(Self.key(peerID, session.generation)),
+        guard let identity, let session = link.session(for: peerID) else { return false }
+        let key = Self.key(peerID, session.generation)
+        guard sent.claim(key, limit: received.contains(key) ? Self.maxSends - 1 : Self.maxSends),
               let packet = try? BrandLXMFAddressCodec.encode(identity: identity, sender: link.localStaticKey,
                                                              recipient: session.remoteStaticKey) else { return false }
         link.send(packet, to: peerID, sessionGeneration: session.generation)
@@ -190,6 +200,42 @@ final class BrandLXMFExchanger: @unchecked Sendable {
         peerID.toShort().id + ":" + generation.uuidString
     }
 
+    /// How often our address left for each key and when, the oldest key forgotten past `capacity`.
+    private final class Sends: @unchecked Sendable {
+        private let capacity: Int
+        private let now: () -> TimeInterval
+        private let lock = NSLock()
+        private var order: [String] = []
+        private var sends: [String: (count: Int, last: TimeInterval)] = [:]
+
+        init(capacity: Int, now: @escaping () -> TimeInterval) {
+            self.capacity = capacity
+            self.now = now
+        }
+
+        func claim(_ key: String, limit: Int) -> Bool {
+            lock.withLock {
+                let time = now()
+                if let earlier = sends[key] {
+                    guard earlier.count < limit, time - earlier.last >= BrandLXMFExchanger.retryDelays[earlier.count - 1] else { return false }
+                    sends[key] = (earlier.count + 1, time)
+                    return true
+                }
+                sends[key] = (1, time)
+                order.append(key)
+                if order.count > capacity { sends[order.removeFirst()] = nil }
+                return true
+            }
+        }
+
+        func clear() {
+            lock.withLock {
+                order.removeAll()
+                sends.removeAll()
+            }
+        }
+    }
+
     /// Keys seen once, the oldest forgotten past `capacity`.
     private final class Claims: @unchecked Sendable {
         private let capacity: Int
@@ -199,6 +245,10 @@ final class BrandLXMFExchanger: @unchecked Sendable {
 
         init(capacity: Int) {
             self.capacity = capacity
+        }
+
+        func contains(_ key: String) -> Bool {
+            lock.withLock { keys.contains(key) }
         }
 
         func claim(_ key: String) -> Bool {
@@ -246,7 +296,7 @@ final class BrandLXMFExchange: @unchecked Sendable {
         plaintext.first == BrandLXMFAddressCodec.type
     }
 
-    /// Offers our address every 2 seconds to each peer with an established session, and starts
+    /// Checks every 2 seconds for a peer with an established session to send our address to, and starts
     /// antenna sharing.
     func start(mesh: BLEService) {
         // Antenna sharing (BrandRelay.swift) rides the same Noise sessions.
@@ -267,7 +317,7 @@ final class BrandLXMFExchange: @unchecked Sendable {
     private func offerToAll() {
         guard let mesh, let identity = BrandMesh.ownIdentity else { return }
         let link = BLELink(mesh)
-        for peerID in mesh.getPeerNicknames().keys {
+        for peerID in mesh.brandReachablePeers() {
             exchanger.offer(link, to: peerID, identity: identity)
         }
     }
@@ -296,5 +346,13 @@ final class BrandLXMFExchange: @unchecked Sendable {
     /// Panic wipe: forget which sessions carried the address.
     func forget() {
         exchanger.clear()
+    }
+}
+
+extension BLEService {
+    /// Everyone on the Bluetooth mesh, in direct range or through relays.
+    /// `getPeerNicknames` only lists the people in direct range.
+    func brandReachablePeers() -> [PeerID] {
+        currentPeerSnapshots().map(\.peerID).filter { isPeerReachable($0) }
     }
 }

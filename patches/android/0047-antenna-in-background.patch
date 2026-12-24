@@ -1,0 +1,13 @@
+diff --git a/app/src/main/java/com/bitchat/android/service/MeshForegroundService.kt b/app/src/main/java/com/bitchat/android/service/MeshForegroundService.kt
+index 30e39d0e..5f516d74 100644
+--- a/app/src/main/java/com/bitchat/android/service/MeshForegroundService.kt
++++ b/app/src/main/java/com/bitchat/android/service/MeshForegroundService.kt
+@@ -243,6 +243,8 @@ class MeshForegroundService : Service() {
+         } catch (e: Exception) {
+             android.util.Log.e("MeshForegroundService", "Failed to start mesh service: ${e.message}")
+         }
++        // Meshmo: the linked antenna runs with the mesh, before any screen opens (brand/MeshmoLxmfChat.kt).
++        com.bitchat.android.brand.MeshmoLxmfChat.startInBackground(applicationContext)
+     }
+ 
+     private fun updateNotification(force: Boolean) {

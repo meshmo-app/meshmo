@@ -1,0 +1,31 @@
+diff --git a/app/src/main/java/com/bitchat/android/mesh/MeshCore.kt b/app/src/main/java/com/bitchat/android/mesh/MeshCore.kt
+index c0c0fac2..f5f10672 100644
+--- a/app/src/main/java/com/bitchat/android/mesh/MeshCore.kt
++++ b/app/src/main/java/com/bitchat/android/mesh/MeshCore.kt
+@@ -410,6 +410,8 @@ class MeshCore(
+             }
+ 
+             override fun onDeliveryAckReceived(messageID: String, peerID: String) {
++                // Meshmo: as BluetoothMeshService does, so that a DM acknowledged over Wi-Fi is not sent again.
++                com.bitchat.android.services.MessageRouter.tryGetInstance()?.acknowledgeMeshDelivery(peerID, messageID)
+                 try {
+                     com.bitchat.android.services.AppStateStore.updatePrivateMessageStatus(
+                         messageID,
+diff --git a/app/src/main/java/com/bitchat/android/services/MessageRouter.kt b/app/src/main/java/com/bitchat/android/services/MessageRouter.kt
+index fd9dd642..13f77879 100644
+--- a/app/src/main/java/com/bitchat/android/services/MessageRouter.kt
++++ b/app/src/main/java/com/bitchat/android/services/MessageRouter.kt
+@@ -436,6 +436,13 @@ class MessageRouter private constructor(
+     private fun resetRetry(peerID: String) {
+         retryState.remove(ContactDirectory.canonicalConversationId(peerID))
+         retryState.remove(peerID)
++        // Meshmo: queued DMs start again too, instead of waiting out the delay of the last session.
++        // One sent only once is left alone: that was on this session, which two callers report.
++        synchronized(this) {
++            (outbox[ContactDirectory.canonicalConversationId(peerID)] ?: outbox[peerID])
++                ?.filter { it.retryDelayMs > 10_000L }
++                ?.forEach { it.nextSendAtMs = 0; it.retryDelayMs = 5_000L }
++        }
+     }
+ 
+     /**

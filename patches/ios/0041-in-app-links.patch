@@ -1,0 +1,42 @@
+diff --git a/bitchat/App/AppRuntime.swift b/bitchat/App/AppRuntime.swift
+index 9d756c5..5533c74 100644
+--- a/bitchat/App/AppRuntime.swift
++++ b/bitchat/App/AppRuntime.swift
+@@ -306,6 +306,12 @@ final class AppRuntime: ObservableObject {
+ 
+         if let deepLink = userInfo["deeplink"] as? String, let url = URL(string: deepLink) {
+             record(.deepLinkOpened(deepLink))
++            // Passmot: a room's notification opens that room here, not in bitchat.
++            if url.scheme == "bitchat", url.host == "geohash" {
++                locationChannelsModel.openLocationChannel(for: url.lastPathComponent)
++                BrandHomeState.shared.openRoom()
++                return
++            }
+             openExternalURL(url)
+         }
+     }
+diff --git a/bitchat/Views/MessageListView.swift b/bitchat/Views/MessageListView.swift
+index 1f17ce2..0cff15b 100644
+--- a/bitchat/Views/MessageListView.swift
++++ b/bitchat/Views/MessageListView.swift
+@@ -349,6 +349,11 @@ struct MessageListView: View {
+         .onChange(of: locationChannelsModel.selectedChannel) { _ in updateNotesCounterHold() }
+         .onChange(of: privatePeer) { _ in updateNotesCounterHold() }
+         .environment(\.openURL, OpenURLAction { url in
++            // Passmot: bitchat's own links (a name, a #geohash) stay in the app, whose scheme differs.
++            if url.scheme?.lowercased() == "bitchat" {
++                handleOpenURL(url)
++                return .handled
++            }
+             // Intercept custom cashu: links created in attributed text
+             if let scheme = url.scheme?.lowercased(), scheme == "cashu" || scheme == "lightning" {
+                 #if os(iOS)
+@@ -680,6 +685,8 @@ private extension MessageListView {
+             let allowed = Set("0123456789bcdefghjkmnpqrstuvwxyz")
+             guard (2...12).contains(gh.count), gh.allSatisfy({ allowed.contains($0) }) else { return }
+             locationChannelsModel.openLocationChannel(for: gh)
++            // Passmot: a link tapped in a private chat leads to the room, which home may cover.
++            if BrandHomeState.shared.isPresented { BrandHomeState.shared.openRoom() }
+ 
+         default:
+             return

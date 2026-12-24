@@ -77,7 +77,11 @@ final class BrandRNodeLink: NSObject, @unchecked Sendable {
         queue.async { [self] in
             guard central == nil else { return }
             central = CBCentralManager(delegate: self, queue: queue,
-                                       options: [CBCentralManagerOptionRestoreIdentifierKey: Self.restoreIdentifier])
+                                       options: [
+                                           CBCentralManagerOptionRestoreIdentifierKey: Self.restoreIdentifier,
+                                           // bitchat's own manager already brings up the system's window.
+                                           CBCentralManagerOptionShowPowerAlertKey: false,
+                                       ])
         }
     }
 
@@ -250,6 +254,11 @@ extension BrandRNodeLink: CBPeripheralDelegate {
         guard characteristic.uuid == Self.txCharacteristic else { return }
         if let error {
             SecureLogger.warning("Antenna notifications refused: \(error.localizedDescription)", category: .session)
+            // A new connection tries again later, except after a refused pairing: iOS would ask
+            // for it again and again.
+            let pairing: [CBATTError.Code] = [.insufficientAuthentication, .insufficientEncryption, .insufficientAuthorization]
+            if let code = (error as? CBATTError)?.code, pairing.contains(code) { return }
+            central?.cancelPeripheralConnection(peripheral)
             return
         }
         if characteristic.isNotifying {

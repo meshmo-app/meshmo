@@ -9,9 +9,15 @@
 "brand.name.random" = "Un pseudo au hasard";
 "brand.home.title" = "Meshmo";
 "brand.home.settings" = "Réglages";
+"brand.alert.bluetooth_off" = "Bluetooth désactivé";
+"brand.alert.bluetooth_denied" = "Accès Bluetooth refusé";
+"brand.alert.bluetooth_unsupported" = "Pas de Bluetooth sur cet appareil";
+"brand.alert.tor_blocked" = "Tor ne se connecte pas";
+"brand.alert.unreachable" = "Personne à portée ne peut te joindre.";
+"brand.alert.internet_only" = "Les salons par zone passent toujours par Internet.";
+"brand.alert.bluetooth_only" = "Internet est en pause, le Bluetooth continue.";
 "brand.home.conversations" = "Mes conversations";
 "brand.home.nobody" = "Personne à portée pour l’instant";
-"brand.home.open_room" = "Ouvrir le salon autour de moi";
 "brand.home.write" = "Écrire";
 "brand.scan.title" = "Se scanner";
 "brand.scan.intro" = "Montre ton code à la personne en face, puis scanne le sien. Votre conversation s’ouvre et la personne est vérifiée. Faites-le chacun de votre côté pour être vérifiés tous les deux.";
@@ -35,7 +41,6 @@
 "brand.group.unsupported" = "Pas encore de groupes sur son téléphone";
 "brand.group.note" = "16 personnes au plus. Les messages du groupe sont chiffrés et passent par Bluetooth.";
 "brand.group.create" = "Créer le groupe";
-"brand.group.open" = "Ouvrir le groupe";
 "brand.group.manage" = "Membres et invitations";
 "brand.group.members" = "Membres";
 "brand.group.creator" = "a créé le groupe";
@@ -46,8 +51,6 @@
 "brand.group.leave_title" = "Quitter ce groupe ?";
 "brand.group.leave_note" = "Tu ne recevras plus ses messages. Pour revenir, il faudra une nouvelle invitation.";
 "brand.home.empty" = "Appuie sur « Écrire » pour parler en privé avec une personne à portée. Tes mots passent de main en main, même sans réseau.";
-"brand.home.in_range_one" = "Une personne à portée";
-"brand.home.in_range_other" = "%lld personnes à portée";
 "brand.header.back_home" = "Retour à l’accueil";
 "brand.room.title" = "Autour de moi";
 "brand.room.area_subtitle" = "Salon par zone, via Internet";
@@ -58,10 +61,7 @@
 "brand.dm.status_internet" = "Via Internet";
 "brand.dm.status_encrypted_in_range" = "Chiffré de bout en bout · à portée";
 "brand.dm.status_in_range" = "À portée";
-"brand.dm.status_encrypted" = "Chiffré de bout en bout";
 "brand.dm.status_out_of_range" = "Hors de portée";
-"brand.menu.name" = "Mon nom : %@";
-"brand.menu.settings" = "Réglages";
 "brand.menu.wipe" = "Tout effacer";
 "brand.menu.save" = "Enregistrer";
 "brand.menu.cancel" = "Annuler";
@@ -125,7 +125,6 @@
 "brand.settings.back" = "Retour";
 "brand.settings.close" = "Fermer";
 "brand.settings.me" = "Moi";
-"brand.settings.language.section" = "Langue";
 "brand.settings.language" = "Langue de l’app";
 "brand.settings.language.system" = "Celle du téléphone";
 "brand.settings.language.restart" = "Relance Meshmo pour changer de langue.";
@@ -238,31 +237,23 @@
 "brand.settings.contact.hint" = "contact@meshmo.app";
 "brand.settings.terms" = "Conditions d’utilisation";
 "brand.settings.terms.hint" = "Les règles pour utiliser Meshmo.";
-"brand.diagnostic.title" = "Connexion de proximité";
-"brand.diagnostic.show" = "Afficher le diagnostic";
-"brand.diagnostic.hide" = "Masquer les détails";
 "brand.diagnostic.unavailable" = "Bluetooth indisponible";
 "brand.diagnostic.unavailable.help" = "Cet appareil ne propose pas de connexion Bluetooth utilisable. Les salons Internet constituent un mode distinct.";
 "brand.diagnostic.denied" = "Autorisation manquante";
 "brand.diagnostic.denied.help" = "Vérifie les autorisations de Meshmo dans les réglages du téléphone, puis reviens dans l’app.";
 "brand.diagnostic.off" = "Bluetooth désactivé";
 "brand.diagnostic.off.help" = "Active le Bluetooth dans les réglages du téléphone. En mode avion, réactive-le séparément.";
-"brand.diagnostic.location_off" = "Services de localisation désactivés";
-"brand.diagnostic.location_off.help" = "Cette version Android utilise les services de localisation pour la découverte des téléphones. Active-les dans les réglages, puis reviens ici.";
 "brand.diagnostic.starting" = "État Bluetooth en cours de lecture";
 "brand.diagnostic.starting.help" = "Attends quelques instants. Si cet état persiste, vérifie le Bluetooth et les autorisations dans les réglages du téléphone.";
 "brand.diagnostic.ready" = "Bluetooth activé · aucun téléphone détecté";
 "brand.diagnostic.ready.help" = "Ouvre Meshmo ou bitchat sur un autre téléphone proche, avec son Bluetooth actif. Cet état ne prouve pas que le scanner fonctionne ou qu’un message sera livré.";
 "brand.diagnostic.peers" = "Des téléphones sont détectés";
 "brand.diagnostic.peers.help" = "Essaie un message public puis un message privé dans les 2 sens. Un téléphone détecté ne garantit pas la livraison de chaque message.";
-"brand.diagnostic.scope" = "Ce diagnostic concerne la proximité par Bluetooth. Les salons Internet restent distincts. Pour un essai sans Internet, coupe le Wi-Fi et les données mobiles sur tous les téléphones, puis garde le Bluetooth actif.";
-"brand.diagnostic.background" = "Écran verrouillé et arrière-plan peuvent ralentir ou interrompre les échanges selon le système. Fermer de force l’app est un cas différent.";
 "brand.diagnostic.settings" = "Ouvrir les réglages";
 "brand.dm.status.encrypted_offline" = "Hors de portée · session chiffrée";
 "brand.dm.status_connecting" = "Connexion sécurisée en cours";
 
 /* Antenna screens (docs/ANTENNA-STRINGS.md) */
-"brand.antenna.home_linked" = "Antenne reliée · longue portée";
 "brand.antenna.title" = "Antenne";
 "brand.antenna.settings_hint" = "Un petit boîtier radio pour parler plus loin, sans Internet.";
 "brand.antenna.link_title" = "Relier une antenne";

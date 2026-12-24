@@ -3,6 +3,9 @@ import BitLogger
 import Combine
 import CoreBluetooth
 import Foundation
+#if os(iOS)
+import UIKit
+#endif
 
 /// Starts and stops the mesh runtime: identity from the Keychain, Python, antenna link.
 @MainActor
@@ -61,6 +64,9 @@ final class BrandMesh: ObservableObject {
     private var pythonReady = false
     /// Set by the panic wipe: nothing starts again before the next launch.
     private(set) var wiped = false
+    /// The Keychain or the storage could not be read, as before the first unlock after a
+    /// restart of the phone: the next time the app comes forward tries again.
+    private var retriesStart = false
     private static let ownLock = NSLock()
     nonisolated(unsafe) private static var own: (address: BrandLXMFAddress, identity: Data)?
 
@@ -99,6 +105,20 @@ final class BrandMesh: ObservableObject {
             }
         }
         transport.onTraffic = { [weak self] peerID in self?.keep(peerID) }
+        #if os(iOS)
+        for name in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { BrandMesh.shared.retryStart() }
+            }
+        }
+        #endif
+    }
+
+    private func retryStart() {
+        guard retriesStart, !wiped else { return }
+        retriesStart = false
+        status = .stopped
+        start(keychain: keychain)
     }
 
     /// Links the chosen antenna, starting the runtime on first use.
@@ -179,6 +199,7 @@ final class BrandMesh: ObservableObject {
             storage = try Self.storageDirectory()
         } catch {
             status = .failed("Keychain or storage unavailable: \(error)")
+            retriesStart = true
             SecureLogger.error("LXMF not started: \(error)", category: .session)
             return
         }
@@ -253,7 +274,8 @@ final class BrandMesh: ObservableObject {
                 SecureLogger.warning("LXMF address already linked to another contact", category: .session)
                 return false
             }
-            if contacts[contact] != nil || shouldStore(PeerID(hexData: exchange.remoteStaticKey), stored: contacts) {
+            let joined = joinScannedConversation(exchange, stored: &contacts)
+            if joined || contacts[contact] != nil || shouldStore(PeerID(hexData: exchange.remoteStaticKey), stored: contacts) {
                 contacts[contact] = entry
                 heard.removeValue(forKey: contact)
                 try keychain.saveContacts(contacts)
@@ -270,6 +292,18 @@ final class BrandMesh: ObservableObject {
             "sender": exchange.remoteStaticKey.hexEncodedString(),
             "recipient": exchange.localStaticKey.hexEncodedString(),
         ])
+        return true
+    }
+
+    /// The person behind a scanned address turns out to be this Bluetooth contact, which their
+    /// signature proves: the antenna conversation joins the Bluetooth one, so that there is only
+    /// one. Without room to keep the contact, both stay as they are.
+    private func joinScannedConversation(_ exchange: BrandLXMFExchanger.Received, stored contacts: inout [String: BrandMeshContact]) -> Bool {
+        let scanned = BrandLXMFTransport.scannedPrefix + exchange.address.hex
+        let contact = exchange.remoteStaticKey.hexEncodedString()
+        guard contacts[scanned] != nil, contacts[contact] != nil || Self.hasRoomForExchanged(contacts) else { return false }
+        contacts[scanned] = nil
+        chatViewModel?.migratePrivateChat(from: PeerID(str: scanned), to: PeerID(hexData: exchange.remoteStaticKey))
         return true
     }
 
@@ -386,6 +420,9 @@ final class BrandMesh: ObservableObject {
             pendingRemember.forEach { BrandPythonRuntime.shared.send($0) }
             pendingRemember.removeAll()
             BrandRelay.shared.runtimeReady()
+        case "start_failed":
+            status = .failed(event["message"] as? String ?? "Reticulum did not start")
+            SecureLogger.error("LXMF not started: \(event["message"] as? String ?? "")", category: .session)
         case "prepared":
             if case .preparing(let address) = status { status = .running(address: address) }
         case "radio":

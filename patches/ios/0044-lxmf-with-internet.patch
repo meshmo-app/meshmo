@@ -1,0 +1,13 @@
+diff --git a/bitchat/ViewModels/ChatViewModelBootstrapper.swift b/bitchat/ViewModels/ChatViewModelBootstrapper.swift
+index d6787df..9af67eb 100644
+--- a/bitchat/ViewModels/ChatViewModelBootstrapper.swift
++++ b/bitchat/ViewModels/ChatViewModelBootstrapper.swift
+@@ -30,6 +30,8 @@ struct ChatViewModelServiceBundle {
+         )
+         let nostrTransport = NostrTransport(keychain: keychain, idBridge: idBridge)
+         nostrTransport.senderPeerID = meshService.myPeerID
++        // Meshmo: what LXMF cannot carry, or may not deliver, goes to Nostr as well.
++        BrandMesh.shared.transport.internet = nostrTransport
+         let messageRouter = MessageRouter(
+             // Meshmo: LXMF over LoRa after Bluetooth, before Nostr (Brand/BrandLXMFTransport.swift).
+             transports: [meshService, BrandMesh.shared.transport, nostrTransport],

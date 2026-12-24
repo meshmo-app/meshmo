@@ -8,12 +8,24 @@ import xml.etree.ElementTree as ET
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
-from brand_strings import brand
+from brand_strings import brand, sentence_case
 
 class BrandingContract(unittest.TestCase):
     def test_protocol_tokens_links_and_addresses_are_not_rebranded(self):
         source='bitchat://verify/x bitchat1:xyz bitchat-verify-v1 https://bitchat.free user@bitchat.free'
         self.assertEqual(source,brand(source,'Passmot',None))
+
+    def test_sentences_start_with_a_capital(self):
+        for lang, before, after in (
+            ('en', 'bluetooth is off. turn on tor', 'Bluetooth is off. Turn on Tor'),
+            ('en', '📍 note left', '📍 Note left'),
+            ('fr', '%@ bloqué. seul ? touche ici', '%@ bloqué. Seul\u00a0? Touche ici'),
+            ('en', 'nobody yet... messages, e.g. this', 'Nobody yet... messages, e.g. this'),
+            ('tr', 'iptal', '\u0130ptal'),
+        ):
+            self.assertEqual(sentence_case(before, lang), after)
+        for text in ('wss://relay.example.com', 'bitchat://geohash/u09t', '%@ cashuA…', ' (you)', '%@ [? people]', '/msg @name', '\u10d8\u10db\u10d4\u10d3\u10d8'):
+            self.assertEqual(sentence_case(text, 'en'), text)
 
     def test_human_label_can_be_renamed(self):
         self.assertEqual('Welcome to Passmot, Passmot users',brand('Welcome to bitchat, bitchatters','Passmot','Passmot users'))

@@ -9,6 +9,8 @@ struct BrandRoomsSheet: View {
     /// Opened from home's "Elsewhere" tile, whose rooms are already on home: going to
     /// another place comes first, the usual list follows.
     var elsewhereFirst = false
+    /// Called when a room is picked, before the sheet closes.
+    var onPick: () -> Void = {}
     @EnvironmentObject private var locationChannelsModel: LocationChannelsModel
     @EnvironmentObject private var peerListModel: PeerListModel
     @Environment(\.colorScheme) private var colorScheme
@@ -147,13 +149,18 @@ struct BrandRoomsSheet: View {
         }
     }
 
+    private func pick() {
+        onPick()
+        isPresented = false
+    }
+
     // MARK: - Rows
 
     private var meshRow: some View {
         let count = peerListModel.reachableMeshPeerCount
         return Button {
             locationChannelsModel.select(.mesh)
-            isPresented = false
+            pick()
         } label: {
             HStack(spacing: 12) {
                 BrandRoomDisc(paper: .forest, systemName: "dot.radiowaves.left.and.right", size: 40)
@@ -213,7 +220,7 @@ struct BrandRoomsSheet: View {
         return HStack(spacing: 12) {
             Button {
                 open()
-                isPresented = false
+                pick()
             } label: {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -259,7 +266,12 @@ struct BrandRoomsSheet: View {
                     actionLabel("brand.rooms.sheet.open_settings")
                 }
                 .buttonStyle(.plain)
-            default:
+            case .notDetermined:
+                Button { locationChannelsModel.enableAndRefresh() } label: {
+                    actionLabel("brand.rooms.enable_location")
+                }
+                .buttonStyle(.plain)
+            case .authorized:
                 ProgressView()
             }
         }
@@ -299,7 +311,7 @@ struct BrandRoomsSheet: View {
                         return
                     }
                     locationChannelsModel.teleport(to: normalized)
-                    isPresented = false
+                    pick()
                 } label: {
                     Text("brand.rooms.sheet.go", tableName: "Brand")
                         .font(.brand(size: 15, weight: .bold))
@@ -326,7 +338,7 @@ struct BrandRoomsSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
                 locationChannelsModel.teleport(to: suggestion.geohash)
-                isPresented = false
+                pick()
             } label: {
                 HStack {
                     Text(verbatim: "\(suggestion.flag) \(suggestion.localizedName)")

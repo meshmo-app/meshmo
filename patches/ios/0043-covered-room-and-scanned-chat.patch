@@ -1,0 +1,34 @@
+diff --git a/bitchat/Views/ContentView.swift b/bitchat/Views/ContentView.swift
+index d2163ea..4ec4ee1 100644
+--- a/bitchat/Views/ContentView.swift
++++ b/bitchat/Views/ContentView.swift
+@@ -230,6 +230,8 @@ struct ContentView: View {
+ 
+     var body: some View {
+         mainContent
++            // Passmot: VoiceOver stays out of a room covered by home or by the antenna room.
++            .accessibilityHidden(brandHome.isPresented || brandHome.antennaRoomShown)
+             // Passmot: the antenna room takes the room's place while it is open (Brand/BrandRoomView.swift).
+             .overlay {
+                 if brandHome.antennaRoomShown {
+@@ -237,6 +239,7 @@ struct ContentView: View {
+                         peerListModel.startConversation(with: peerID)
+                         showSidebar = true
+                     }
++                    .accessibilityHidden(brandHome.isPresented)
+                 }
+             }
+             // Passmot: the room comes in from the right as home slides away (Brand/BrandHome.swift),
+@@ -259,6 +262,12 @@ struct ContentView: View {
+                     .transition(.move(edge: .leading))
+                 }
+             }
++            // Passmot: a code scanned in the antenna screens opens its conversation, on home or in a room.
++            .onReceive(BrandMesh.shared.$pendingConversation.compactMap { $0 }.receive(on: DispatchQueue.main)) { peerID in
++                BrandMesh.shared.pendingConversation = nil
++                peerListModel.startConversation(with: peerID)
++                showSidebar = true
++            }
+             .onAppear { [conversationUIModel, voiceRecordingVM] in
+                 conversationUIModel.setCurrentColorScheme(colorScheme)
+                 conversationUIModel.setCurrentTheme(appTheme)

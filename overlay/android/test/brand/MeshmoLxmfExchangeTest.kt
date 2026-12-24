@@ -96,8 +96,8 @@ class MeshmoLxmfExchangeTest {
     }
 
     @Test
-    fun `address leaves once per peer and Noise generation`() {
-        val exchanger = MeshmoLxmfExchanger()
+    fun `address leaves for each peer and Noise generation, once at a time`() {
+        val exchanger = MeshmoLxmfExchanger(nowMs = { 0L })
         val link = FakeLink()
         val signer = FakeSigner()
         link.sessions["peer-a"] = session(1, 1)
@@ -135,13 +135,44 @@ class MeshmoLxmfExchangeTest {
     }
 
     @Test
-    fun `a generation whose send failed is not retried`() {
-        val exchanger = MeshmoLxmfExchanger()
+    fun `a lost exchange is sent again, a few times, and less once the peer answered`() {
+        var now = 0L
+        val exchanger = MeshmoLxmfExchanger(nowMs = { now })
         val link = FakeLink(accept = false)
-        link.sessions["peer-a"] = session(1, 1)
-        assertFalse(exchanger.offer(link, "peer-a", FakeSigner()))
-        assertFalse(exchanger.offer(link, "peer-a", FakeSigner()))
-        assertEquals(1, link.sent.size)
+        val silent = session(1, 1)
+        val answering = session(2, 1)
+        link.sessions["silent"] = silent
+        link.sessions["answering"] = answering
+        fun offerBoth() = listOf("silent", "answering").forEach { exchanger.offer(link, it, FakeSigner()) }
+
+        offerBoth()
+        now = 14_999
+        offerBoth()
+        assertEquals(2, link.sent.size)
+        exchanger.admit("answering", answering)
+        now = 15_000
+        offerBoth()
+        assertEquals(4, link.sent.size)
+        now += 60_000
+        offerBoth()
+        now += 3_600_000
+        offerBoth()
+        assertEquals(3, link.sent.count { it.first == "silent" })
+        assertEquals(2, link.sent.count { it.first == "answering" })
+    }
+
+    @Test
+    fun `the key of an exchanged address is kept with its link`() {
+        val keys = store()
+        val links = MeshmoLxmfLinks(keys)
+        val publicKey = unhex(publicKeyHex)
+        // Heard only: the key is known while the process lives, and nothing is written.
+        assertEquals(MeshmoLxmfLinks.Bound.MEMORY, links.bindExchange(contact(7), addressHex, keep = false, publicKey = publicKey))
+        assertArrayEquals(publicKey, links.keys().getValue(addressHex))
+        assertTrue(keys.linkedKeys().isEmpty())
+        // A conversation exists: the key is stored with the link, for the next start of Reticulum.
+        assertTrue(links.persist(contact(7)))
+        assertArrayEquals(publicKey, MeshmoLxmfLinks(store()).keys().getValue(addressHex))
     }
 
     @Test
@@ -220,7 +251,7 @@ class MeshmoLxmfExchangeTest {
             val conversation = "lxmf_$addressHex"
             assertEquals(MeshmoLxmf.Scan.Open(conversation), MeshmoLxmf.acceptScanned(context, address))
             assertEquals(mapOf(conversation to addressHex), keys.links())
-            assertArrayEquals(unhex(publicKeyHex), keys.scannedKeys().getValue(addressHex))
+            assertArrayEquals(unhex(publicKeyHex), keys.linkedKeys().getValue(addressHex))
             // Scanned again: the same conversation.
             assertEquals(MeshmoLxmf.Scan.Open(conversation), MeshmoLxmf.acceptScanned(context, address))
 
@@ -361,6 +392,15 @@ class BrandScanTest {
         val wanted = MeshmoLxmfAddressCodec.hex(ByteArray(32) { 2 }).uppercase()
         assertEquals("bbbb", BrandScanRules.peerWithNoiseKey(listOf("aaaa", "bbbb"), wanted) { keys[it] })
         assertNull(BrandScanRules.peerWithNoiseKey(listOf("aaaa"), wanted) { keys[it] })
+    }
+
+    @Test
+    fun aCodeOutOfRangeIsTriedAgainWhileTheCameraIsUp() {
+        assertTrue(BrandScanRules.retries("code", scanning = true, handled = false, stillValid = true))
+        assertFalse(BrandScanRules.retries(null, scanning = true, handled = false, stillValid = true))
+        assertFalse(BrandScanRules.retries("code", scanning = false, handled = false, stillValid = true))
+        assertFalse(BrandScanRules.retries("code", scanning = true, handled = true, stillValid = true))
+        assertFalse(BrandScanRules.retries("code", scanning = true, handled = false, stillValid = false))
     }
 
     @Test

@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +31,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -37,6 +39,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -258,6 +261,9 @@ internal fun BrandRoomDisc(paper: BrandRoomPaper, icon: ImageVector, size: Dp = 
     }
 }
 
+/** Largest text scale two header lines fit at, in the 52 dp of upstream's header. */
+private const val HEADER_MAX_FONT_SCALE = 1.15f
+
 /**
  * A conversation or room header on the forest band, with the torn edge under it, as on home.
  * Text and icons, the upstream actions included, take ivory on the forest.
@@ -293,7 +299,12 @@ private fun HeaderRow(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = backLabel, tint = MaterialTheme.colorScheme.primary)
                 }
-                content()
+                // The band has upstream's fixed height, which the list under it also counts on:
+                // two lines of text fit up to this size.
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(HEADER_MAX_FONT_SCALE)),
+                ) { content() }
                 Row(verticalAlignment = Alignment.CenterVertically, content = actions)
             }
         }

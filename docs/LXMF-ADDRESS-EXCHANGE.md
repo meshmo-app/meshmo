@@ -34,8 +34,9 @@ Les clients BitChat officiels ignorent ce type : Android (`NoisePayload.decode` 
 ## Envoi
 
 - Seulement dans une session Noise établie avec le pair (Bluetooth), jamais par Nostr.
-- Une fois par génération de session Noise (jeton de session), quand notre identité LXMF existe (transport démarré) et que la session est établie.
-- À la réception d'un échange valide, on répond une fois si on n'a pas encore envoyé notre adresse dans cette génération.
+- Pour chaque génération de session Noise (jeton de session), quand notre identité LXMF existe (transport démarré) et que la session est établie.
+- Rien ne confirme l'arrivée, et le 1er envoi peut se perdre. L'adresse part donc 3 fois au plus (après 15 s, puis 60 s), et 2 fois au plus dès que celle du pair est arrivée. Le pair ignore les copies (réception, point 2).
+- À la réception d'un échange valide, on répond si on n'a pas encore envoyé notre adresse dans cette génération.
 
 ## Réception
 

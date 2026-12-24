@@ -48,10 +48,11 @@ final class BrandMeshTests: XCTestCase {
 
     /// The routes go to `routes`, or to a throwaway instance: never to the app's own, which
     /// writes to the Keychain.
-    private func makeTransport(running: Bool = true, routes: BrandRoutes? = nil) -> (BrandLXMFTransport, EventSink) {
+    private func makeTransport(running: Bool = true, routes: BrandRoutes? = nil,
+                               known: Set<String> = []) -> (BrandLXMFTransport, EventSink) {
         let routes = routes ?? BrandRoutes()
         let transport = BrandLXMFTransport(sendCommand: { [weak self] in self?.commands.append($0) },
-                                           nickname: { _ in "Alice" }, routes: { routes })
+                                           nickname: { _ in "Alice" }, isKnown: { known.contains($0) }, routes: { routes })
         let sink = EventSink()
         transport.eventDelegate = sink
         transport.setContacts([noiseKey.hexEncodedString(): address])
@@ -177,6 +178,68 @@ final class BrandMeshTests: XCTestCase {
 
         transport.handle(["event": "delivery", "message_id": id, "delivered": true])
         XCTAssertFalse(sink.delivered(id), "One answer per message")
+    }
+
+    func testOneSendAtATimePerMessage() {
+        let (transport, sink) = makeTransport()
+        let id = UUID().uuidString
+        commands.removeAll()
+        let send = { transport.sendPrivateMessage("bonjour", to: self.contact, recipientNickname: "Alice", messageID: id) }
+        send()
+        send()
+        XCTAssertEqual(commands.count, 1, "The router's repeat waits for the answer")
+        transport.handle(["event": "delivery", "message_id": id, "delivered": false])
+        send()
+        XCTAssertEqual(commands.count, 2)
+        transport.handle(["event": "delivery", "message_id": id, "delivered": true])
+        XCTAssertTrue(sink.delivered(id))
+    }
+
+    /// Knowing an address does not put the person in radio range.
+    func testTheInternetIsTriedAlongsideTheAntenna() {
+        let (lxmf, _) = makeTransport()
+        let internet = MockTransport()
+        lxmf.internet = internet
+        let receipt = ReadReceipt(originalMessageID: "m", readerID: PeerID(str: "0011223344556677"), readerNickname: "moi")
+        lxmf.handle(["event": "path", "address": address, "known": true, "routed": false])
+        XCTAssertTrue(lxmf.isPeerReachable(contact))
+        XCTAssertFalse(lxmf.canDeliverPromptly(to: contact), "No path, no Internet: couriers get a copy")
+        lxmf.sendPrivateMessage("seul", to: contact, recipientNickname: "Alice", messageID: UUID().uuidString)
+        lxmf.sendReadReceipt(receipt, to: contact)
+        XCTAssertTrue(internet.sentPrivateMessages.isEmpty)
+        XCTAssertTrue(internet.sentReadReceipts.isEmpty)
+
+        internet.reachablePeers = [contact]
+        commands.removeAll()
+        let id = UUID().uuidString
+        XCTAssertTrue(lxmf.canDeliverPromptly(to: contact))
+        lxmf.sendPrivateMessage("les 2", to: contact, recipientNickname: "Alice", messageID: id)
+        lxmf.sendReadReceipt(receipt, to: contact)
+        lxmf.sendFavoriteNotification(to: contact, isFavorite: true)
+        XCTAssertEqual(commands.first?["message_id"] as? String, id)
+        XCTAssertEqual(internet.sentPrivateMessages.map(\.messageID), [id], "Same ID: the recipient keeps one copy")
+        XCTAssertEqual(internet.sentReadReceipts.count, 1)
+        XCTAssertEqual(internet.sentFavoriteNotifications.count, 1)
+
+        internet.reachablePeers = []
+        lxmf.handle(["event": "path", "address": address, "known": true, "routed": true])
+        XCTAssertTrue(lxmf.canDeliverPromptly(to: contact))
+    }
+
+    func testACopyAlreadyReceivedGetsNoAntennaLabel() {
+        let routes = BrandRoutes()
+        let id = UUID().uuidString
+        let (transport, sink) = makeTransport(routes: routes, known: [id])
+        transport.handle(["event": "received", "source": address, "message_id": id, "text": "salut", "timestamp": 1_800_000_000.0])
+        XCTAssertTrue(sink.messages.isEmpty)
+        XCTAssertFalse(routes.wentByAntenna(contact))
+    }
+
+    func testAntennaContactsWithoutANameStayApart() {
+        let first = PeerID(str: BrandLXMFTransport.scannedPrefix + address)
+        let second = PeerID(str: BrandLXMFTransport.scannedPrefix + "012" + String(repeating: "f", count: 29))
+        XCTAssertNotEqual(BrandLXMFTransport.fallbackName(first), BrandLXMFTransport.fallbackName(second))
+        XCTAssertEqual(BrandLXMFTransport.fallbackName(contact), String(contact.id.prefix(8)))
     }
 
     func testRouterUsesLXMFOnlyWhenBluetoothCannotReachThePeer() {
@@ -324,6 +387,24 @@ final class BrandMeshRuntimeTests: XCTestCase {
         let kept = try XCTUnwrap(try mesh.keychain.contacts()[owner.hexEncodedString()], "Kept once a message goes over the antenna")
         XCTAssertEqual(kept, BrandMeshContact(address: address.hex, publicKey: publicKey.hexEncodedString()))
         XCTAssertFalse(mesh.accept(exchange(from: other)), "Still one contact once stored")
+    }
+
+    /// A person scanned first, then met over Bluetooth, keeps one contact and one conversation.
+    func testScannedContactJoinsTheBluetoothOne() throws {
+        try Self.useTestKeychain()
+        let mesh = BrandMesh.shared
+        let owner = Data(repeating: 0x64, count: 32)
+        let publicKey = try BrandRNSIdentity.publicKey(Data((0..<64).map { UInt8(100 + $0) }))
+        let address = BrandLXMFAddress(destinationHash: BrandLXMFAddressCodec.deliveryHash(publicKey), publicKey: publicKey)
+        defer { try? mesh.unbind(noiseKey: owner) }
+        let scanned = BrandLXMFTransport.scannedPrefix + address.hex
+        XCTAssertEqual(try mesh.openScanned(address), .conversation(PeerID(str: scanned)))
+        XCTAssertTrue(mesh.accept(.init(address: address, remoteStaticKey: owner, localStaticKey: Data(repeating: 0x65, count: 32),
+                                        signature: Data(repeating: 0, count: 64))))
+        let contacts = try mesh.keychain.contacts()
+        XCTAssertNil(contacts[scanned])
+        XCTAssertEqual(contacts[owner.hexEncodedString()]?.address, address.hex, "Kept, as the scanned address was")
+        guard case .linked = try mesh.openScanned(address) else { return XCTFail("The Bluetooth contact owns the address") }
     }
     #endif
 
@@ -582,6 +663,33 @@ final class BrandLXMFExchangeTests: XCTestCase {
                      "Each peer gets its own binding")
         exchanger.clear()
         XCTAssertTrue(exchanger.offer(link, to: peerA, identity: identity), "A panic wipe forgets")
+    }
+
+    func testALostExchangeIsSentAgainAndLessOnceThePeerAnswered() {
+        var now: TimeInterval = 0
+        let exchanger = BrandLXMFExchanger(now: { now })
+        let link = Link(localStaticKey: recipientKey)
+        let silent = PeerID(str: "aaaaaaaaaaaaaaaa")
+        let answering = PeerID(str: "bbbbbbbbbbbbbbbb")
+        let generation = UUID()
+        link.sessions = [silent: .init(generation: UUID(), remoteStaticKey: Data(repeating: 2, count: 32)),
+                         answering: .init(generation: generation, remoteStaticKey: senderKey)]
+        func offerBoth() { [silent, answering].forEach { exchanger.offer(link, to: $0, identity: identity) } }
+
+        offerBoth()
+        now = 14.9
+        offerBoth()
+        XCTAssertEqual(link.sent.count, 2)
+        XCTAssertNotNil(exchanger.receive(link, vector, from: answering, generation: generation))
+        now = 15
+        offerBoth()
+        XCTAssertEqual(link.sent.count, 4)
+        now += 60
+        offerBoth()
+        now += 3_600
+        offerBoth()
+        XCTAssertEqual(link.sent.filter { $0.0 == silent }.count, 3)
+        XCTAssertEqual(link.sent.filter { $0.0 == answering }.count, 2)
     }
 
     func testOneReceivedExchangePerPeerAndGeneration() throws {

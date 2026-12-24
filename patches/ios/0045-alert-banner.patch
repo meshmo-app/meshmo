@@ -1,0 +1,64 @@
+diff --git a/bitchat/App/AppChromeModel.swift b/bitchat/App/AppChromeModel.swift
+index 51cadfb..0aff28f 100644
+--- a/bitchat/App/AppChromeModel.swift
++++ b/bitchat/App/AppChromeModel.swift
+@@ -159,8 +159,12 @@ final class AppChromeModel: ObservableObject {
+             }
+             .store(in: &cancellables)
+ 
++        let bluetoothAlertGate = BrandBluetoothAlertGate()
+         chatViewModel.$showBluetoothAlert
+             .receive(on: DispatchQueue.main)
++            .filter { [weak chatViewModel] in
++                bluetoothAlertGate.passes(presented: $0, state: chatViewModel?.bluetoothState ?? .unknown)
++            }
+             .assign(to: &$showBluetoothAlert)
+ 
+         chatViewModel.$bluetoothAlertMessage
+diff --git a/bitchat/Utils/SystemSettings.swift b/bitchat/Utils/SystemSettings.swift
+index 2a739ea..dfd45dc 100644
+--- a/bitchat/Utils/SystemSettings.swift
++++ b/bitchat/Utils/SystemSettings.swift
+@@ -36,6 +36,10 @@ enum SystemSettings {
+ 
+     func open() {
+         #if os(iOS)
++        if self == .bluetoothPower {
++            Task { @MainActor in BrandBluetoothPrompt.show() }
++            return
++        }
+         if let url = URL(string: UIApplication.openSettingsURLString) {
+             UIApplication.shared.open(url)
+         }
+diff --git a/bitchat/Views/Components/ConnectivityStatusBanner.swift b/bitchat/Views/Components/ConnectivityStatusBanner.swift
+index 4a73356..b2c36a4 100644
+--- a/bitchat/Views/Components/ConnectivityStatusBanner.swift
++++ b/bitchat/Views/Components/ConnectivityStatusBanner.swift
+@@ -42,7 +42,6 @@ enum ConnectivityIssue: Equatable {
+ /// nothing when everything is fine.
+ struct ConnectivityStatusBanner: View {
+     let issue: ConnectivityIssue
+-    @ThemedPalette private var palette
+ 
+     private var message: String {
+         switch issue {
+@@ -99,18 +98,6 @@ struct ConnectivityStatusBanner: View {
+     }
+ 
+     private var label: some View {
+-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+-            Image(systemName: issue == .torBlocked ? "network.slash" : "antenna.radiowaves.left.and.right.slash")
+-                .bitchatFont(size: 11, weight: .semibold)
+-            Text(message)
+-                .bitchatFont(size: 11)
+-                .fixedSize(horizontal: false, vertical: true)
+-        }
+-        .foregroundColor(palette.alertRed)
+-        .frame(maxWidth: .infinity, alignment: .leading)
+-        .padding(.horizontal, 12)
+-        .padding(.vertical, 6)
+-        .background(BrandTheme.danger.opacity(0.12))
+-        .accessibilityElement(children: .combine)
++        BrandAlertBanner(issue: issue, leadsToFix: settingsDestination != nil, spokenMessage: message)
+     }
+ }

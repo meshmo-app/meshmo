@@ -131,11 +131,25 @@ object MeshmoLxmfAddressCodec {
 }
 
 /**
- * Sends our address at most once per Noise generation and per peer, and handles at most one
- * received exchange per peer and generation. A received exchange is answered through the
- * same rule, so a peer that already has our address for this generation gets nothing more.
+ * Sends our address for each Noise generation and peer, and handles at most one received
+ * exchange per peer and generation.
+ *
+ * Nothing acknowledges an exchange, and one can be lost (a session opens on our side before the
+ * peer can decrypt). It is therefore sent [MAX_SENDS] times, spaced by [RETRY_MS], and one time
+ * less once the peer's own exchange has come through. The receiver ignores the copies.
  */
-class MeshmoLxmfExchanger(private val capacity: Int = 512) {
+class MeshmoLxmfExchanger(
+    private val capacity: Int = 512,
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
+    companion object {
+        const val MAX_SENDS = 3
+        /** Wait after the first send, then after the second. */
+        val RETRY_MS = listOf(15_000L, 60_000L)
+    }
+
+    private class Sends(val count: Int, val lastMs: Long)
+
     /** The Noise transport, narrowed for tests. */
     interface Link {
         fun session(peerID: String): AuthenticatedNoiseSession?
@@ -147,7 +161,7 @@ class MeshmoLxmfExchanger(private val capacity: Int = 512) {
         fun payload(remoteStaticKey: ByteArray): ByteArray?
     }
 
-    private val sent = LinkedHashSet<String>()
+    private val sent = LinkedHashMap<String, Sends>()
     private val received = LinkedHashSet<String>()
 
     private fun key(peerID: String, session: AuthenticatedNoiseSession) =
@@ -160,15 +174,29 @@ class MeshmoLxmfExchanger(private val capacity: Int = 512) {
         return true
     }
 
+    private fun isDue(key: String): Boolean {
+        val sends = sent[key] ?: return true
+        val limit = if (key in received) MAX_SENDS - 1 else MAX_SENDS
+        return sends.count < limit && nowMs() - sends.lastMs >= RETRY_MS[sends.count - 1]
+    }
+
+    @Synchronized
+    private fun claimSend(key: String): Boolean {
+        if (!isDue(key)) return false
+        sent[key] = Sends((sent[key]?.count ?: 0) + 1, nowMs())
+        if (sent.size > capacity) sent.remove(sent.keys.first())
+        return true
+    }
+
     /** Returns true when the address left for [peerID] now. */
     fun offer(link: Link, peerID: String, signer: Signer?): Boolean {
         if (signer == null) return false
         val session = link.session(peerID) ?: return false
         val key = key(peerID, session)
-        // Signing goes through Python: skip it for a generation that already has our address.
-        if (synchronized(this) { key in sent }) return false
+        // Signing goes through Python: skip it while nothing is due.
+        if (synchronized(this) { !isDue(key) }) return false
         val payload = signer.payload(session.remoteStaticKey)?.takeIf { it.size == MeshmoLxmfAddressCodec.SIZE } ?: return false
-        if (!claim(sent, key)) return false
+        if (!claimSend(key)) return false
         return link.send(payload, peerID, session)
     }
 
@@ -223,7 +251,7 @@ object MeshmoLxmfExchange {
     fun isExchange(plaintext: ByteArray): Boolean =
         plaintext.isNotEmpty() && plaintext[0] == MeshmoLxmfAddressCodec.TYPE
 
-    /** Offers our address to each peer with an established BLE Noise session, once per generation. */
+    /** Offers our address to each peer with an established BLE Noise session. */
     @Synchronized
     fun start() {
         if (poller?.isActive == true) return
@@ -245,8 +273,8 @@ object MeshmoLxmfExchange {
 
     /**
      * A peer's exchange, decrypted by [session]. Checked against that session's remote static
-     * key and ours, then linked to that peer's contact conversation; answered once for our
-     * current generation.
+     * key and ours, then linked to that peer's contact conversation; answered with ours if it
+     * has not left yet.
      */
     fun received(context: Context, peerID: String, plaintext: ByteArray, session: AuthenticatedNoiseSession) {
         // Version 1 and anything malformed: ignored.

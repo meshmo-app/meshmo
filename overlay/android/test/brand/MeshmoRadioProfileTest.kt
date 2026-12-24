@@ -32,6 +32,15 @@ class MeshmoRadioProfileTest {
     }
 
     @Test
+    fun `a borrowed antenna announces as rarely as our own`() {
+        val own = MeshmoLxmf.Options(rnodeDevice = "AA:BB:CC:DD:EE:FF")
+        val borrowed = MeshmoLxmf.Options(relay = true)
+        assertEquals(900, MeshmoLxmf.announceIntervalSeconds(own))
+        assertEquals(900, MeshmoLxmf.announceIntervalSeconds(borrowed))
+        assertEquals(30, MeshmoLxmf.announceIntervalSeconds(MeshmoLxmf.Options(debugTcpPort = 4242)))
+    }
+
+    @Test
     fun `long airtime limit respects the 10 percent duty cycle`() {
         assertTrue(MeshmoRadioProfile.AIRTIME_LIMIT_LONG <= 10.0)
     }

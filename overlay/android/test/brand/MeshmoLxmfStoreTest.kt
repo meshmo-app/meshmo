@@ -167,11 +167,11 @@ class MeshmoLxmfStoreTest {
     fun `scanned keys are kept only while their address is linked`() {
         val keys = store()
         val key = ByteArray(64) { (it + 1).toByte() }
-        assertFalse(keys.saveScannedKey("not-an-address", key))
-        assertTrue(keys.saveScannedKey(address, key))
-        assertTrue(keys.scannedKeys().isEmpty())
+        assertFalse(keys.saveKey("not-an-address", key))
+        assertTrue(keys.saveKey(address, key))
+        assertTrue(keys.linkedKeys().isEmpty())
         assertTrue(keys.bind("lxmf_$address", address))
-        val restored = store().scannedKeys()
+        val restored = store().linkedKeys()
         assertEquals(setOf(address), restored.keys)
         assertArrayEquals(key, restored.getValue(address))
         assertEquals(mapOf("lxmf_$address" to address), keys.links())

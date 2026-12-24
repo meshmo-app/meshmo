@@ -1,0 +1,50 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+index 82a22fa2..d93c7a46 100644
+--- a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+@@ -87,6 +87,8 @@ fun ChatScreen(viewModel: ChatViewModel) {
+     // Passmot: the app opens on the home screen (brand/BrandHome.kt); the room sits underneath.
+     var showHome by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+     androidx.activity.compose.BackHandler(enabled = !showHome) { showHome = true }
++    // Meshmo: a notification can ask for the room, and the people sheet depends on home (brand/BrandHomeState.kt).
++    com.bitchat.android.brand.BrandHomeEffect(shown = showHome, onOpenRoom = { showHome = false })
+     val privateChatSheetPeer by viewModel.privateChatSheetPeer.collectAsStateWithLifecycle()
+     val showVerificationSheet by viewModel.showVerificationSheet.collectAsStateWithLifecycle()
+     val showSecurityVerificationSheet by viewModel.showSecurityVerificationSheet.collectAsStateWithLifecycle()
+diff --git a/app/src/main/java/com/bitchat/android/ui/GeohashViewModel.kt b/app/src/main/java/com/bitchat/android/ui/GeohashViewModel.kt
+index 20f1eb22..c8c0fa13 100644
+--- a/app/src/main/java/com/bitchat/android/ui/GeohashViewModel.kt
++++ b/app/src/main/java/com/bitchat/android/ui/GeohashViewModel.kt
+@@ -313,6 +313,8 @@ class GeohashViewModel(
+ 
+     fun selectLocationChannel(channel: com.bitchat.android.geohash.ChannelID) {
+         locationChannelManager?.select(channel) ?: run { Log.w(TAG, "Cannot select location channel - not initialized") }
++        // Meshmo: a room opened by its notification shows, instead of staying under home.
++        com.bitchat.android.brand.BrandHomeState.openRoom()
+     }
+ 
+     fun ensureGeohashDMSubscriptionForConversation(conversationKey: String) {
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+index e87dcfc4..b68b10fe 100644
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -101,7 +101,9 @@ fun MeshPeerListSheet(
+     val unreadChannelMessages by viewModel.unreadChannelMessages.collectAsStateWithLifecycle()
+     val peerNicknames by viewModel.peerNicknames.collectAsStateWithLifecycle()
+     val peerRSSI by viewModel.peerRSSI.collectAsStateWithLifecycle()
+-    val selectedLocationChannel by viewModel.selectedLocationChannel.collectAsStateWithLifecycle()
++    val selectedRoom by viewModel.selectedLocationChannel.collectAsStateWithLifecycle()
++    // Meshmo: opened from home, the sheet lists the phones in Bluetooth range (brand/BrandHomeState.kt).
++    val selectedLocationChannel = com.bitchat.android.brand.BrandHomeState.peopleChannel(selectedRoom)
+     val geohashPeople by viewModel.geohashPeople.collectAsStateWithLifecycle()
+     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
+     val conversationStoreState by viewModel.conversationStoreState.collectAsStateWithLifecycle()
+@@ -403,6 +405,8 @@ fun MeshPeerListSheet(
+                                                         }
+                                                     } else {
+                                                         viewModel.switchToChannel(channel)
++                                                        // Meshmo: home would stay over it.
++                                                        com.bitchat.android.brand.BrandHomeState.openRoom()
+                                                         onDismiss()
+                                                     }
+                                                 },

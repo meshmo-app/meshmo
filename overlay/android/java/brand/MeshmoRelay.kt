@@ -130,14 +130,17 @@ object MeshmoRelay {
 
     /** The block list as bitchat saved it, by fingerprint. Read only. */
     fun savedBlockList(context: Context): (String) -> Boolean = { peerID ->
-        val fingerprint = MeshServiceHolder.meshService?.getPeerFingerprint(peerID)
-        fingerprint != null && context.getSharedPreferences(BLOCK_PREFS, Context.MODE_PRIVATE)
-            .getStringSet(BLOCK_KEY, emptySet()).orEmpty().contains(fingerprint)
+        MeshServiceHolder.meshService?.getPeerFingerprint(peerID)?.let { isSavedAsBlocked(context, it) } == true
     }
+
+    fun isSavedAsBlocked(context: Context, fingerprint: String): Boolean =
+        context.getSharedPreferences(BLOCK_PREFS, Context.MODE_PRIVATE)
+            .getStringSet(BLOCK_KEY, emptySet()).orEmpty().contains(fingerprint)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Any()
     private var poller: Job? = null
+    private var radioWatcher: Job? = null
     private var app: Context? = null
     private val offers = HashMap<String, MeshmoRelayRules.Offer>()
     private val handshakesAsked = HashMap<String, Long>()
@@ -160,7 +163,8 @@ object MeshmoRelay {
                 delay(MeshmoRelayRules.OFFER_INTERVAL_MS)
             }
         }
-        scope.launch { MeshmoLxmf.radio.collect { update() } }
+        radioWatcher?.cancel()
+        radioWatcher = scope.launch { MeshmoLxmf.radio.collect { update() } }
     }
 
     fun setSharing(context: Context, enabled: Boolean) {
@@ -235,7 +239,8 @@ object MeshmoRelay {
         choose()
     }
 
-    /** Panic wipe: forget everything, lend nothing, use nothing. */
+    /** Panic wipe: forget everything, lend nothing, use nothing until [start]. */
+    @Synchronized
     fun wipe() {
         wiped = true
         synchronized(lock) {
@@ -247,11 +252,6 @@ object MeshmoRelay {
         _nearby.value = null
         poller?.cancel()
         poller = null
-    }
-
-    /** Demo mode (BrandDemo.kt): a nearby antenna [hops] Bluetooth relays away. */
-    internal fun showDemo(hops: Int) {
-        _nearby.value = Nearby("d3e0d3e0d3e0d3e0", hops)
     }
 
     private fun tick() {

@@ -255,7 +255,8 @@ final class BrandRelay: ObservableObject {
     private func offerToAll() {
         guard let mesh, let offer = BrandRelayCodec.encode(.offer) else { return }
         let now = Date()
-        for peerID in mesh.getPeerNicknames().keys where !isBlocked(peerID) {
+        // Relayed peers too: the offer crosses Bluetooth relays (BrandRelayRules.maxHops).
+        for peerID in mesh.brandReachablePeers() where !isBlocked(peerID) {
             if let session = mesh.brandNoiseSession(for: peerID) {
                 mesh.brandSendNoisePlaintext(offer, to: peerID, sessionGeneration: session.generation)
             } else if mesh.isPeerConnected(peerID),

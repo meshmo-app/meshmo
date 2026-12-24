@@ -26,7 +26,11 @@ final class BrandHomeState: ObservableObject {
     }
 
     /// Home slides back in from the left, over the room; the antenna room leaves once covered.
+    /// The keyboard goes first: the room's composer stays underneath and would keep the focus.
     func returnHome() {
+        #if os(iOS)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
         withAnimation(.easeInOut(duration: Self.pageTurn)) { isPresented = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.pageTurn) {
             if self.isPresented { self.antennaRoomShown = false }
@@ -67,8 +71,8 @@ struct BrandHomeView: View {
     @State private var showAntenna = false
     /// A conversation asked for from a sheet, opened once that sheet is gone.
     @State private var chatAfterSheet: PeerID?
-    /// The room selected when the selector opened from "Elsewhere": a new choice opens its room.
-    @State private var roomBeforeSheet: ChannelID?
+    /// A room was picked in the selector, even the one already selected: it opens.
+    @State private var roomPicked = false
     /// "No thanks" on the position card: it stays hidden (BrandLocationChoice).
     @AppStorage(BrandLocationChoice.declinedKey) private var locationDeclined = false
 
@@ -234,9 +238,9 @@ struct BrandHomeView: View {
                 .environmentObject(verificationModel)
         }
         .sheet(isPresented: $showRoomsSheet, onDismiss: {
-            if locationChannelsModel.selectedChannel != roomBeforeSheet { onOpenRoom() }
+            if roomPicked { onOpenRoom() }
         }) {
-            BrandRoomsSheet(isPresented: $showRoomsSheet, elsewhereFirst: true)
+            BrandRoomsSheet(isPresented: $showRoomsSheet, elsewhereFirst: true) { roomPicked = true }
                 .environmentObject(locationChannelsModel)
                 .environmentObject(peerListModel)
         }
@@ -249,16 +253,11 @@ struct BrandHomeView: View {
         .onAppear {
             if locationChannelsModel.permissionState == .authorized { locationChannelsModel.refreshChannels() }
         }
-        // A code scanned in the antenna screens opens its conversation here.
-        .onChange(of: mesh.pendingConversation) { peerID in
-            guard let peerID else { return }
-            mesh.pendingConversation = nil
-            onOpenChat(peerID)
-        }
         #if DEBUG
-        // Demo mode (BrandDemo.swift) opens "Plus loin" directly for its screenshot.
+        // Demo mode (BrandDemo.swift) opens these screens directly for its screenshots.
         .onReceive(BrandDemoNavigator.shared.$request) { screen in
             if screen == .farRoom { BrandHomeState.shared.openAntennaRoom() }
+            if screen == .antenna { showAntenna = true }
         }
         #endif
     }
@@ -284,7 +283,7 @@ struct BrandHomeView: View {
                     Image(systemName: "info.circle")
                         .font(.brand(size: 21, weight: .medium))
                         .foregroundColor(BrandColor.ivory)
-                        .frame(width: 40, height: 44)
+                        .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(Text("brand.info.title", tableName: "Brand"))
                 // The name is at the top of the settings (Brand/BrandSettings.swift), the wipe at the bottom.
@@ -301,6 +300,22 @@ struct BrandHomeView: View {
             .background(BrandColor.forest.ignoresSafeArea(edges: .top))
 
             BrandTornEdge()
+                .zIndex(1)
+            alerts
+        }
+    }
+
+    /// bitchat's own banners, which its room header shows: home covers that header.
+    @ViewBuilder
+    private var alerts: some View {
+        let issue = ConnectivityIssue.resolve(bluetoothState: appChromeModel.bluetoothState,
+                                              torBlocked: appChromeModel.torBlocked)
+        if appChromeModel.panicWipeBlocked || issue != nil {
+            VStack(spacing: 0) {
+                if appChromeModel.panicWipeBlocked { PanicWipeBlockedBanner() }
+                if let issue { ConnectivityStatusBanner(issue: issue) }
+            }
+            .background(BrandColor.page)
         }
     }
 
@@ -328,7 +343,7 @@ struct BrandHomeView: View {
                             .foregroundColor(row.unread ? BrandColor.rust : BrandColor.faint)
                     }
                     if row.unread {
-                        Circle().fill(BrandColor.apricot).frame(width: 12, height: 12)
+                        BrandUnreadDot()
                     } else {
                         Text(verbatim: String.brandFormat("brand.group.tag", size))
                             .font(.brand(size: 11, weight: .bold))
@@ -409,7 +424,7 @@ struct BrandHomeView: View {
                         .font(.brand(size: 12, weight: row.unread ? .semibold : .regular))
                         .foregroundColor(row.unread ? BrandColor.rust : BrandColor.faint)
                     if row.unread {
-                        Circle().fill(BrandColor.apricot).frame(width: 12, height: 12)
+                        BrandUnreadDot()
                     } else if row.byAntenna {
                         // Same mark as the "Plus loin" room row.
                         Text("brand.antenna.title", tableName: "Brand")
@@ -571,7 +586,7 @@ struct BrandHomeView: View {
                     selected: false,
                     dashed: true
                 ) {
-                    roomBeforeSheet = locationChannelsModel.selectedChannel
+                    roomPicked = false
                     showRoomsSheet = true
                 }
             }
@@ -769,6 +784,17 @@ struct BrandHomeView: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 32)
         .padding(.vertical, 16)
+    }
+}
+
+/// The mark of a conversation with unread messages, spoken by VoiceOver.
+struct BrandUnreadDot: View {
+    var body: some View {
+        Circle()
+            .fill(BrandColor.apricot)
+            .frame(width: 12, height: 12)
+            .accessibilityElement()
+            .accessibilityLabel(Text("brand.swipe.unread", tableName: "Brand"))
     }
 }
 

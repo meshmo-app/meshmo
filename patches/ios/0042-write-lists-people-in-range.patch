@@ -1,0 +1,64 @@
+diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetViews.swift
+index 05241de..da173a9 100644
+--- a/bitchat/Views/ContentSheetViews.swift
++++ b/bitchat/Views/ContentSheetViews.swift
+@@ -324,6 +324,11 @@ private struct ContentPeopleListView: View {
+     @Binding var showSidebar: Bool
+     @Binding var showVerifySheet: Bool
+ 
++    /// Passmot: "Write" on home is about the people in range, whichever room was open last.
++    private var listedChannel: ChannelID {
++        BrandHomeState.shared.isPresented ? .mesh : locationChannelsModel.selectedChannel
++    }
++
+     var body: some View {
+         VStack(spacing: 0) {
+             VStack(alignment: .leading, spacing: 8) {
+@@ -332,7 +337,7 @@ private struct ContentPeopleListView: View {
+                         .font(.system(size: 20, weight: .heavy))
+                         .foregroundColor(palette.primary)
+                     Spacer()
+-                    if case .mesh = locationChannelsModel.selectedChannel {
++                    if case .mesh = listedChannel {
+                         Button(action: { showVerifySheet = true }) {
+                             Image(systemName: "qrcode")
+                                 .font(.bitchatSystem(size: 14))
+@@ -360,7 +365,7 @@ private struct ContentPeopleListView: View {
+                 // The mesh sheet titles its sections inline (#mesh / across
+                 // the bridge / groups) — no subtitle or count up here.
+                 // Location channels keep their geohash subtitle.
+-                if case .location(let channel) = locationChannelsModel.selectedChannel {
++                if case .location(let channel) = listedChannel {
+                     Text(verbatim: "#\(channel.geohash.lowercased())")
+                         .bitchatFont(size: 12)
+                         .foregroundColor(palette.locationAccent)
+@@ -376,7 +381,7 @@ private struct ContentPeopleListView: View {
+                 // top 12 / bottom 4, rows vertical 4), so inter-child spacing
+                 // here would make the first section's gap read differently.
+                 VStack(alignment: .leading, spacing: 0) {
+-                    if case .location = locationChannelsModel.selectedChannel {
++                    if case .location = listedChannel {
+                         GeohashPeopleList(
+                             onTapPerson: {
+                                 showSidebar = true
+@@ -440,7 +445,7 @@ private struct ContentPeopleListView: View {
+                 // updates diff in place; a key derived from the rows rebuilds
+                 // the whole list on every heartbeat and resets its stable
+                 // ordering.
+-                .id(ConversationID(channelID: locationChannelsModel.selectedChannel))
++                .id(ConversationID(channelID: listedChannel))
+             }
+         }
+         .sheet(isPresented: $showVerifySheet) {
+@@ -452,7 +457,10 @@ private struct ContentPeopleListView: View {
+ 
+ private extension ContentPeopleListView {
+     var peopleSheetTitle: String {
+-        String(localized: "brand.room.title", table: "Brand")
++        if case .location = listedChannel {
++            return String(localized: "content.header.people", comment: "Title for the people list sheet").localizedCapitalized
++        }
++        return String(localized: "brand.room.title", table: "Brand")
+     }
+ 
+ }

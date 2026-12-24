@@ -143,7 +143,7 @@ object MeshmoLxmf {
 
     /** (contact, message id, delivered). */
     @Volatile var onDelivery: ((String, String, Boolean) -> Unit)? = null
-    /** Returns false when the message could not be taken; it is then kept for later. */
+    /** Returns false when the message could not be taken; it is then kept for the next receiver. */
     @Volatile private var receiver: ((Incoming) -> Boolean)? = null
     /** Messages of the public antenna room, already verified and not from a blocked author. */
     @Volatile var onRoomMessage: ((RoomMessage) -> Unit)? = null
@@ -162,6 +162,11 @@ object MeshmoLxmf {
         links ?: synchronized(this) {
             links ?: MeshmoLxmfLinks(store(context)).also { links = it }
         }
+
+    /** Short only for the debug TCP bench: a borrowed antenna is on the air like our own. */
+    internal fun announceIntervalSeconds(options: Options): Int =
+        if (options.debugTcpPort != null && options.rnodeDevice == null) DEBUG_ANNOUNCE_INTERVAL_SECONDS
+        else MeshmoRadioProfile.ANNOUNCE_INTERVAL_SECONDS
 
     private fun storageDir(context: Context) = File(context.applicationContext.filesDir, STORAGE_DIR)
 
@@ -236,8 +241,7 @@ object MeshmoLxmf {
             radioLink = options.rnodeDevice?.let { MeshmoRNodeLink(app, it) }
             val json = JSONObject()
                 .put("debug", BuildConfig.DEBUG)
-                .put("announce_interval",
-                    if (radioLink != null) MeshmoRadioProfile.ANNOUNCE_INTERVAL_SECONDS else DEBUG_ANNOUNCE_INTERVAL_SECONDS)
+                .put("announce_interval", announceIntervalSeconds(options))
             if (BuildConfig.DEBUG && options.debugTcpPort != null) json.put("debug_tcp_port", options.debugTcpPort)
             if (radioLink != null) json.put("rnode", JSONObject(MeshmoRadioProfile.asConfig()))
             val module = Python.getInstance().getModule("meshmo_lxmf")
@@ -270,10 +274,12 @@ object MeshmoLxmf {
             ownAddress = MeshmoLxmfAddress(MeshmoLxmfAddressCodec.unhex(address), publicKey)
                 .takeIf { it.hex == address && MeshmoLxmfAddressCodec.matches(it) }
             _address.value = address
-            // Addresses scanned from a QR code: Reticulum may have lost their keys with the process.
-            keys.scannedKeys().forEach { (scanned, scannedKey) ->
-                runCatching { instance.callAttr("accept_exchange", MeshmoLxmfAddressCodec.unhex(scanned), scannedKey) }
-                    .onFailure { Log.w(TAG, "Scanned address not restored", it) }
+            // Linked addresses: Reticulum may have lost their keys with the process, or never had
+            // them when the exchange came before it started. Without the key, a message from the
+            // address is dropped although its sender saw it delivered.
+            links(app).keys().forEach { (linked, linkedKey) ->
+                runCatching { instance.callAttr("accept_exchange", MeshmoLxmfAddressCodec.unhex(linked), linkedKey) }
+                    .onFailure { Log.w(TAG, "Linked address not restored", it) }
             }
             _engine.value = Engine.RUNNING
             updateRadio()
@@ -476,7 +482,7 @@ object MeshmoLxmf {
             done(false)
             return@execute
         }
-        val bound = runCatching { links(context).bindExchange(contact, checked, keep) }.getOrDefault(MeshmoLxmfLinks.Bound.REFUSED)
+        val bound = runCatching { links(context).bindExchange(contact, checked, keep, exchange.address.publicKey) }.getOrDefault(MeshmoLxmfLinks.Bound.REFUSED)
         if (bound == MeshmoLxmfLinks.Bound.REFUSED) Log.w(TAG, "LXMF address not linked: rejected by the link rules")
         done(true)
     }
@@ -513,7 +519,7 @@ object MeshmoLxmf {
             linked != null -> return Scan.LinkedTo(linked)
             !book.bindScanned(address.hex) -> return Scan.Refused
         }
-        keys.saveScannedKey(address.hex, address.publicKey)
+        keys.saveKey(address.hex, address.publicKey)
         // Reticulum learns the key behind the address, so a message can leave before any announce.
         worker.execute {
             runCatching { peer?.callAttr("accept_exchange", address.destinationHash, address.publicKey) }
@@ -724,6 +730,7 @@ object MeshmoLxmf {
         MeshmoRelay.wipe()
         MeshmoRoutes.forget()
         BrandAliases.wipe(app)
+        BrandNotifications.forget()
         links?.forgetMemory()
         // The block lists go with the preferences below; start again from empty ones.
         roomBlocked.clear()
@@ -756,11 +763,15 @@ object MeshmoLxmf {
     /**
      * After a panic wipe, when Reticulum ran in this process: its jobs thread cannot be
      * stopped and would keep the old identity in memory, so the process ends the way the
-     * app's own Quit does (AppShutdownCoordinator). Does nothing when Python never started.
+     * app's own Quit does (AppShutdownCoordinator). When Python never started the app goes on,
+     * and antenna sharing with it.
      */
     fun endProcessAfterWipe(context: Context) {
-        if (!Python.isStarted()) return
         val app = context.applicationContext as? Application ?: return
+        if (!Python.isStarted()) {
+            MeshmoRelay.start(app)
+            return
+        }
         Log.w(TAG, "Ending the process after the panic wipe")
         AppShutdownCoordinator.requestFullShutdownAndKill(
             app = app,

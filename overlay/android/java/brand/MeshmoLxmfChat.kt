@@ -1,10 +1,12 @@
 package com.bitchat.android.brand
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.viewModelScope
 import com.bitchat.android.model.BitchatMessage
 import com.bitchat.android.model.DeliveryStatus
 import com.bitchat.android.services.AppStateStore
+import com.bitchat.android.services.ContactIdentityResolver
 import com.bitchat.android.ui.ChatState
 import com.bitchat.android.ui.ChatViewModel
 import com.bitchat.android.ui.MessageManager
@@ -17,7 +19,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Date
 
-/** Connects [MeshmoLxmf] to the conversations of the current [ChatViewModel]. */
+/**
+ * Connects [MeshmoLxmf] to the conversations of the current [ChatViewModel], or straight to
+ * bitchat's message storage while the app runs without a screen.
+ */
 object MeshmoLxmfChat {
     /** Outlives every view model, so a message taken from the antenna is always stored. */
     private val storing = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -40,7 +45,6 @@ object MeshmoLxmfChat {
         }
         val scope = vm.viewModelScope
         val app = vm.getApplication<Application>()
-        MeshmoRoutes.attach { MeshmoLxmf.store(app) }
         MeshmoLxmf.onDelivery = { contact, id, delivered ->
             reportDelivery(contact, id, delivered, { nickname(contact) }) { status ->
                 if (scope.isActive) scope.launch { messageManager.updateMessageDeliveryStatus(id, status) }
@@ -48,35 +52,47 @@ object MeshmoLxmfChat {
             }
         }
         MeshmoLxmf.setReceiver(receiver(scope, storing) { incoming ->
-            val message = BitchatMessage(
-                id = incoming.id,
-                sender = nickname(incoming.contact) ?: "LXMF",
-                senderPeerID = incoming.contact,
-                content = incoming.text,
-                timestamp = Date(incoming.timeMs),
-                isRelay = false,
-                isPrivate = true
-            )
+            val message = messageOf(incoming, nickname(incoming.contact))
             val first = privateChatManager.handleIncomingPrivateMessageDurably(
                 message,
                 state.getSelectedPrivateChatPeerValue() == incoming.contact,
                 PrivateMessageOrigin.LXMF
             )
             // False when the same message had already arrived over Bluetooth.
-            if (first) MeshmoRoutes.receivedByAntenna(incoming.id)
+            if (first) {
+                MeshmoRoutes.receivedByAntenna(incoming.id)
+                BrandNotifications.antennaMessage(app, incoming.contact, message)
+            }
         })
         MeshmoRoomChat.attach(vm, messageManager, state)
+        MeshmoRelay.isBlocked = { peerID -> runCatching { privateChatManager.isPeerBlocked(peerID) }.getOrDefault(false) }
+        startTransports(app)
+    }
+
+    /**
+     * The antenna without a screen, after a restart of the phone or of the process: private
+     * messages are received and the antenna is lent as when the app was left. Called by the
+     * foreground service each time it makes sure the mesh runs. Main thread.
+     */
+    fun startInBackground(context: Context) {
+        if (BrandDemo.active || owner != null) return
+        val app = context.applicationContext
+        connectToStorage(app)
+        startTransports(app)
+    }
+
+    private fun startTransports(app: Context) {
+        MeshmoRoutes.attach { MeshmoLxmf.store(app) }
         MeshmoLxmf.loadAntenna(app)
         MeshmoLxmf.startIfConfigured(app)
         MeshmoLxmfExchange.start()
         // Antenna sharing (MeshmoRelay.kt) rides the same Noise sessions.
-        MeshmoRelay.isBlocked = { peerID -> runCatching { privateChatManager.isPeerBlocked(peerID) }.getOrDefault(false) }
         MeshmoRelay.start(app)
     }
 
     /**
-     * Called when [vm] is cleared, so that nothing here keeps it alive. Messages that arrive
-     * before the next view model are kept by [MeshmoLxmf]; deliveries still reach the store.
+     * Called when [vm] is cleared, so that nothing here keeps it alive. Messages and
+     * deliveries then go straight to the store.
      */
     fun detach(vm: ChatViewModel) {
         if (owner !== vm) return
@@ -84,11 +100,38 @@ object MeshmoLxmfChat {
         MeshmoRelay.isBlocked = MeshmoRelay.savedBlockList(vm.getApplication<Application>())
         MeshmoRoomChat.detach(vm)
         if (BrandDemo.active) return
-        MeshmoLxmf.setReceiver(null)
+        connectToStorage(vm.getApplication<Application>())
+    }
+
+    private fun connectToStorage(app: Context) {
         MeshmoLxmf.onDelivery = { contact, id, delivered ->
             reportDelivery(contact, id, delivered, { null }) { AppStateStore.updatePrivateMessageStatus(id, it) }
         }
+        MeshmoLxmf.setReceiver(receiver(storing, storing) { incoming ->
+            val blocked = ContactIdentityResolver.fingerprintFromContactConversationId(incoming.contact)
+                ?.let { MeshmoRelay.isSavedAsBlocked(app, it) } == true
+            if (blocked) return@receiver
+            val message = messageOf(incoming, runCatching { MeshmoLxmf.conversationName(incoming.contact) }.getOrNull())
+            if (storeWithoutScreen(incoming.contact, message)) {
+                MeshmoRoutes.receivedByAntenna(incoming.id)
+                BrandNotifications.antennaMessage(app, incoming.contact, message)
+            }
+        })
     }
+
+    /** False when the message was already there. As Bluetooth messages do, it waits for the disk. */
+    internal suspend fun storeWithoutScreen(contact: String, message: BitchatMessage): Boolean =
+        AppStateStore.addPrivateMessageDurably(contact, message)
+
+    internal fun messageOf(incoming: MeshmoLxmf.Incoming, sender: String?) = BitchatMessage(
+        id = incoming.id,
+        sender = sender ?: "LXMF",
+        senderPeerID = incoming.contact,
+        content = incoming.text,
+        timestamp = Date(incoming.timeMs),
+        isRelay = false,
+        isPrivate = true
+    )
 
     /**
      * The sink given to [MeshmoLxmf.setReceiver]. A message is taken only while [owner] is

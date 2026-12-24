@@ -32,6 +32,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -60,7 +63,8 @@ fun PaperSwipeRow(
     startActions: List<PaperAction>,
     endActions: List<PaperAction>,
     onClick: () -> Unit,
-    content: @Composable (onRowClick: () -> Unit) -> Unit,
+    /** The row itself. Its modifier gives screen readers the actions that others swipe for. */
+    content: @Composable (onRowClick: () -> Unit, rowModifier: Modifier) -> Unit,
 ) {
     val density = LocalDensity.current
     val startWidth = with(density) { (NoteWidth + 4.dp).toPx() * startActions.size + 8.dp.toPx() }
@@ -103,7 +107,14 @@ fun PaperSwipeRow(
                     },
                 )
         ) {
-            content { if (offset.value != 0f) settle(0f) else onClick() }
+            content(
+                { if (offset.value != 0f) settle(0f) else onClick() },
+                Modifier.semantics {
+                    customActions = (startActions + endActions).map { action ->
+                        CustomAccessibilityAction(action.label) { action.onClick(); true }
+                    }
+                },
+            )
         }
     }
 }

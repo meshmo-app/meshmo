@@ -20,9 +20,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +49,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -64,6 +69,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -301,6 +307,7 @@ private fun LocationSetting(dark: Boolean) {
     val locationManager = remember(context) { LocationChannelManager.getInstance(context) }
     val appEnabled by locationManager.locationServicesEnabled.collectAsStateWithLifecycle()
     val systemEnabled by locationManager.systemLocationEnabled.collectAsStateWithLifecycle()
+    val permissionState by locationManager.permissionState.collectAsStateWithLifecycle()
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.any { it }) {
             locationManager.syncPermissionState()
@@ -325,6 +332,16 @@ private fun LocationSetting(dark: Boolean) {
         },
     ) {
         if (appEnabled && !systemEnabled) SettingsNote(stringResource(R.string.brand_diagnostic_location_off), color = SettingsDanger)
+        // Once refused for good, Android no longer asks: the phone's settings are the way back.
+        if (appEnabled && permissionState != LocationChannelManager.PermissionState.AUTHORIZED) {
+            AntennaButton(
+                text = stringResource(R.string.brand_rooms_sheet_open_settings),
+                dark = dark,
+                filled = false,
+                onClick = { openSystemSettings(context, BrandSystemSettings.APP_DETAILS) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
     }
 }
 
@@ -648,7 +665,8 @@ internal fun SettingsToggle(
     Column(
         Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            // One control for screen readers: the switch below only shows the state.
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -666,8 +684,9 @@ internal fun SettingsToggle(
             Spacer(Modifier.width(12.dp))
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = null,
                 enabled = enabled,
+                modifier = Modifier.minimumInteractiveComponentSize(),
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
                     checkedTrackColor = SettingsForest,
@@ -731,6 +750,7 @@ private fun Segmented(options: List<Pair<String, Boolean>>, dark: Boolean, onSel
     Row(
         Modifier
             .fillMaxWidth()
+            .selectableGroup()
             .clip(RoundedCornerShape(12.dp))
             .background(if (dark) Color.White.copy(alpha = 0.08f) else BrandPalette.Sand)
             .padding(4.dp),
@@ -747,7 +767,7 @@ private fun Segmented(options: List<Pair<String, Boolean>>, dark: Boolean, onSel
                     .weight(1f)
                     .clip(RoundedCornerShape(9.dp))
                     .background(if (selected) SettingsForest else Color.Transparent)
-                    .clickable { onSelect(index) }
+                    .selectable(selected = selected, role = Role.RadioButton) { onSelect(index) }
                     .padding(vertical = 8.dp),
             )
         }

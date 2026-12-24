@@ -1,4 +1,5 @@
 import BitFoundation
+import CoreBluetooth
 import Foundation
 import Security
 import XCTest
@@ -12,6 +13,17 @@ final class BrandReliabilityTests: XCTestCase {
         XCTAssertEqual(BrandRadioState.resolve(available: true, authorized: true, enabled: nil, peers: 4), .starting)
         XCTAssertEqual(BrandRadioState.resolve(available: true, authorized: true, enabled: true, peers: 0), .ready)
         XCTAssertEqual(BrandRadioState.resolve(available: true, authorized: true, enabled: true, peers: 1), .peers)
+    }
+
+    func testBluetoothWindowOpensOncePerSwitchOff() {
+        let gate = BrandBluetoothAlertGate()
+        XCTAssertFalse(gate.passes(presented: true, state: .poweredOff), "Off at launch: iOS has its own window")
+        XCTAssertTrue(gate.passes(presented: false, state: .poweredOn))
+        XCTAssertTrue(gate.passes(presented: true, state: .poweredOff))
+        XCTAssertFalse(gate.passes(presented: true, state: .poweredOff), "Back in the app, still off")
+        XCTAssertTrue(gate.passes(presented: true, state: .unauthorized))
+        XCTAssertTrue(gate.passes(presented: false, state: .poweredOn))
+        XCTAssertTrue(gate.passes(presented: true, state: .poweredOff))
     }
 
     func testEncryptionDoesNotHideOfflinePeer() {
@@ -135,6 +147,31 @@ final class BrandReliabilityTests: XCTestCase {
 
         let folder = try url.deletingLastPathComponent().resourceValues(forKeys: [.isExcludedFromBackupKey])
         XCTAssertEqual(folder.isExcludedFromBackup, true, "The history never reaches a device backup")
+    }
+
+    func testConversationThatChangesPeerIsSavedUnderItsNewKey() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("passmot-test-\(UUID().uuidString)/history.db")
+        let database = BrandHistoryDatabase(url: url, cipher: BrandHistoryCipher(service: service()))
+        defer { database.destroy() }
+        let archive = BrandPrivateArchive(database: database)
+        let store = ConversationStore()
+        let scanned = PeerID(str: BrandLXMFTransport.scannedPrefix + String(repeating: "0a", count: 16))
+        let met = PeerID(hexData: Data(repeating: 0xCF, count: 32))
+        archive.attach(to: store) { [met] in $0 == met.toShort() ? met : nil }
+        let loaded = expectation(description: "history read")
+        let watching = archive.$isLoading.sink { if !$0 { loaded.fulfill() } }
+        wait(for: [loaded], timeout: 10)
+        watching.cancel()
+        for (index, text) in ["one", "two"].enumerated() {
+            XCTAssertTrue(store.append(privateMessage(text, at: TimeInterval(1_000 + index), from: scanned), to: .directPeer(scanned)))
+        }
+
+        store.migrateConversation(from: .directPeer(scanned), to: .directPeer(met))
+        // The short ID of the same person: same saved conversation.
+        store.migrateConversation(from: .directPeer(met), to: .directPeer(met.toShort()))
+        let saved = database.loadAll()
+        XCTAssertEqual(saved.map(\.conversationID), [met.id])
+        XCTAssertEqual(saved.first?.payloads.count, 2)
     }
 
     func testHistoryReadBeforeAWipeIsNotRestored() throws {

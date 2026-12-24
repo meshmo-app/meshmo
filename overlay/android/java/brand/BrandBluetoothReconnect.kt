@@ -12,10 +12,12 @@ import com.bitchat.android.ui.debug.DebugPreferenceManager
 
 /**
  * Pauses the Bluetooth transport of the mesh service when the system adapter turns off, and
- * resumes it when the adapter is back on.
+ * starts it when the adapter is on: after a pause, or for the first time when the phone
+ * started with Bluetooth off.
  *
- * The adapter can restart while only the foreground service is running. Only the service that
- * was paused is resumed, and the debug preference that turns Bluetooth off is respected.
+ * The adapter can restart while only the foreground service is running. A service that was
+ * shut down stays so, one already running is left alone, and the debug preference that turns
+ * Bluetooth off is respected.
  */
 object BrandBluetoothReconnect {
     /** Called once by the Application, with itself as context: the receiver lasts as long as the process. */
@@ -34,12 +36,8 @@ object BrandBluetoothReconnect {
                         }
                     }
                     BluetoothAdapter.STATE_ON -> {
-                        val paused = pausedMesh
                         pausedMesh = null
-                        // A shutdown or account reset can replace the service while Bluetooth is off.
-                        if (mesh != null && mesh === paused && mesh.isReusable() &&
-                            DebugPreferenceManager.getBleEnabled(true)
-                        ) {
+                        if (mesh != null && mesh.isReusable() && DebugPreferenceManager.getBleEnabled(true)) {
                             mesh.setBleTransportEnabled(true)
                         }
                     }

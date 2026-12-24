@@ -358,9 +358,6 @@ class Peer:
         if kind in TUNNEL_KINDS and not self.stopped.is_set():
             self.tunnel.put((kind, str(peer), bytes(data)))
 
-    def relay_drop(self, peer):
-        self.relay.detach(str(peer))
-
     def set_uplink(self, peer):
         """Uses the antenna of a nearby Meshmo (`peer`), or none."""
         if self.stopped.is_set():

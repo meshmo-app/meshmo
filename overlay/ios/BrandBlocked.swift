@@ -322,8 +322,18 @@ private struct BrandAntennaMessageActions: View {
     private var blocked: Bool { BrandAntennaBlock.blockedKey(for: peerID, room: room) != nil }
 
     var body: some View {
+        // Scrolls when large text makes the actions taller than the sheet.
+        ScrollView {
+            actions
+        }
+        .background(BrandColor.page.ignoresSafeArea())
+        .presentationDetents([.height(blocked ? 200 : 300), .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var actions: some View {
         let label = BrandAntennaBlock.label(for: peerID, header: header, room: room)
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: label)
                 .font(.brand(size: 20, weight: .heavy))
                 .foregroundColor(BrandColor.title)
@@ -353,14 +363,10 @@ private struct BrandAntennaMessageActions: View {
                     onDone()
                 }
             }
-            Spacer(minLength: 0)
         }
         .padding(.top, 24)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BrandColor.page.ignoresSafeArea())
-        .presentationDetents([.height(blocked ? 200 : 300)])
-        .presentationDragIndicator(.visible)
     }
 }
 

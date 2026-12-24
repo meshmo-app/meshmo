@@ -36,16 +36,23 @@ struct BrandRoomView: View {
     }
 
     var body: some View {
+        // Read once per render, not for each bubble.
+        let contactNames = BrandRoom.contactNames()
         VStack(spacing: 0) {
             header
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 6) {
                         ForEach(room.messages) { message in
-                            bubble(message).id(message.id)
+                            bubble(message, name: name(of: message, contactNames: contactNames)).id(message.id)
                         }
                     }
                     .padding(12)
+                }
+                // The room opens on its latest message, once the list is laid out.
+                .onAppear {
+                    guard let id = room.messages.last?.id else { return }
+                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: .bottom) }
                 }
                 .onChange(of: room.messages.last?.id) { id in
                     if let id { withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
@@ -56,7 +63,7 @@ struct BrandRoomView: View {
         }
         .background(BrandColor.page.ignoresSafeArea())
         .sheet(item: $selected, onDismiss: openChatAfterSheet) { message in
-            BrandRoomActions(message: message, name: name(of: message), onDone: { selected = nil },
+            BrandRoomActions(message: message, name: name(of: message, contactNames: contactNames), onDone: { selected = nil },
                              onWritePrivately: { writePrivately(to: message) },
                              onBlock: { block(message) })
         }
@@ -140,17 +147,17 @@ struct BrandRoomView: View {
         .brandForestHeader()
     }
 
-    private func name(of message: BrandRoomMessage) -> String {
-        BrandRoom.author(of: message, ownNickname: mesh.transport.myNickname, contactNames: BrandRoom.contactNames())
+    private func name(of message: BrandRoomMessage, contactNames: [String]) -> String {
+        BrandRoom.author(of: message, ownNickname: mesh.transport.myNickname, contactNames: contactNames)
     }
 
-    private func bubble(_ message: BrandRoomMessage) -> some View {
+    private func bubble(_ message: BrandRoomMessage, name: String) -> some View {
         Button { selected = message } label: {
             VStack(alignment: message.isMine ? .trailing : .leading, spacing: 2) {
                 if !message.isMine {
-                    Text(verbatim: name(of: message))
+                    Text(verbatim: name)
                         .font(.brand(size: 12, weight: .bold))
-                        .foregroundColor(BrandNameColor.color(for: name(of: message).lowercased(), isDark: colorScheme == .dark))
+                        .foregroundColor(BrandNameColor.color(for: name.lowercased(), isDark: colorScheme == .dark))
                         .padding(.leading, 14)
                 }
                 BrandMessageBubble(isSelf: message.isMine) {
@@ -254,6 +261,16 @@ private struct BrandRoomActions: View {
     @State private var linkedName: String?
 
     var body: some View {
+        // Scrolls when large text makes the actions taller than the sheet.
+        ScrollView {
+            actions
+        }
+        .background(BrandColor.page.ignoresSafeArea())
+        .presentationDetents([.height(message.isMine ? 180 : linkedName == nil ? 320 : 370), .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var actions: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: name)
                 .font(.brand(size: 20, weight: .heavy))
@@ -288,14 +305,10 @@ private struct BrandRoomActions: View {
                 action(icon: "hand.raised", title: "brand.far_room.block", hint: "brand.far_room.block_hint",
                        danger: true, action: onBlock)
             }
-            Spacer(minLength: 0)
         }
         .padding(.top, 24)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BrandColor.page.ignoresSafeArea())
-        .presentationDetents([.height(message.isMine ? 180 : linkedName == nil ? 320 : 370)])
-        .presentationDragIndicator(.visible)
     }
 
     private func action(icon: String, title: LocalizedStringKey, hint: LocalizedStringKey? = nil,

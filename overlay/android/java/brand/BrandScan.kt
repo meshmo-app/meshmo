@@ -1,6 +1,5 @@
 package com.bitchat.android.brand
 
-import android.Manifest
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
@@ -32,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -62,9 +62,6 @@ import com.bitchat.android.service.MeshServiceHolder
 import com.bitchat.android.services.VerificationService
 import com.bitchat.android.ui.ChatViewModel
 import com.bitchat.android.ui.ScannerView
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -80,6 +77,9 @@ import kotlinx.coroutines.withContext
 
 /** The code's side; the card around it, the button and the text below share its width. */
 private val CODE_SIDE = 290.dp
+/** How often my code is made again, well within the 5 minutes it is accepted for. */
+private const val CODE_REFRESH_MS = 120_000L
+private const val OUT_OF_RANGE_RETRY_MS = 1_500L
 
 /**
  * "Se scanner", from the round button beside "Write" (iOS BrandScan.swift): my bitchat
@@ -92,7 +92,7 @@ private val CODE_SIDE = 290.dp
  * told by [BrandScanSignal], turns to its camera. Once they have scanned mine, the
  * conversation opens on both phones.
  */
-@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrandScanSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onOpen: (String) -> Unit) {
     val context = LocalContext.current
@@ -101,13 +101,22 @@ fun BrandScanSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onOpen: (Str
     val density = LocalDensity.current
     var bandHeight by remember { mutableStateOf(0.dp) }
     val nickname by viewModel.nickname.collectAsStateWithLifecycle()
-    val myCode = remember(nickname) { viewModel.buildMyQRString(nickname, viewModel.getCurrentNpub()) }
-    val camera = rememberPermissionState(Manifest.permission.CAMERA)
+    // A code is refused 5 minutes after it was made: it is made again while the screen stays open.
+    val myCode by produceState(remember(nickname) { viewModel.buildMyQRString(nickname, viewModel.getCurrentNpub()) }, nickname) {
+        while (true) {
+            value = viewModel.buildMyQRString(nickname, viewModel.getCurrentNpub())
+            delay(CODE_REFRESH_MS)
+        }
+    }
+    val camera = rememberBrandCamera()
     // The camera only starts, and asks for permission, once the person taps "Scan".
     var scanning by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     // One scan at a time: the camera keeps reporting the same code.
     var handled by remember { mutableStateOf(false) }
+    // A code read before Bluetooth found its owner. The camera reports a code only once, so it
+    // is tried again from here.
+    var outOfRange by remember { mutableStateOf<String?>(null) }
     // I scanned them and show my code for their turn.
     var waitingFor by remember { mutableStateOf<String?>(null) }
     // They scanned me: my turn to scan theirs.
@@ -133,6 +142,7 @@ fun BrandScanSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onOpen: (Str
                 scanning = true
                 handled = false
                 problem = null
+                outOfRange = null
             }
         }
     }
@@ -141,12 +151,14 @@ fun BrandScanSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onOpen: (Str
         if (handled) return
         val text = code.trim()
         val verify = VerificationService.verifyScannedQR(text)
+        outOfRange = null
         if (verify != null) {
             val peerID = BrandScanRules.peerWithNoiseKey(viewModel.connectedPeers.value, verify.noiseKeyHex) { peer ->
                 MeshServiceHolder.meshService?.getPeerInfo(peer)?.noisePublicKey
             }
             if (peerID == null || !viewModel.beginQRVerification(verify)) {
                 problem = context.getString(R.string.brand_scan_not_in_range)
+                outOfRange = text
                 return
             }
             BrandScanSignal.send(peerID)
@@ -179,6 +191,14 @@ fun BrandScanSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onOpen: (Str
         }
     }
 
+    LaunchedEffect(outOfRange, scanning, handled) {
+        val code = outOfRange
+        while (code != null && BrandScanRules.retries(code, scanning, handled, stillValid = VerificationService.verifyScannedQR(code) != null)) {
+            delay(OUT_OF_RANGE_RETRY_MS)
+            scanned(code)
+        }
+    }
+
     BitchatBottomSheet(onDismissRequest = onDismiss) {
         Box(Modifier.fillMaxSize().background(if (dark) BrandPalette.Night else BrandPalette.Ivory)) {
             Column(
@@ -202,7 +222,7 @@ fun BrandScanSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onOpen: (Str
                     ScanCard(scanning) {
                         if (!scanning) {
                             BrandQRCode(myCode, CODE_SIDE, stringResource(R.string.brand_scan_my_code))
-                        } else if (camera.status.isGranted) {
+                        } else if (camera.isGranted) {
                             Box(Modifier.size(CODE_SIDE).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
                                 ScannerView(onScan = ::scanned)
                                 Box(
@@ -220,12 +240,7 @@ fun BrandScanSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onOpen: (Str
                             ) {
                                 Text(stringResource(R.string.brand_antenna_camera), fontSize = 13.sp, color = BrandPalette.DangerOnPaper,
                                     textAlign = TextAlign.Center)
-                                AntennaButton(
-                                    text = stringResource(R.string.brand_bluetooth_action),
-                                    dark = false,
-                                    onClick = { camera.launchPermissionRequest() },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                )
+                                BrandCameraButton(camera, dark = false)
                             }
                         }
                         Text(
@@ -256,6 +271,7 @@ fun BrandScanSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onOpen: (Str
                         onClick = {
                             scanning = !scanning
                             problem = null
+                            outOfRange = null
                             handled = false
                         },
                         shape = RoundedCornerShape(16.dp),
@@ -349,6 +365,10 @@ object BrandScanRules {
 
     /** Their notice: open when I scanned them first, else it is my turn to scan. */
     fun opensOnSignal(from: String, waitingFor: String?): Boolean = from == waitingFor
+
+    /** A code whose owner was out of range is tried again while the camera is up and the code valid. */
+    fun retries(code: String?, scanning: Boolean, handled: Boolean, stillValid: Boolean): Boolean =
+        code != null && scanning && !handled && stillValid
 
     /** The connected peer whose Noise static key is [noiseKeyHex], if any. */
     fun peerWithNoiseKey(peers: List<String>, noiseKeyHex: String, noiseKey: (String) -> ByteArray?): String? {

@@ -32,6 +32,9 @@ CMD_READY = 0x0F
 CMD_STAT_CHTM = 0x25
 CMD_STAT_BAT = 0x27
 CMD_ERROR = 0x90
+# Settings locked, queue full, memory low, modem timeout: the radio goes on, as in Reticulum's
+# own RNodeInterface. Any other error stops it until it is configured again.
+TRANSIENT_ERRORS = (b"\x03", b"\x04", b"\x05", b"\x06")
 
 DETECT_REQ = 0x73
 DETECT_RESP = 0x46
@@ -50,6 +53,9 @@ EUROPE_SETTINGS = {
     "airtime_limit_short": 25.0,
 }
 CONFIGURE_TIMEOUT = 10.0
+# Wait before configuring again after an error, doubled each time.
+FIRST_RETRY_DELAY = 5.0
+MAX_RETRY_DELAY = 60.0
 # Reticulum's RNodeInterface accepts the same drift on the frequency the antenna reports.
 FREQUENCY_TOLERANCE_HZ = 100
 # Without CMD_READY for this long, the next packet goes anyway: an antenna that never
@@ -175,6 +181,11 @@ class RNodeBLEInterface(Interface):
         self.reported = {}
         self.detected = False
         self.connected = False
+        # Counts Bluetooth links and configurations, so that a timer of an earlier one does nothing.
+        self.link = 0
+        self.attempt = 0
+        self.retrying = False
+        self.retry_delay = FIRST_RETRY_DELAY
         self.lock = threading.Lock()
         self.ready = True
         self.ready_since = 0.0
@@ -184,7 +195,16 @@ class RNodeBLEInterface(Interface):
     def link_up(self):
         with self.lock:
             self.connected = True
+            self.link += 1
+            self.retry_delay = FIRST_RETRY_DELAY
+        self._configure()
+
+    def _configure(self):
+        with self.lock:
+            self.retrying = False
             self.online = False
+            self.attempt += 1
+            attempt = self.attempt
             self.detected = False
             self.reported = {}
             self.stats = NO_STATS
@@ -193,7 +213,7 @@ class RNodeBLEInterface(Interface):
         self.on_state("configuring", None)
         for data in configuration_frames(self.settings):
             self.write(data)
-        threading.Thread(target=self._configure_deadline, daemon=True).start()
+        threading.Thread(target=self._configure_deadline, args=(attempt,), daemon=True).start()
 
     def link_down(self):
         with self.lock:
@@ -206,12 +226,33 @@ class RNodeBLEInterface(Interface):
         self.ready = True
         self.queue = []
 
-    def _configure_deadline(self):
+    def _configure_deadline(self, attempt):
         time.sleep(CONFIGURE_TIMEOUT)
         with self.lock:
-            failed = self.connected and not self.online
+            failed = self.connected and not self.online and self.attempt == attempt
         if failed:
-            self.on_state("error", "The antenna did not confirm the radio settings")
+            self._fail("The antenna did not confirm the radio settings")
+
+    def _fail(self, detail):
+        """Off line, and the radio is configured again later while Bluetooth stays connected."""
+        with self.lock:
+            if not self.connected or self.retrying:
+                return
+            self.retrying = True
+            self.online = False
+            self._reset_flow()
+            link, delay = self.link, self.retry_delay
+            self.retry_delay = min(delay * 2, MAX_RETRY_DELAY)
+        self.on_state("error", detail)
+        retry = threading.Timer(delay, self._retry, args=(link,))
+        retry.daemon = True
+        retry.start()
+
+    def _retry(self, link):
+        with self.lock:
+            if not self.connected or self.link != link:
+                return
+        self._configure()
 
     def receive(self, data):
         for command, payload in self.decoder.feed(data):
@@ -243,7 +284,11 @@ class RNodeBLEInterface(Interface):
             self._report_stats(self.stats[0], airtime)
             return
         elif command == CMD_ERROR:
-            self.on_state("error", f"Antenna error 0x{payload.hex()}")
+            detail = f"Antenna error 0x{payload.hex()}"
+            if payload[:1] in TRANSIENT_ERRORS:
+                RNS.log(detail, RNS.LOG_WARNING)
+            else:
+                self._fail(detail)
             return
         self._check_configured()
 
@@ -258,7 +303,6 @@ class RNodeBLEInterface(Interface):
     def _check_configured(self):
         expected = {
             CMD_BANDWIDTH: self.settings["bandwidth"],
-            CMD_TXPOWER: self.settings["tx_power"],
             CMD_SF: self.settings["spreading_factor"],
             CMD_CR: self.settings["coding_rate"],
             CMD_ST_ALOCK: airtime_lock(self.settings["airtime_limit_short"]),
@@ -266,12 +310,16 @@ class RNodeBLEInterface(Interface):
             CMD_RADIO_STATE: RADIO_STATE_ON,
         }
         frequency = self.reported.get(CMD_FREQUENCY)
+        # A weaker board answers with its own maximum: never above what was asked.
+        power = self.reported.get(CMD_TXPOWER)
+        power_accepted = power is not None and 0 <= power <= self.settings["tx_power"]
         with self.lock:
-            ready = self.connected and not self.online and self.detected and frequency is not None and \
+            ready = self.connected and not self.online and self.detected and power_accepted and frequency is not None and \
                 abs(frequency - self.settings["frequency"]) <= FREQUENCY_TOLERANCE_HZ and all(
                     self.reported.get(key) == value for key, value in expected.items())
             if ready:
                 self.online = True
+                self.retry_delay = FIRST_RETRY_DELAY
         if ready:
             self.on_state("online", None)
             # Figures reported while configuring show once the radio is on line.
@@ -313,7 +361,9 @@ class RNodeBLEInterface(Interface):
     def detach(self):
         if self.connected:
             self.write(frame(CMD_RADIO_STATE, bytes([RADIO_STATE_OFF])))
-        self.online = False
+        with self.lock:
+            self.connected = False
+            self.online = False
 
     def __str__(self):
         return "RNodeBLEInterface[" + self.name + "]"

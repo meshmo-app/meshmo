@@ -181,7 +181,7 @@ class MeshmoGroupCoordinator(
     fun leave(groupID: ByteArray): MeshmoGroupResult {
         val group = store.group(groupID) ?: return MeshmoGroupResult.UNKNOWN_GROUP
         link.removeConversation(group)
-        store.removeGroup(group.groupID)
+        store.leaveGroup(group.groupID)
         return MeshmoGroupResult.OK
     }
 
@@ -255,10 +255,11 @@ class MeshmoGroupCoordinator(
      * static key has [senderFingerprint]. That peer must BE the creator the state names, the
      * signature must verify against the creator key pinned in the roster, and for a group
      * already held the creator must be the stored one and the epoch must not go backwards. A
-     * roster without us is a removal.
+     * roster without us is a removal. A group we left only comes back by an invite: [type]
+     * tells it from the key updates that follow every change of the roster.
      */
     @Synchronized
-    fun receivedState(senderFingerprint: String?, payload: ByteArray) {
+    fun receivedState(senderFingerprint: String?, payload: ByteArray, type: Byte) {
         val state = MeshmoGroupState.decode(payload) ?: return
         if (senderFingerprint == null || senderFingerprint != state.creatorFingerprint) return
         if (!state.verifyCreatorSignature()) return
@@ -271,6 +272,8 @@ class MeshmoGroupCoordinator(
             if (!existing.hasSameCreator(group)) return
             // That includes a stale removal, which must not undo a later re-invite.
             if (state.epoch < existing.epoch) return
+        } else if (type != MeshmoGroupState.NOISE_INVITE && store.hasLeft(state.groupID)) {
+            return
         }
 
         val myFingerprint = link.myFingerprint()
@@ -392,7 +395,7 @@ object MeshmoGroups {
     fun receivedState(context: Context, plaintext: ByteArray, session: AuthenticatedNoiseSession) {
         runCatching {
             val fingerprint = MeshmoGroupBytes.hex(MeshmoGroupBytes.sha256(session.remoteStaticKey))
-            coordinator(context).receivedState(fingerprint, plaintext.copyOfRange(1, plaintext.size))
+            coordinator(context).receivedState(fingerprint, plaintext.copyOfRange(1, plaintext.size), plaintext[0])
         }.onFailure { Log.w(TAG, "Group state dropped: ${it.javaClass.simpleName}") }
     }
 
@@ -500,8 +503,8 @@ object MeshmoGroups {
         }
 
         /** Group chats are stored like private ones, under their "group_" conversation id. */
-        override fun append(group: MeshmoGroup, line: MeshmoGroupChatLine): Boolean =
-            AppStateStore.addPrivateMessage(
+        override fun append(group: MeshmoGroup, line: MeshmoGroupChatLine): Boolean {
+            val first = AppStateStore.addPrivateMessage(
                 group.conversationID,
                 BitchatMessage(
                     id = line.id,
@@ -516,6 +519,9 @@ object MeshmoGroups {
                 ),
                 forceRead = line.own
             )
+            if (first) BrandNotifications.groupLine(context, group, line)
+            return first
+        }
 
         /** Closes the conversation first if it is on screen, then deletes it. */
         override fun removeConversation(group: MeshmoGroup) {
@@ -532,17 +538,19 @@ object MeshmoGroups {
         /** The group opens with a line saying who added us, so that it shows on home at once. */
         override fun joined(group: MeshmoGroup, inviter: String) {
             Log.i(TAG, "Joined a group of ${group.members.size} at epoch ${group.epoch}")
+            val text = context.getString(R.string.brand_group_joined, group.name, inviter.ifEmpty { "?" })
             AppStateStore.addPrivateMessage(
                 group.conversationID,
                 BitchatMessage(
                     sender = "system",
-                    content = context.getString(R.string.brand_group_joined, group.name, inviter.ifEmpty { "?" }),
+                    content = text,
                     timestamp = Date(),
                     isRelay = false,
                     isPrivate = true,
                     recipientNickname = group.name
                 )
             )
+            BrandNotifications.joinedGroup(context, group, text)
         }
 
         /** The group and its conversation are gone: a short notice says why. */

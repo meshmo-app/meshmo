@@ -3,6 +3,7 @@ package com.bitchat.android.brand
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -31,6 +32,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +50,9 @@ import com.bitchat.android.core.ui.component.sheet.BitchatBottomSheet
 import com.bitchat.android.features.file.FileUtils
 import com.bitchat.android.features.media.ImageUtils
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The round "+" left of the composer. It gathers photo, camera and file in one sheet, as on
@@ -63,19 +69,33 @@ fun BrandAttachButton(
     var showSheet by remember { mutableStateOf(false) }
     var cameraPath by remember { mutableStateOf<String?>(null) }
 
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) {
-            ImageUtils.downscaleAndSaveToAppFiles(context, uri)?.takeIf { it.isNotBlank() }?.let(onImageReady)
+    val app = context.applicationContext
+    val activity = LocalActivity.current
+    val scope = rememberCoroutineScope()
+    val imageReady by rememberUpdatedState(onImageReady)
+    val fileReady by rememberUpdatedState(onFileReady)
+    // Decoding a photo or copying a file takes a moment: never on the main thread.
+    fun prepare(ready: (String) -> Unit, work: () -> String?) {
+        scope.launch {
+            val path = withContext(Dispatchers.IO) { runCatching(work).getOrNull() }
+            if (!path.isNullOrBlank()) ready(path)
         }
+    }
+
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) prepare(imageReady) { ImageUtils.downscaleAndSaveToAppFiles(app, uri) }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val path = cameraPath
         cameraPath = null
         if (path != null) {
-            if (success) {
-                ImageUtils.downscalePathAndSaveToAppFiles(context, path)?.takeIf { it.isNotBlank() }?.let(onImageReady)
+            prepare(imageReady) {
+                try {
+                    if (success) ImageUtils.downscalePathAndSaveToAppFiles(app, path) else null
+                } finally {
+                    runCatching { File(path).delete() }
+                }
             }
-            runCatching { File(path).delete() }
         }
     }
     fun startCamera() {
@@ -86,13 +106,14 @@ fun BrandAttachButton(
             camera.launch(FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file))
         }
     }
+    // After a final refusal Android no longer asks: the next tap opens the phone's settings.
+    var cameraRefused by remember { mutableStateOf(false) }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        cameraRefused = !granted && activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false
         if (granted) startCamera()
     }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            FileUtils.copyFileForSending(context, uri)?.takeIf { it.isNotBlank() }?.let(onFileReady)
-        }
+        if (uri != null) prepare(fileReady) { FileUtils.copyFileForSending(app, uri) }
     }
 
     val label = stringResource(R.string.brand_attach)
@@ -120,6 +141,8 @@ fun BrandAttachButton(
                     showSheet = false
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                         startCamera()
+                    } else if (cameraRefused) {
+                        openSystemSettings(context, BrandSystemSettings.APP_DETAILS)
                     } else {
                         cameraPermission.launch(Manifest.permission.CAMERA)
                     }

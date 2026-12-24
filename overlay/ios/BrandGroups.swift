@@ -9,10 +9,10 @@ struct BrandNewGroupSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @State private var name = ""
-    @State private var chosen: Set<String> = []
+    /// The people chosen, with their name: someone who leaves meanwhile is still invited, and
+    /// bitchat then says why it could not.
+    @State private var chosen: [String: String] = [:]
     @State private var problem: String?
-    /// The group once bitchat has created it; invitations it refused stay on screen.
-    @State private var created: PeerID?
     /// Called with the new group once the sheet closes.
     let onCreated: (PeerID) -> Void
 
@@ -37,7 +37,6 @@ struct BrandNewGroupSheet: View {
                     .frame(minHeight: 48)
                     .background(RoundedRectangle(cornerRadius: 14).fill(BrandSettingsStyle.card(colorScheme)))
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(BrandSettingsStyle.line, lineWidth: 1))
-                    .disabled(created != nil)
                     .onChange(of: name) { value in
                         if value.count > Self.maxNameLength { name = String(value.prefix(Self.maxNameLength)) }
                     }
@@ -64,8 +63,8 @@ struct BrandNewGroupSheet: View {
                         .foregroundColor(BrandColor.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button(action: created == nil ? create : close) {
-                    Text(created == nil ? "brand.group.create" : "brand.group.open", tableName: "Brand")
+                Button(action: create) {
+                    Text("brand.group.create", tableName: "Brand")
                         .font(.brand(size: 16, weight: .bold))
                         .foregroundColor(BrandColor.ivory)
                         .frame(maxWidth: .infinity, minHeight: 52)
@@ -81,7 +80,7 @@ struct BrandNewGroupSheet: View {
             .padding(.bottom, 32)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            BrandSettingsBand(title: "brand.group.new", onClose: close)
+            BrandSettingsBand(title: "brand.group.new", onClose: { dismiss() })
         }
         .background(BrandSettingsStyle.page(colorScheme).ignoresSafeArea())
     }
@@ -104,12 +103,12 @@ struct BrandNewGroupSheet: View {
 
     private func personRow(_ person: MeshPeerRow) -> some View {
         let supported = BrandGroups.supportsGroups(person.peerID)
-        let isChosen = chosen.contains(person.id)
+        let isChosen = chosen[person.id] != nil
         return Button {
             if isChosen {
-                chosen.remove(person.id)
+                chosen[person.id] = nil
             } else if chosen.count < Self.maxInvited {
-                chosen.insert(person.id)
+                chosen[person.id] = person.displayName
             }
         } label: {
             HStack(spacing: 12) {
@@ -138,28 +137,18 @@ struct BrandNewGroupSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!supported || created != nil)
+        .disabled(!supported)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
     private func create() {
-        let invited = people.filter { chosen.contains($0.id) }.map(\.displayName)
-        let result = BrandGroups.create(named: trimmedName, inviting: invited)
+        let result = BrandGroups.create(named: trimmedName, inviting: chosen.values.sorted())
         guard let group = result.group else {
-            problem = result.problems.first
+            problem = result.problem
             return
         }
-        created = group
-        if result.problems.isEmpty {
-            close()
-        } else {
-            problem = result.problems.joined(separator: "\n")
-        }
-    }
-
-    private func close() {
         dismiss()
-        if let created { onCreated(created) }
+        onCreated(group)
     }
 }
 
@@ -248,7 +237,7 @@ struct BrandGroupSheet: View {
             .id(revision)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            BrandSettingsBand(title: LocalizedStringKey(name), onClose: { dismiss() })
+            BrandSettingsBand(verbatim: name, onClose: { dismiss() })
         }
         .background(BrandSettingsStyle.page(colorScheme).ignoresSafeArea())
         .onAppear { peerList.refresh() }
@@ -319,6 +308,8 @@ struct BrandGroupSheet: View {
                         .padding(.horizontal, 14)
                         .frame(minHeight: 36)
                         .background(Capsule().fill(BrandColor.accent))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -360,17 +351,19 @@ enum BrandGroups {
         BrandMesh.shared.chatViewModel?.meshService.peerCapabilities(peerID).contains(.groups) ?? false
     }
 
-    /// Creates the group, then invites each nickname. `problems` are bitchat's own messages.
-    static func create(named name: String, inviting nicknames: [String]) -> (group: PeerID?, problems: [String]) {
-        guard let chat = BrandMesh.shared.chatViewModel else { return (nil, []) }
-        if case .error(let message) = chat.groupCoordinator.createGroup(named: name) { return (nil, [message]) }
+    /// Creates the group, then invites each nickname. `problem` says why there is no group. The
+    /// new conversation replaces the sheet, so the invitations bitchat refused are written there.
+    static func create(named name: String, inviting nicknames: [String]) -> (group: PeerID?, problem: String?) {
+        guard let chat = BrandMesh.shared.chatViewModel else { return (nil, nil) }
+        if case .error(let message) = chat.groupCoordinator.createGroup(named: name) { return (nil, message) }
         // bitchat opens the new group's conversation; its invitations go to that open group.
-        guard let group = chat.selectedPrivateChatPeer, group.isGroup else { return (nil, []) }
-        var problems: [String] = []
+        guard let group = chat.selectedPrivateChatPeer, group.isGroup else { return (nil, nil) }
         for nickname in nicknames {
-            if case .error(let message) = chat.groupCoordinator.inviteMember(nickname: nickname) { problems.append(message) }
+            if case .error(let message) = chat.groupCoordinator.inviteMember(nickname: nickname) {
+                chat.addLocalPrivateSystemMessage(message, to: group)
+            }
         }
-        return (group, problems)
+        return (group, nil)
     }
 
     struct Member {

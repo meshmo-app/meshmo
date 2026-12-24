@@ -9,9 +9,15 @@
 "brand.name.random" = "Random nickname";
 "brand.home.title" = "Meshmo";
 "brand.home.settings" = "Settings";
+"brand.alert.bluetooth_off" = "Bluetooth is off";
+"brand.alert.bluetooth_denied" = "Bluetooth access denied";
+"brand.alert.bluetooth_unsupported" = "No Bluetooth on this device";
+"brand.alert.tor_blocked" = "Tor can’t connect";
+"brand.alert.unreachable" = "Nobody nearby can reach you.";
+"brand.alert.internet_only" = "Area rooms still work over the Internet.";
+"brand.alert.bluetooth_only" = "Internet is paused, Bluetooth still works.";
 "brand.home.conversations" = "My conversations";
 "brand.home.nobody" = "Nobody in range yet";
-"brand.home.open_room" = "Open the room around me";
 "brand.home.write" = "Write";
 "brand.scan.title" = "Scan each other";
 "brand.scan.intro" = "Show your code to the person in front of you, then scan theirs: your conversation opens and they are verified. Do it on both phones to be verified both ways.";
@@ -35,7 +41,6 @@
 "brand.group.unsupported" = "No groups on their phone yet";
 "brand.group.note" = "16 people at most. Group messages are encrypted and travel over Bluetooth.";
 "brand.group.create" = "Create group";
-"brand.group.open" = "Open group";
 "brand.group.manage" = "Members and invitations";
 "brand.group.members" = "Members";
 "brand.group.creator" = "created the group";
@@ -46,8 +51,6 @@
 "brand.group.leave_title" = "Leave this group?";
 "brand.group.leave_note" = "You will stop receiving its messages. To come back, you will need a new invitation.";
 "brand.home.empty" = "Tap “Write” to talk privately with someone in range. Your words travel from hand to hand, even without a network.";
-"brand.home.in_range_one" = "One person in range";
-"brand.home.in_range_other" = "%lld people in range";
 "brand.header.back_home" = "Back to home";
 "brand.room.title" = "Around me";
 "brand.room.area_subtitle" = "Area room, over the internet";
@@ -58,10 +61,7 @@
 "brand.dm.status_internet" = "Over the internet";
 "brand.dm.status_encrypted_in_range" = "End-to-end encrypted · in range";
 "brand.dm.status_in_range" = "In range";
-"brand.dm.status_encrypted" = "End-to-end encrypted";
 "brand.dm.status_out_of_range" = "Out of range";
-"brand.menu.name" = "My name: %@";
-"brand.menu.settings" = "Settings";
 "brand.menu.wipe" = "Wipe everything";
 "brand.menu.save" = "Save";
 "brand.menu.cancel" = "Cancel";
@@ -125,7 +125,6 @@
 "brand.settings.back" = "Back";
 "brand.settings.close" = "Close";
 "brand.settings.me" = "Me";
-"brand.settings.language.section" = "Language";
 "brand.settings.language" = "App language";
 "brand.settings.language.system" = "Same as the phone";
 "brand.settings.language.restart" = "Restart Meshmo to change the language.";
@@ -238,31 +237,23 @@
 "brand.settings.contact.hint" = "contact@meshmo.app";
 "brand.settings.terms" = "Terms of use";
 "brand.settings.terms.hint" = "The rules for using Meshmo.";
-"brand.diagnostic.title" = "Nearby connection";
-"brand.diagnostic.show" = "Show diagnostics";
-"brand.diagnostic.hide" = "Hide details";
 "brand.diagnostic.unavailable" = "Bluetooth unavailable";
 "brand.diagnostic.unavailable.help" = "This device has no usable Bluetooth connection. Internet rooms are a separate mode.";
 "brand.diagnostic.denied" = "Permission needed";
 "brand.diagnostic.denied.help" = "Check Meshmo permissions in your phone settings, then return to the app.";
 "brand.diagnostic.off" = "Bluetooth is off";
 "brand.diagnostic.off.help" = "Turn on Bluetooth in your phone settings. In airplane mode, turn it back on separately.";
-"brand.diagnostic.location_off" = "Location services are off";
-"brand.diagnostic.location_off.help" = "This Android version uses location services to discover phones. Enable them in settings, then return here.";
 "brand.diagnostic.starting" = "Checking Bluetooth state";
 "brand.diagnostic.starting.help" = "Wait a moment. If this state persists, check Bluetooth and permissions in your phone settings.";
 "brand.diagnostic.ready" = "Bluetooth on · no phones detected";
 "brand.diagnostic.ready.help" = "Open Meshmo or bitchat on another nearby phone with Bluetooth enabled. This state does not prove that scanning works or that a message will be delivered.";
 "brand.diagnostic.peers" = "Phones detected";
 "brand.diagnostic.peers.help" = "Try a public message and a private message in both directions. A detected phone does not guarantee delivery of every message.";
-"brand.diagnostic.scope" = "These diagnostics concern nearby Bluetooth communication. Internet rooms are separate. For an offline test, disable Wi-Fi and mobile data on every phone and keep Bluetooth enabled.";
-"brand.diagnostic.background" = "The system may slow or interrupt exchanges while the screen is locked or the app is in the background. Force-quitting the app is a separate case.";
 "brand.diagnostic.settings" = "Open settings";
 "brand.dm.status.encrypted_offline" = "Out of range · encrypted session";
 "brand.dm.status_connecting" = "Securing the connection";
 
 /* Antenna screens (docs/ANTENNA-STRINGS.md) */
-"brand.antenna.home_linked" = "Antenna linked · long range";
 "brand.antenna.title" = "Antenna";
 "brand.antenna.settings_hint" = "A small radio box to talk farther, without the internet.";
 "brand.antenna.link_title" = "Link an antenna";
