@@ -311,6 +311,33 @@ final class BrandReliabilityTests: XCTestCase {
         XCTAssertEqual(favorites.getFavoriteStatus(for: named)?.peerNickname, "Sami")
     }
 
+    func testOnlyThisContactsHexIDsArePlaceholders() {
+        let peer = PeerID(hexData: Data(repeating: 0xab, count: 32))
+        for id in [peer.id, peer.toShort().id] {
+            XCTAssertNil(BrandContactName.usable(" " + id.uppercased() + " ", for: peer))
+        }
+        for name in ["deadbeef", String(repeating: "cd", count: 8), String(repeating: "cd", count: 32)] {
+            XCTAssertEqual(BrandContactName.usable(name, for: peer), name)
+        }
+    }
+
+    func testRestoredChatPrefersTheirIDOverNicknames() {
+        let peer = PeerID(hexData: Data(repeating: 0xab, count: 32))
+        let mine = PeerID(str: "beef000000000002")
+        func restored(_ history: [BitchatMessage]) -> String? {
+            BrandContactName.restoredName(in: history, for: peer, localNickname: "Moi")
+        }
+        let theirs = message("1", from: "Léa", peer.toShort())
+        let outgoing = message("2", from: "Ancien", mine)
+        let legacy = message("3", from: "Sans ID", nil)
+        XCTAssertEqual(restored([theirs, outgoing]), "Léa")
+        XCTAssertEqual(restored([message("4", from: "Moi", peer)]), "Moi")
+        XCTAssertNil(restored([outgoing, message("5", from: "system", peer)]))
+        XCTAssertEqual(restored([theirs, legacy, message("6", from: "Unknown", peer)]), "Léa")
+        XCTAssertEqual(restored([legacy, message("7", from: "Moi", nil)]), "Sans ID")
+        XCTAssertNil(restored([message("8", from: peer.id, nil)]))
+    }
+
     func testPlaceholderNamesAreNotSaved() {
         let peerID = PeerID(str: "feed000000000001")
         for name in ["", " ", "Unknown", "unknown", "anon", "anon#12ab", "anonfeed", "peerfeed"] {
@@ -331,7 +358,7 @@ final class BrandReliabilityTests: XCTestCase {
         )
     }
 
-    private func message(_ id: String, from sender: String, _ senderPeerID: PeerID) -> BitchatMessage {
+    private func message(_ id: String, from sender: String, _ senderPeerID: PeerID?) -> BitchatMessage {
         BitchatMessage(id: id, sender: sender, content: "…", timestamp: Date(), isRelay: false, isPrivate: true,
                        senderPeerID: senderPeerID)
     }
