@@ -246,7 +246,7 @@ internal enum class BrandRoomPaper { FOREST, APRICOT }
 internal fun BrandRoomDisc(paper: BrandRoomPaper, icon: ImageVector, size: Dp = 44.dp, dimmed: Boolean = false) {
     val forest = paper == BrandRoomPaper.FOREST
     val image = when {
-        forest && brandIsDark() -> R.drawable.passmot_rond_foret_dark
+        forest && brandPaleNotes() -> R.drawable.passmot_rond_foret_dark
         forest -> R.drawable.passmot_rond_foret
         else -> R.drawable.passmot_rond_abricot
     }
@@ -303,6 +303,7 @@ private fun HeaderRow(
                 // two lines of text fit up to this size.
                 val density = LocalDensity.current
                 CompositionLocalProvider(
+                    LocalBrandOnForest provides true,
                     LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(HEADER_MAX_FONT_SCALE)),
                 ) { content() }
                 Row(verticalAlignment = Alignment.CenterVertically, content = actions)

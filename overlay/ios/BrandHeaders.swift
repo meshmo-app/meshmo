@@ -147,11 +147,21 @@ struct BrandConversationTitle: View {
     }
 }
 
+/// The two versions of a forest paper image: deep green, and paler to stand out on a dark page or
+/// on the forest band.
+private enum BrandForestPaper {
+    static func image(_ name: String, _ scheme: ColorScheme, onForest: Bool) -> String {
+        let pale = onForest || BrandColorChoice.current.shades(dark: scheme == .dark).paleNotes
+        return pale ? name + "_dark" : name
+    }
+}
+
 /// Initial on a small torn paper note, as on the home screen.
 struct BrandNoteView: View {
     let name: String
     let size: CGFloat
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.brandOnForest) private var onForest
 
     /// The random "anonNNNN" names bitchat assigns, and names not announced yet.
     static func isDefaultName(_ name: String) -> Bool {
@@ -174,7 +184,7 @@ struct BrandNoteView: View {
         // Ivory on the forest note, ink on the apricot one.
         let ink = forest ? BrandColor.ivory : BrandColor.ink
         let image = forest
-            ? (colorScheme == .dark ? "passmot_billet_foret_\(cut)_dark" : "passmot_billet_foret_\(cut)")
+            ? BrandForestPaper.image("passmot_billet_foret_\(cut)", colorScheme, onForest: onForest)
             : "passmot_billet_abricot_\(cut)"
         return ZStack {
             Image(image)
@@ -207,6 +217,7 @@ struct BrandRoomDisc: View {
     /// A room that cannot be used yet, such as "Farther away" without an antenna.
     var dimmed = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.brandOnForest) private var onForest
 
     var body: some View {
         ZStack {
@@ -225,7 +236,7 @@ struct BrandRoomDisc: View {
 
     private var image: String {
         switch paper {
-        case .forest: return colorScheme == .dark ? "passmot_rond_foret_dark" : "passmot_rond_foret"
+        case .forest: return BrandForestPaper.image("passmot_rond_foret", colorScheme, onForest: onForest)
         case .apricot: return "passmot_rond_abricot"
         }
     }
@@ -235,10 +246,11 @@ struct BrandRoomDisc: View {
 struct BrandGroupNote: View {
     let size: CGFloat
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.brandOnForest) private var onForest
 
     var body: some View {
         ZStack {
-            Image(colorScheme == .dark ? "passmot_billet_foret_1_dark" : "passmot_billet_foret_1")
+            Image(BrandForestPaper.image("passmot_billet_foret_1", colorScheme, onForest: onForest))
                 .resizable()
                 .scaledToFit()
                 .rotationEffect(.degrees(-3))

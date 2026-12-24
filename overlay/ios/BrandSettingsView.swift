@@ -7,7 +7,6 @@ struct BrandSettingsView: View {
     var onPanicWipe: (@MainActor () -> Void)?
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var locationChannelsModel: LocationChannelsModel
     @ObservedObject private var bridgeService = BridgeService.shared
     @State private var liveVoiceEnabled = PTTSettings.liveVoiceEnabled
@@ -31,6 +30,9 @@ struct BrandSettingsView: View {
                     BrandSettingsSection("brand.settings.appearance") {
                         BrandAppearancePicker()
                             .padding(14)
+                        BrandColorPicker()
+                            .padding(.horizontal, 14)
+                            .padding(.bottom, 16)
                         BrandSettingsDivider()
                         languageRow
                     }
@@ -145,7 +147,7 @@ struct BrandSettingsView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 BrandSettingsBand(title: "brand.settings.title", onClose: { dismiss() })
             }
-            .background(BrandSettingsStyle.page(colorScheme).ignoresSafeArea())
+            .background(BrandColor.page.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
         }
         .tint(BrandColor.accent)
@@ -245,7 +247,6 @@ struct BrandAdvancedSettingsView: View {
     var topologyProvider: (@MainActor () -> MeshTopologyDisplayModel)?
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var locationChannelsModel: LocationChannelsModel
     @State private var locationNotesEnabled = LocationNotesSettings.enabled
     @State private var customRelays = NostrRelaySettings.customRelays()
@@ -291,7 +292,7 @@ struct BrandAdvancedSettingsView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             BrandSettingsBand(title: "brand.settings.advanced", onBack: { dismiss() })
         }
-        .background(BrandSettingsStyle.page(colorScheme).ignoresSafeArea())
+        .background(BrandColor.page.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showTopology) {
             if let topologyProvider {
@@ -422,8 +423,6 @@ enum BrandSettingsStyle {
     static let faint = BrandColor.faint
     static let danger = BrandColor.danger
 
-    static func page(_ scheme: ColorScheme) -> Color { scheme == .dark ? BrandColor.graphite : ivory }
-    static func card(_ scheme: ColorScheme) -> Color { scheme == .dark ? BrandColor.graphiteCard : .white }
     static let line = BrandColor.line
 }
 
@@ -520,11 +519,24 @@ private struct BrandForestHeader: ViewModifier {
         VStack(spacing: 0) {
             content
                 .environment(\.colorScheme, .dark)
+                .environment(\.brandOnForest, true)
                 .background(BrandColor.band.ignoresSafeArea(edges: .top))
             BrandTornEdge()
         }
         // Above an alert banner, which goes up behind the edge.
         .zIndex(1)
+    }
+}
+
+private struct BrandOnForestKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Drawn on the forest band, where a forest note needs its pale version in every mode.
+    var brandOnForest: Bool {
+        get { self[BrandOnForestKey.self] }
+        set { self[BrandOnForestKey.self] = newValue }
     }
 }
 
@@ -539,7 +551,6 @@ extension View {
 struct BrandSettingsSection<Content: View>: View {
     let title: LocalizedStringKey
     let content: Content
-    @Environment(\.colorScheme) private var colorScheme
 
     init(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
         self.title = title
@@ -556,7 +567,7 @@ struct BrandSettingsSection<Content: View>: View {
                 .padding(.horizontal, 20)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) { content }
-                .background(RoundedRectangle(cornerRadius: 16).fill(BrandSettingsStyle.card(colorScheme)))
+                .background(RoundedRectangle(cornerRadius: 16).fill(BrandColor.card))
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(BrandSettingsStyle.line, lineWidth: 1))
                 .padding(.horizontal, 16)
         }

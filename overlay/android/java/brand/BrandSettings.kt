@@ -55,7 +55,7 @@ fun BrandNameSetting(viewModel: ChatViewModel) {
             )
         }
         TextButton(onClick = { editing = true }) {
-            Text(stringResource(R.string.brand_settings_change), fontWeight = FontWeight.Bold, color = BrandPalette.Rust)
+            Text(stringResource(R.string.brand_settings_change), fontWeight = FontWeight.Bold, color = brandShades.rust)
         }
     }
 

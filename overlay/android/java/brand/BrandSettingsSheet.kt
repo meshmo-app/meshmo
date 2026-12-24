@@ -41,6 +41,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
@@ -103,13 +104,13 @@ import com.bitchat.android.ui.theme.ThemePreferenceManager
 import java.util.Locale
 
 // The colors and building blocks marked internal are shared with the antenna screens.
-// Accents switch to their graphite counterparts in dark mode.
-internal val SettingsForest: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) BrandPalette.Mint else BrandPalette.Forest
-internal val SettingsRust: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) BrandPalette.Apricot else BrandPalette.Rust
-internal val SettingsMuted: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) BrandPalette.MutedOnNight else BrandPalette.MutedOnPaper
-private val SettingsFaint: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) BrandPalette.FaintOnNight else Color(0xFF8A8F86)
-internal val SettingsDanger: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) BrandPalette.DangerOnNight else BrandPalette.DangerOnPaper
-internal val SettingsLine: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else BrandPalette.Forest.copy(alpha = 0.1f)
+// The colors of the chosen set, under the names the settings screens use.
+internal val SettingsForest: Color @Composable @ReadOnlyComposable get() = brandShades.accent
+internal val SettingsRust: Color @Composable @ReadOnlyComposable get() = brandShades.rust
+internal val SettingsMuted: Color @Composable @ReadOnlyComposable get() = brandShades.muted
+private val SettingsFaint: Color @Composable @ReadOnlyComposable get() = brandShades.faint
+internal val SettingsDanger: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.error
+internal val SettingsLine: Color @Composable @ReadOnlyComposable get() = brandShades.line
 
 private enum class SettingsPage { Main, Advanced, Blocked }
 
@@ -137,7 +138,7 @@ fun BrandSettingsSheet(
         BackHandler(enabled = page != SettingsPage.Main) { page = SettingsPage.Main }
         Box(Modifier.fillMaxWidth()
             .brandEdgeSwipeBack(enabled = page != SettingsPage.Main) { page = SettingsPage.Main }
-            .background(if (dark) BrandPalette.Night else BrandPalette.Ivory)) {
+            .background(brandShades.page)) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -146,8 +147,8 @@ fun BrandSettingsSheet(
             ) {
                 when (page) {
                     SettingsPage.Main -> MainSettings(viewModel, dark, onDismiss, onOpen = { page = it }, onOpenAntenna = { showAntenna = true })
-                    SettingsPage.Advanced -> AdvancedSettings(dark, onShowDebug)
-                    SettingsPage.Blocked -> BlockedPeopleSettings(viewModel, dark, snackbar, sheetScope)
+                    SettingsPage.Advanced -> AdvancedSettings(onShowDebug)
+                    SettingsPage.Blocked -> BlockedPeopleSettings(viewModel, snackbar, sheetScope)
                 }
             }
             // The band stays put; pages scroll under its torn edge.
@@ -180,13 +181,13 @@ private fun MainSettings(
     val tor = rememberBrandTorSwitch()
     val torStatus by remember { ArtiTorManager.getInstance() }.statusFlow.collectAsState()
 
-    SettingsSection(stringResource(R.string.brand_settings_me), dark) {
+    SettingsSection(stringResource(R.string.brand_settings_me)) {
         BrandNameSetting(viewModel)
     }
 
-    SettingsSection(stringResource(R.string.brand_settings_appearance), dark) {
+    SettingsSection(stringResource(R.string.brand_settings_appearance)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsTitle(stringResource(R.string.brand_settings_theme), dark)
+            SettingsTitle(stringResource(R.string.brand_settings_theme))
             Segmented(
                 options = listOf(
                     stringResource(R.string.brand_settings_theme_system) to themePref.isSystem,
@@ -199,31 +200,31 @@ private fun MainSettings(
                     ThemePreferenceManager.set(context, choice)
                 },
             )
+            SettingsTitle(stringResource(R.string.brand_settings_colors))
+            BrandColorPicker()
         }
         SettingsDivider()
-        LanguageRow(dark)
+        LanguageRow()
     }
 
-    SettingsSection(stringResource(R.string.brand_settings_messages), dark) {
+    SettingsSection(stringResource(R.string.brand_settings_messages)) {
         SettingsToggle(
             title = stringResource(R.string.brand_settings_live_voice),
             hint = stringResource(R.string.brand_settings_live_voice_hint),
             checked = liveVoiceEnabled,
-            dark = dark,
             onCheckedChange = {
                 liveVoiceEnabled = it
                 LiveVoicePreferences.setEnabled(context, it)
             },
         )
         SettingsDivider()
-        BlockedPeopleRow(viewModel, dark, onClick = { onOpen(SettingsPage.Blocked) })
+        BlockedPeopleRow(viewModel, onClick = { onOpen(SettingsPage.Blocked) })
     }
 
-    SettingsSection(stringResource(R.string.brand_settings_network), dark) {
+    SettingsSection(stringResource(R.string.brand_settings_network)) {
         SettingsLink(
             title = stringResource(R.string.brand_antenna_title),
             hint = stringResource(R.string.brand_antenna_settings_hint),
-            dark = dark,
             onClick = onOpenAntenna,
         )
         SettingsDivider()
@@ -234,7 +235,6 @@ private fun MainSettings(
             hint = stringResource(R.string.brand_settings_tor_hint),
             checked = tor.on,
             enabled = tor.available,
-            dark = dark,
             status = if (tor.on) {
                 when {
                     torStatus.running && torStatus.bootstrapPercent >= 100 -> SettingsForest
@@ -254,7 +254,6 @@ private fun MainSettings(
             title = stringResource(R.string.brand_settings_background),
             hint = stringResource(R.string.brand_settings_background_hint),
             checked = backgroundEnabled,
-            dark = dark,
             onCheckedChange = { enabled ->
                 backgroundEnabled = enabled
                 MeshServicePreferences.setBackgroundEnabled(enabled)
@@ -266,21 +265,19 @@ private fun MainSettings(
             title = stringResource(R.string.brand_settings_spam),
             hint = stringResource(R.string.brand_settings_spam_hint),
             checked = spamFilterEnabled,
-            dark = dark,
             onCheckedChange = { SpamFilterPreferences.setEnabled(it) },
         )
         SettingsDivider()
         SettingsLink(
             title = stringResource(R.string.brand_settings_advanced),
             hint = stringResource(R.string.brand_settings_advanced_hint),
-            dark = dark,
             onClick = { onOpen(SettingsPage.Advanced) },
         )
     }
 
-    ShareAppSection(dark)
+    ShareAppSection()
 
-    HelpSection(dark)
+    HelpSection()
 
     Spacer(Modifier.height(8.dp))
     BrandWipeSetting(viewModel, onWiped = onDismiss)
@@ -318,7 +315,6 @@ private fun LocationSetting(dark: Boolean) {
         title = stringResource(R.string.brand_settings_location),
         hint = stringResource(R.string.brand_settings_location_hint),
         checked = appEnabled,
-        dark = dark,
         onCheckedChange = { on ->
             if (on) {
                 BrandLocationChoice.set(context, declined = false)
@@ -346,7 +342,7 @@ private fun LocationSetting(dark: Boolean) {
 }
 
 @Composable
-private fun LanguageRow(dark: Boolean) {
+private fun LanguageRow() {
     val context = LocalContext.current
     val languages = remember(context) { LanguagePreferenceManager.supportedLanguages(context) }
     var selectedTag by remember { mutableStateOf(LanguagePreferenceManager.currentLanguageTag()) }
@@ -368,7 +364,7 @@ private fun LanguageRow(dark: Boolean) {
                 .clickable { open = true }
                 .padding(14.dp),
         ) {
-            Box(Modifier.weight(1f)) { SettingsTitle(stringResource(R.string.brand_settings_language), dark) }
+            Box(Modifier.weight(1f)) { SettingsTitle(stringResource(R.string.brand_settings_language)) }
             Text(
                 text = languages.firstOrNull { it.languageTag == selectedTag }?.endonym ?: systemLabel,
                 fontSize = 15.sp,
@@ -399,7 +395,7 @@ private fun LanguageItem(label: String, selected: Boolean, onClick: () -> Unit) 
 
 /** Hands the installed app over Wi-Fi or Quick Share, through bitchat's own share flow. */
 @Composable
-private fun ShareAppSection(dark: Boolean) {
+private fun ShareAppSection() {
     val context = LocalContext.current
     val apkViewModel: ApkDownloadViewModel = viewModel()
     val apkUiState by apkViewModel.state.collectAsStateWithLifecycle()
@@ -437,18 +433,16 @@ private fun ShareAppSection(dark: Boolean) {
     }
 
     if (shareable == null) return
-    SettingsSection(stringResource(R.string.brand_settings_passmot), dark) {
+    SettingsSection(stringResource(R.string.brand_settings_passmot)) {
         SettingsLink(
             title = stringResource(R.string.brand_settings_share_wifi),
             hint = stringResource(R.string.brand_settings_share_wifi_hint),
-            dark = dark,
             onClick = { apkViewModel.onEvent(ApkUiEvent.HotspotShareClicked) },
         )
         SettingsDivider()
         SettingsLink(
             title = stringResource(R.string.brand_settings_share_other),
             hint = stringResource(R.string.brand_settings_share_other_hint),
-            dark = dark,
             onClick = { apkViewModel.onEvent(ApkUiEvent.AppShareClicked) },
         )
     }
@@ -474,7 +468,7 @@ private fun ShareAppSection(dark: Boolean) {
 
 /** Proof of work, Tor's state and the debug tools: what bitchat shows up front. */
 @Composable
-private fun AdvancedSettings(dark: Boolean, onShowDebug: () -> Unit) {
+private fun AdvancedSettings(onShowDebug: () -> Unit) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { PoWPreferenceManager.init(context) }
     val powEnabled by PoWPreferenceManager.powEnabled.collectAsState()
@@ -482,19 +476,18 @@ private fun AdvancedSettings(dark: Boolean, onShowDebug: () -> Unit) {
     val torProvider = remember { ArtiTorManager.getInstance() }
     val torStatus by torProvider.statusFlow.collectAsState()
 
-    SettingsSection(stringResource(R.string.brand_settings_pow_section), dark) {
+    SettingsSection(stringResource(R.string.brand_settings_pow_section)) {
         SettingsToggle(
             title = stringResource(R.string.brand_settings_pow),
             hint = stringResource(R.string.brand_settings_pow_hint),
             checked = powEnabled,
-            dark = dark,
             onCheckedChange = { PoWPreferenceManager.setPowEnabled(it) },
         )
         if (powEnabled) {
             SettingsDivider()
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { SettingsTitle(stringResource(R.string.brand_settings_pow_level), dark) }
+                    Box(Modifier.weight(1f)) { SettingsTitle(stringResource(R.string.brand_settings_pow_level)) }
                     Text(
                         text = stringResource(
                             R.string.brand_settings_pow_value,
@@ -521,7 +514,7 @@ private fun AdvancedSettings(dark: Boolean, onShowDebug: () -> Unit) {
     }
 
     if (TorPreferenceManager.get(context) == TorMode.ON) {
-        SettingsSection(stringResource(R.string.brand_settings_tor), dark) {
+        SettingsSection(stringResource(R.string.brand_settings_tor)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SettingsTitle(
                     if (torStatus.running) {
@@ -529,7 +522,6 @@ private fun AdvancedSettings(dark: Boolean, onShowDebug: () -> Unit) {
                     } else {
                         stringResource(R.string.brand_settings_tor_disconnected)
                     },
-                    dark,
                 )
                 if (torStatus.lastLogLine.isNotEmpty()) {
                     SettingsNote(torStatus.lastLogLine.take(120))
@@ -538,11 +530,10 @@ private fun AdvancedSettings(dark: Boolean, onShowDebug: () -> Unit) {
         }
     }
 
-    SettingsSection(stringResource(R.string.brand_settings_diagnostics), dark) {
+    SettingsSection(stringResource(R.string.brand_settings_diagnostics)) {
         SettingsLink(
             title = stringResource(R.string.brand_settings_debug),
             hint = stringResource(R.string.brand_settings_debug_hint),
-            dark = dark,
             onClick = onShowDebug,
         )
     }
@@ -587,7 +578,7 @@ internal fun SettingsBand(title: String, dark: Boolean, onClose: (() -> Unit)? =
 }
 
 @Composable
-internal fun SettingsSection(title: String, dark: Boolean, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Text(
         text = title.uppercase(),
         fontSize = 13.sp,
@@ -596,18 +587,18 @@ internal fun SettingsSection(title: String, dark: Boolean, content: @Composable 
         color = SettingsMuted,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp).semantics { heading() },
     )
-    SettingsCard(dark, content = content)
+    SettingsCard(content = content)
 }
 
 /** A white rounded card, as under a section label. */
 @Composable
-internal fun SettingsCard(dark: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (dark) BrandPalette.NightCard else Color.White)
+            .background(brandShades.card)
             .border(BorderStroke(1.dp, SettingsLine), RoundedCornerShape(16.dp)),
         content = content,
     )
@@ -642,8 +633,8 @@ internal fun SettingsDivider() {
 }
 
 @Composable
-internal fun SettingsTitle(text: String, dark: Boolean) {
-    Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (dark) BrandPalette.Ivory else BrandPalette.Ink)
+internal fun SettingsTitle(text: String) {
+    Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = brandShades.text)
 }
 
 @Composable
@@ -656,7 +647,6 @@ internal fun SettingsToggle(
     title: String,
     hint: String,
     checked: Boolean,
-    dark: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
     status: Color? = null,
@@ -673,7 +663,7 @@ internal fun SettingsToggle(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SettingsTitle(title, dark)
+                    SettingsTitle(title)
                     if (status != null) {
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.size(8.dp).clip(CircleShape).background(status))
@@ -700,36 +690,33 @@ internal fun SettingsToggle(
 
 /** Help and abuse reports, contact and terms, on Meshmo's website in the phone's language. */
 @Composable
-private fun HelpSection(dark: Boolean) {
+private fun HelpSection() {
     val uriHandler = LocalUriHandler.current
     val french = Locale.getDefault().language == "fr"
     val site = "https://meshmo.app"
-    SettingsSection(stringResource(R.string.brand_settings_help_section), dark) {
+    SettingsSection(stringResource(R.string.brand_settings_help_section)) {
         SettingsLink(
             title = stringResource(R.string.brand_settings_help),
             hint = stringResource(R.string.brand_settings_help_hint),
-            dark = dark,
             onClick = { runCatching { uriHandler.openUri(site + if (french) "/aide/" else "/en/help/") } },
         )
         SettingsDivider()
         SettingsLink(
             title = stringResource(R.string.brand_settings_contact),
             hint = stringResource(R.string.brand_settings_contact_hint),
-            dark = dark,
             onClick = { runCatching { uriHandler.openUri("mailto:contact@meshmo.app") } },
         )
         SettingsDivider()
         SettingsLink(
             title = stringResource(R.string.brand_settings_terms),
             hint = stringResource(R.string.brand_settings_terms_hint),
-            dark = dark,
             onClick = { runCatching { uriHandler.openUri(site + if (french) "/conditions/" else "/en/terms/") } },
         )
     }
 }
 
 @Composable
-internal fun SettingsLink(title: String, hint: String, dark: Boolean, onClick: () -> Unit) {
+internal fun SettingsLink(title: String, hint: String, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -738,7 +725,7 @@ internal fun SettingsLink(title: String, hint: String, dark: Boolean, onClick: (
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            SettingsTitle(title, dark)
+            SettingsTitle(title)
             SettingsNote(hint)
         }
         Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = SettingsMuted, modifier = Modifier.size(22.dp))
@@ -752,7 +739,7 @@ private fun Segmented(options: List<Pair<String, Boolean>>, dark: Boolean, onSel
             .fillMaxWidth()
             .selectableGroup()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (dark) Color.White.copy(alpha = 0.08f) else BrandPalette.Sand)
+            .background(brandShades.field)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -761,7 +748,7 @@ private fun Segmented(options: List<Pair<String, Boolean>>, dark: Boolean, onSel
                 text = label,
                 fontSize = 14.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (selected && dark) BrandPalette.Night else if (selected || dark) BrandPalette.Ivory else BrandPalette.Ink,
+                color = if (!selected) brandShades.text else if (dark) MaterialTheme.colorScheme.onPrimary else BrandPalette.Ivory,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .weight(1f)

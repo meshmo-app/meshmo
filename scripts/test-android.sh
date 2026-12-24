@@ -14,6 +14,7 @@ cd "$SOURCE"
   --tests 'com.bitchat.android.brand.MeshmoRelayTest' \
   --tests 'com.bitchat.android.brand.BrandScanTest' \
   --tests 'com.bitchat.android.brand.BrandAliasTest' \
+  --tests 'com.bitchat.android.brand.BrandColorChoiceTest' \
   --tests 'com.bitchat.android.util.BrandReleasePolicyTest' \
   --tests 'com.bitchat.android.util.ApkDownloadSourceTest' \
   --tests 'com.bitchat.android.util.GitHubReleaseClientTest' \

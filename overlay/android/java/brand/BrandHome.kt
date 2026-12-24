@@ -155,6 +155,7 @@ fun BrandHome(
     val dark = brandIsDark()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    BrandForestStatusBar()
     LaunchedEffect(Unit) {
         // bitchat hides the app's screenshot in Recents; the system shows the task's
         // background color instead, forest rather than white.
@@ -209,7 +210,7 @@ fun BrandHome(
                     text = stringResource(R.string.brand_home_conversations),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (dark) BrandPalette.Apricot else MaterialTheme.colorScheme.onBackground,
+                    color = if (dark) brandShades.title else MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier
                         .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp)
                         .semantics { heading() },
@@ -228,7 +229,6 @@ fun BrandHome(
                                 conversation = conversation,
                                 last = privateMessages[id]?.lastOrNull(),
                                 myNickname = nickname,
-                                dark = dark,
                                 showDivider = index < rows.lastIndex,
                                 onClick = { onOpenPrivateChat(id) },
                             )
@@ -240,7 +240,6 @@ fun BrandHome(
                     ConversationSwipeRow(
                         conversation = shownAs,
                         byAntenna = brandLastDeliveryByAntenna(privateMessages[id].orEmpty(), nickname),
-                        dark = dark,
                         showDivider = index < rows.lastIndex,
                         onToggleRead = { scope.launch { viewModel.setConversationRead(id, conversation.unreadCount > 0) } },
                         onTogglePinned = { viewModel.toggleConversationPinned(id) },
@@ -291,13 +290,13 @@ fun BrandHome(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
-                    .background(if (dark) MaterialTheme.colorScheme.surfaceVariant else BrandPalette.Ivory)
-                    .border(1.dp, if (dark) BrandPalette.Mint.copy(alpha = 0.35f) else BrandPalette.Forest.copy(alpha = 0.25f), CircleShape)
+                    .background(if (dark) brandShades.card else brandShades.page)
+                    .border(1.dp, brandShades.accent.copy(alpha = if (dark) 0.35f else 0.25f), CircleShape)
                     .clickable(onClickLabel = stringResource(R.string.brand_scan_title)) { showScan = true }
                     .semantics { contentDescription = context.getString(R.string.brand_scan_title) },
             ) {
                 Icon(Icons.Outlined.QrCodeScanner, contentDescription = null,
-                    tint = if (dark) BrandPalette.Mint else BrandPalette.Forest, modifier = Modifier.size(24.dp))
+                    tint = brandShades.accent, modifier = Modifier.size(24.dp))
             }
             ExtendedFloatingActionButton(
                 onClick = onWrite,
@@ -340,7 +339,6 @@ fun BrandHome(
 private fun ConversationSwipeRow(
     conversation: ConversationSummary,
     byAntenna: Boolean,
-    dark: Boolean,
     showDivider: Boolean,
     onToggleRead: () -> Unit,
     onTogglePinned: () -> Unit,
@@ -392,7 +390,6 @@ private fun ConversationSwipeRow(
             unread = conversation.unreadCount,
             byAntenna = byAntenna,
             variant = brandNoteVariant(conversation.displayName),
-            dark = dark,
             showDivider = showDivider,
             isPinned = conversation.isPinned,
             isMuted = conversation.isMuted,
@@ -555,7 +552,7 @@ private fun PublicRoom(
             text = stringResource(R.string.brand_rooms_section),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.ExtraBold,
-            color = if (brandIsDark()) BrandPalette.Apricot else MaterialTheme.colorScheme.onBackground,
+            color = if (brandIsDark()) brandShades.title else MaterialTheme.colorScheme.onBackground,
             modifier = Modifier
                 .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp)
                 .semantics { heading() },
@@ -566,7 +563,7 @@ private fun PublicRoom(
             title = stringResource(R.string.brand_room_title),
             last = meshMessages.lastOrNull { it.sender != UPSTREAM_SYSTEM_SENDER },
             network = stringResource(R.string.brand_rooms_bluetooth, meshCount),
-            networkColor = if (brandIsDark()) MaterialTheme.colorScheme.primary else BrandPalette.Forest,
+            networkColor = brandShades.network,
             onClick = { viewModel.selectLocationChannel(ChannelID.Mesh); openRoom() },
         )
         // "Plus loin", the public room carried by our antenna, a nearby Meshmo's (MeshmoRelay)
@@ -576,7 +573,7 @@ private fun PublicRoom(
         val farLast = if (hasAntenna) channelMessages[MeshmoRoomRules.CHANNEL]?.lastOrNull() else null
         val nearbyText = relayNearby?.takeIf { antenna == null && farLast == null }
             ?.let { stringResource(R.string.brand_far_room_nearby, brandRelayDistance(it)) }
-        val accent = if (brandIsDark()) BrandPalette.Apricot else BrandPalette.Rust
+        val accent = brandShades.rust
         RoomRow(
             icon = brandAntennaIcon(),
             paper = BrandRoomPaper.APRICOT,
@@ -606,7 +603,7 @@ private fun PublicRoom(
                 title = "#${current.geohash}",
                 last = lastOf(current.geohash),
                 network = stringResource(R.string.brand_rooms_internet, counts[current.geohash] ?: 0),
-                networkColor = if (brandIsDark()) BrandPalette.Apricot else BrandPalette.Rust,
+                networkColor = brandShades.rust,
                 onClick = openRoom,
             )
         }
@@ -617,7 +614,7 @@ private fun PublicRoom(
                 title = bookmarkNames[bookmark] ?: "#$bookmark",
                 last = lastOf(bookmark),
                 network = stringResource(R.string.brand_rooms_internet, counts[bookmark] ?: 0),
-                networkColor = if (brandIsDark()) BrandPalette.Apricot else BrandPalette.Rust,
+                networkColor = brandShades.rust,
                 onClick = { locationManager.selectManual(GeohashChannel(geohashLevel(bookmark), bookmark)); openRoom() },
             )
         }
@@ -639,7 +636,7 @@ private fun AreaTiles(
     locationDeclined: Boolean,
     onDeclineLocation: () -> Unit,
 ) {
-    val line = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else BrandPalette.Forest.copy(alpha = 0.12f)
+    val line = brandShades.line
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp),
@@ -688,7 +685,7 @@ private fun AreaTiles(
                             icon = Icons.Outlined.Place,
                             title = stringResource(R.string.brand_rooms_elsewhere),
                             caption = stringResource(R.string.brand_rooms_elsewhere_hint),
-                            border = line,
+                            border = brandShades.muted,
                             dashed = true,
                             modifier = Modifier.weight(1f),
                             onClick = onElsewhere,
@@ -795,7 +792,7 @@ private fun RoomRow(
     title: String,
     last: BitchatMessage?,
     network: String,
-    networkColor: Color = BrandPalette.Forest,
+    networkColor: Color,
     unread: Int = 0,
     /** Shown in place of the last message, for a room that cannot be opened yet. */
     preview: String? = null,
@@ -805,14 +802,17 @@ private fun RoomRow(
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
                 .heightIn(min = 72.dp)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
-            BrandRoomDisc(paper, icon, dimmed = dimmed)
+            // As wide as a person's note, so that every name starts on the same line.
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
+                BrandRoomDisc(paper, icon, dimmed = dimmed)
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -849,7 +849,7 @@ private fun RoomRow(
 internal fun RowDivider() {
     HorizontalDivider(
         thickness = 1.dp,
-        color = if (brandIsDark()) Color.White.copy(alpha = 0.1f) else BrandPalette.Forest.copy(alpha = 0.12f),
+        color = brandShades.line,
         modifier = Modifier.padding(start = 82.dp, end = 20.dp),
     )
 }
@@ -881,7 +881,6 @@ private fun ConversationRow(
     /** The latest exchange of this conversation went by antenna. */
     byAntenna: Boolean,
     variant: Int,
-    dark: Boolean,
     showDivider: Boolean,
     isPinned: Boolean,
     isMuted: Boolean,
@@ -897,7 +896,7 @@ private fun ConversationRow(
                 .heightIn(min = 72.dp)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
-            Billet(name = name, variant = variant, size = 48.dp, dark = dark)
+            Billet(name = name, variant = variant, size = 48.dp)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -910,7 +909,7 @@ private fun ConversationRow(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (isPinned) {
-                        Icon(Icons.Filled.PushPin, contentDescription = stringResource(R.string.brand_info_symbol_pinned), tint = BrandPalette.Rust, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Filled.PushPin, contentDescription = stringResource(R.string.brand_info_symbol_pinned), tint = brandShades.rust, modifier = Modifier.size(13.dp))
                     }
                     if (isMuted) {
                         Icon(Icons.Outlined.NotificationsOff, contentDescription = stringResource(R.string.brand_info_symbol_muted), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
@@ -928,7 +927,7 @@ private fun ConversationRow(
                 if (time > 0) {
                     Text(
                         text = shortTime(time),
-                        color = if (unread > 0) BrandPalette.Rust else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (unread > 0) brandShades.rust else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = if (unread > 0) FontWeight.SemiBold else FontWeight.Normal,
                     )
@@ -939,7 +938,7 @@ private fun ConversationRow(
                     // Same mark as the "Plus loin" room row.
                     Text(
                         text = stringResource(R.string.brand_antenna_title),
-                        color = if (dark) BrandPalette.Apricot else BrandPalette.Rust,
+                        color = brandShades.rust,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -974,7 +973,6 @@ internal fun BrandNote(name: String, size: Dp) {
         name = name,
         variant = brandNoteVariant(name),
         size = size,
-        dark = brandIsDark(),
     )
 }
 
@@ -987,11 +985,11 @@ internal fun brandNoteVariant(key: String): Int = abs(key.hashCode()).coerceAtLe
 
 /** Initial on a small torn paper note, slightly tilted like the notes in the asset pack. */
 @Composable
-private fun Billet(name: String, variant: Int, size: Dp, dark: Boolean, modifier: Modifier = Modifier) {
+private fun Billet(name: String, variant: Int, size: Dp, modifier: Modifier = Modifier) {
     val forest = variant % 2 == 0
     val cut = variant / 2 % 3 + 1
     val image = when {
-        forest && dark -> "passmot_billet_foret_${cut}_dark"
+        forest && brandPaleNotes() -> "passmot_billet_foret_${cut}_dark"
         forest -> "passmot_billet_foret_$cut"
         else -> "passmot_billet_abricot_$cut"
     }

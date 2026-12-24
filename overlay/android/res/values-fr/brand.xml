@@ -161,6 +161,11 @@
     <string name="brand_settings_theme_system">Système</string>
     <string name="brand_settings_theme_light">Clair</string>
     <string name="brand_settings_theme_dark">Sombre</string>
+    <string name="brand_settings_colors">Couleurs</string>
+    <string name="brand_settings_colors_meshmo">Meshmo</string>
+    <string name="brand_settings_colors_kraft">Kraft</string>
+    <string name="brand_settings_colors_forest">Forêt</string>
+    <string name="brand_settings_colors_blue">Bleu</string>
     <string name="brand_settings_language">Langue</string>
     <string name="brand_settings_language_system">Celle du téléphone</string>
     <string name="brand_settings_messages">Messages</string>

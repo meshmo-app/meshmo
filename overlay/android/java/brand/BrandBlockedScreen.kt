@@ -63,7 +63,7 @@ private suspend fun loadBlocked(people: BrandBlockedPeople): List<BrandBlockedEn
 
 /** The "Blocked people" row of the Messages section: title, hint, how many, chevron. */
 @Composable
-internal fun BlockedPeopleRow(viewModel: ChatViewModel, dark: Boolean, onClick: () -> Unit) {
+internal fun BlockedPeopleRow(viewModel: ChatViewModel, onClick: () -> Unit) {
     val context = LocalContext.current
     val generation by MeshmoLxmf.blockGeneration.collectAsStateWithLifecycle()
     val count by produceState<Int?>(null, generation) {
@@ -78,7 +78,7 @@ internal fun BlockedPeopleRow(viewModel: ChatViewModel, dark: Boolean, onClick: 
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            SettingsTitle(stringResource(R.string.brand_blocked_title), dark)
+            SettingsTitle(stringResource(R.string.brand_blocked_title))
             SettingsNote(stringResource(R.string.brand_blocked_hint))
         }
         count?.let {
@@ -96,7 +96,6 @@ internal fun BlockedPeopleRow(viewModel: ChatViewModel, dark: Boolean, onClick: 
 @Composable
 internal fun BlockedPeopleSettings(
     viewModel: ChatViewModel,
-    dark: Boolean,
     snackbar: SnackbarHostState,
     scope: CoroutineScope,
 ) {
@@ -146,7 +145,7 @@ internal fun BlockedPeopleSettings(
             text = stringResource(R.string.brand_blocked_empty),
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
+            color = brandShades.text,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 40.dp),
         )
@@ -158,13 +157,12 @@ internal fun BlockedPeopleSettings(
     )
     sections.forEach { (title, items) ->
         if (items.isEmpty()) return@forEach
-        SettingsSection(stringResource(title), dark) {
+        SettingsSection(stringResource(title)) {
             items.forEachIndexed { index, entry ->
                 if (index > 0) SettingsDivider()
                 BlockedRow(
                     entry = entry,
                     title = BrandBlockedRules.title(entry, noName) { String.format(noNameAddress, it) },
-                    dark = dark,
                     onUnblock = { unblock(entry) },
                 )
             }
@@ -173,7 +171,7 @@ internal fun BlockedPeopleSettings(
 }
 
 @Composable
-private fun BlockedRow(entry: BrandBlockedEntry, title: String, dark: Boolean, onUnblock: () -> Unit) {
+private fun BlockedRow(entry: BrandBlockedEntry, title: String, onUnblock: () -> Unit) {
     val subtitle = when (entry.kind) {
         BrandBlockedEntry.Kind.ROOM -> stringResource(R.string.brand_blocked_room)
         BrandBlockedEntry.Kind.ANTENNA -> stringResource(R.string.brand_blocked_antenna)
@@ -193,7 +191,7 @@ private fun BlockedRow(entry: BrandBlockedEntry, title: String, dark: Boolean, o
                 text = title,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
+                color = brandShades.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -70,7 +70,7 @@ fun BrandBitchatNoticeCard(modifier: Modifier = Modifier) {
     ) {
         Text(
             stringResource(R.string.brand_bitchat_notice_title),
-            color = if (brandIsDark()) BrandPalette.Apricot else rust,
+            color = brandShades.rust,
             fontSize = 16.sp,
             fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.semantics { heading() },

@@ -2,6 +2,7 @@ import BitFoundation
 import CoreBluetooth
 import Foundation
 import Security
+import SwiftUI
 import XCTest
 @testable import bitchat
 
@@ -287,5 +288,33 @@ final class BrandReliabilityTests: XCTestCase {
         }
         XCTAssertFalse(BrandRoomsSheet.isValidGeohash("U09TV"), "Lowercase only")
         XCTAssertFalse(BrandRoomsSheet.isValidGeohash("#u09tv"))
+    }
+
+    /// Every choice of colors keeps its small texts readable, in light and in dark.
+    func testEveryColorChoiceStaysReadable() {
+        for choice in BrandColorChoice.allCases {
+            for dark in [false, true] {
+                let shades = choice.shades(dark: dark)
+                let name = "\(choice) \(dark ? "dark" : "light")"
+                for (role, color) in [("text", shades.text), ("title", shades.title), ("accent", shades.accent),
+                                      ("rust", shades.rust), ("muted", shades.muted), ("network", shades.network)] {
+                    XCTAssertGreaterThan(contrast(color, shades.page), 4.5, "\(name), \(role) on the page")
+                    XCTAssertGreaterThan(contrast(color, shades.card), 4.5, "\(name), \(role) on a card")
+                }
+                XCTAssertGreaterThan(contrast(choice.shades(dark: shades.onMine == .dark).text, shades.mine), 4.5, "\(name), my bubble")
+                XCTAssertGreaterThan(contrast(choice.shades(dark: shades.onTheirs == .dark).text, shades.theirs), 4.5, "\(name), their bubble")
+            }
+        }
+    }
+
+    private func contrast(_ first: Color, _ second: Color) -> CGFloat {
+        func luminance(_ color: Color) -> CGFloat {
+            var (red, green, blue, alpha): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+            UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+            let linear = [red, green, blue].map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        }
+        let (a, b) = (luminance(first), luminance(second))
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
     }
 }

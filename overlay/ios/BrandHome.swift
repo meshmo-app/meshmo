@@ -225,7 +225,7 @@ struct BrandHomeView: View {
                     }
                     .padding(.horizontal, 22)
                     .frame(minHeight: 56)
-                    .foregroundColor(Color.brandAdaptive(light: BrandColor.ivory, dark: BrandColor.ink))
+                    .foregroundColor(BrandColor.onAccent)
                     .background(Capsule().fill(Color.brandAdaptive(light: BrandColor.forest, dark: BrandColor.apricot)))
                     .shadow(color: BrandColor.ink.opacity(0.22), radius: 8, y: 4)
                 }
@@ -477,7 +477,7 @@ struct BrandHomeView: View {
                 title: String(localized: "brand.room.title", table: "Brand"),
                 channel: .mesh,
                 network: String.brandFormat("brand.rooms.bluetooth", peerListModel.reachableMeshPeerCount),
-                networkColor: BrandColor.accent,
+                networkColor: BrandColor.network,
                 open: { locationChannelsModel.select(.mesh) }
             )
             divider
@@ -737,8 +737,9 @@ struct BrandHomeView: View {
     private func roomRow(icon: some View, title: String, preview: String, time: Date?, network: String,
                          networkColor: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 icon
+                    .frame(width: 48)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: title)
                         .font(.brand(size: 16, weight: .bold))

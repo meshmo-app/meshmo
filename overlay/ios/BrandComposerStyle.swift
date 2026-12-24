@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Signal-like composer pieces: a glass "+" circle, a glass pill around the text field
-/// and a forest circle for send or voice. Real Liquid Glass on iOS 26, frosted material
+/// and a filled circle for send or voice. Real Liquid Glass on iOS 26, frosted material
 /// below.
 struct BrandGlass<S: Shape>: ViewModifier {
     let shape: S
@@ -30,11 +30,13 @@ struct BrandGlass<S: Shape>: ViewModifier {
 /// Filled circle behind the send and voice glyphs.
 struct BrandComposerAction: ViewModifier {
     let color: Color
+    @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
         content
             .font(.brand(size: 18, weight: .semibold))
-            .foregroundColor(BrandColor.ivory)
+            // Switched off, the circle is grey in both modes.
+            .foregroundColor(isEnabled ? BrandColor.onAccent : BrandColor.ivory)
             .frame(width: 44, height: 44)
             .background(Circle().fill(color))
             .contentShape(Circle())

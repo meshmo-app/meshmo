@@ -1,0 +1,223 @@
+diff --git a/app/src/main/java/com/bitchat/android/core/ui/component/sheet/BitchatBottomSheet.kt b/app/src/main/java/com/bitchat/android/core/ui/component/sheet/BitchatBottomSheet.kt
+index 322db98e..e6ced7ce 100644
+--- a/app/src/main/java/com/bitchat/android/core/ui/component/sheet/BitchatBottomSheet.kt
++++ b/app/src/main/java/com/bitchat/android/core/ui/component/sheet/BitchatBottomSheet.kt
+@@ -65,6 +65,7 @@ fun BitchatBottomSheet(
+         containerColor = MaterialTheme.colorScheme.background,
+         scrimColor = scrimColor,
+     ) {
++        com.bitchat.android.brand.BrandSheetBars()
+         CompositionLocalProvider(LocalSheetDismiss provides animatedDismiss) {
+             content()
+         }
+diff --git a/app/src/main/java/com/bitchat/android/onboarding/BluetoothCheckScreen.kt b/app/src/main/java/com/bitchat/android/onboarding/BluetoothCheckScreen.kt
+index e384d818..9985d6e9 100644
+--- a/app/src/main/java/com/bitchat/android/onboarding/BluetoothCheckScreen.kt
++++ b/app/src/main/java/com/bitchat/android/onboarding/BluetoothCheckScreen.kt
+@@ -95,7 +95,7 @@ private fun BluetoothDisabledContent(
+             colors = CardDefaults.cardColors(
+                 containerColor = colorScheme.surfaceVariant.copy(alpha = 0.3f)
+             ),
+-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
++            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+         ) {
+             Column(
+                 modifier = Modifier.padding(16.dp),
+@@ -198,7 +198,7 @@ private fun BluetoothNotSupportedContent(
+             colors = CardDefaults.cardColors(
+                 containerColor = colorScheme.errorContainer.copy(alpha = 0.1f)
+             ),
+-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
++            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+         ) {
+             Text(
+                 text = stringResource(R.string.bluetooth_unsupported_explanation),
+diff --git a/app/src/main/java/com/bitchat/android/onboarding/InitializingScreen.kt b/app/src/main/java/com/bitchat/android/onboarding/InitializingScreen.kt
+index aa693e64..76506327 100644
+--- a/app/src/main/java/com/bitchat/android/onboarding/InitializingScreen.kt
++++ b/app/src/main/java/com/bitchat/android/onboarding/InitializingScreen.kt
+@@ -117,7 +117,7 @@ fun InitializingScreen(modifier: Modifier) {
+                 colors = CardDefaults.cardColors(
+                     containerColor = colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                 ),
+-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
++                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+             ) {
+                 Column(
+                     modifier = Modifier.padding(16.dp),
+@@ -196,7 +196,7 @@ fun InitializationErrorScreen(
+                 colors = CardDefaults.cardColors(
+                     containerColor = colorScheme.errorContainer.copy(alpha = 0.1f)
+                 ),
+-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
++                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+             ) {
+                 Text(
+                     text = errorMessage,
+diff --git a/app/src/main/java/com/bitchat/android/onboarding/LocationCheckScreen.kt b/app/src/main/java/com/bitchat/android/onboarding/LocationCheckScreen.kt
+index 07f9df64..68051dae 100644
+--- a/app/src/main/java/com/bitchat/android/onboarding/LocationCheckScreen.kt
++++ b/app/src/main/java/com/bitchat/android/onboarding/LocationCheckScreen.kt
+@@ -92,7 +92,7 @@ private fun LocationDisabledContent(
+             colors = CardDefaults.cardColors(
+                 containerColor = colorScheme.surfaceVariant.copy(alpha = 0.3f)
+             ),
+-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
++            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+         ) {
+             Column(
+                 modifier = Modifier.padding(16.dp),
+@@ -219,7 +219,7 @@ private fun LocationNotAvailableContent(
+             colors = CardDefaults.cardColors(
+                 containerColor = colorScheme.errorContainer.copy(alpha = 0.1f)
+             ),
+-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
++            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+         ) {
+             Text(
+                 text = stringResource(R.string.location_unavailable_explanation),
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+index d93c7a46..76fbea98 100644
+--- a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+@@ -813,6 +813,7 @@ private fun ChatFloatingHeader(
+     // so the conversation shows through the tear.
+     val brandHeader = currentChannel == null || com.bitchat.android.brand.MeshmoRoomRules.isRoom(currentChannel)
+     val statusBarTop = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
++    if (brandHeader) com.bitchat.android.brand.BrandForestStatusBar()
+ 
+     Box(
+         modifier = Modifier
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+index b68b10fe..3636ee7f 100644
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -2010,7 +2010,8 @@ fun PrivateChatSheet(
+                                         R.string.fingerprint_verified_label
+                                     ),
+                                     modifier = Modifier.size(HeaderIconSize),
+-                                    tint = colorScheme.primary
++                                    // Passmot: on the forest band, whatever the theme.
++                                    tint = com.bitchat.android.brand.BrandPalette.Mint
+                                 )
+                             }
+                         }
+diff --git a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+index f6e89d12..28afaf38 100644
+--- a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+@@ -805,8 +805,10 @@ internal fun TextMessageLayout(
+     bubbles: Boolean = false,
+     bodyContent: String = message.content,
+ ) {
+-    val palette = LocalBitchatPalette.current
+     val myPeerId = meshService.myPeerID
++    val isSelf = message.isFromSelf(currentUserNickname, myPeerId)
++    // Passmot: a bubble may be light on a dark page, or dark on a light one (brand/BrandColorChoice.kt).
++    val palette = if (bubbles) com.bitchat.android.brand.brandBubblePalette(isSelf) else LocalBitchatPalette.current
+     val displayMessage = remember(message, bodyContent) {
+         if (bodyContent == message.content) message else message.copy(content = bodyContent)
+     }
+@@ -818,7 +820,6 @@ internal fun TextMessageLayout(
+             palette = palette,
+         )
+     }
+-    val isSelf = message.isFromSelf(currentUserNickname, myPeerId)
+     val haptic = LocalHapticFeedback.current
+     val context = LocalContext.current
+     val handleLongPress: () -> Unit = {
+@@ -853,17 +854,19 @@ internal fun TextMessageLayout(
+     }
+ 
+     if (bubbles) {
+-        BubbleTextMessageLayout(
+-            message = message,
+-            senderText = senderText,
+-            bodyText = bodyText,
+-            isSelf = isSelf,
+-            showSender = showSender,
+-            timeFormatter = timeFormatter,
+-            onNicknameClick = onNicknameClick,
+-            onLongPress = handleLongPress,
+-            modifier = modifier,
+-        )
++        com.bitchat.android.brand.BrandBubbleTheme(isSelf) {
++            BubbleTextMessageLayout(
++                message = message,
++                senderText = senderText,
++                bodyText = bodyText,
++                isSelf = isSelf,
++                showSender = showSender,
++                timeFormatter = timeFormatter,
++                onNicknameClick = onNicknameClick,
++                onLongPress = handleLongPress,
++                modifier = modifier,
++            )
++        }
+         return
+     }
+ 
+diff --git a/app/src/main/java/com/bitchat/android/ui/media/AudioMessageItem.kt b/app/src/main/java/com/bitchat/android/ui/media/AudioMessageItem.kt
+index 2fc65be3..d53d93c1 100644
+--- a/app/src/main/java/com/bitchat/android/ui/media/AudioMessageItem.kt
++++ b/app/src/main/java/com/bitchat/android/ui/media/AudioMessageItem.kt
+@@ -59,7 +59,7 @@ fun AudioMessageItem(
+     // Bubble mode wraps the voice note in the same tinted shell as text bubbles; Matrix mode
+     // keeps the flat header-plus-player layout.
+     if (bubbles) {
+-        MediaBubbleShell(
++        com.bitchat.android.brand.BrandMediaBubble(
+             message = message,
+             currentUserNickname = currentUserNickname,
+             myPeerID = meshService.myPeerID,
+diff --git a/app/src/main/java/com/bitchat/android/ui/media/ImageMessageItem.kt b/app/src/main/java/com/bitchat/android/ui/media/ImageMessageItem.kt
+index 5644e094..3b01cd52 100644
+--- a/app/src/main/java/com/bitchat/android/ui/media/ImageMessageItem.kt
++++ b/app/src/main/java/com/bitchat/android/ui/media/ImageMessageItem.kt
+@@ -66,7 +66,7 @@ fun ImageMessageItem(
+     val haptic = LocalHapticFeedback.current
+ 
+     if (bubblesMode) {
+-        MediaBubbleShell(
++        com.bitchat.android.brand.BrandMediaBubble(
+             message = message,
+             currentUserNickname = currentUserNickname,
+             myPeerID = meshService.myPeerID,
+diff --git a/app/src/main/java/com/bitchat/android/ui/theme/Theme.kt b/app/src/main/java/com/bitchat/android/ui/theme/Theme.kt
+index 45f5c0d5..5579917d 100644
+--- a/app/src/main/java/com/bitchat/android/ui/theme/Theme.kt
++++ b/app/src/main/java/com/bitchat/android/ui/theme/Theme.kt
+@@ -82,24 +82,28 @@ fun BitchatTheme(
+         }
+     }
+ 
+-    // Passmot: brand colors (overlay/android/java/brand/BrandTheme.kt)
+-    val colorScheme = if (shouldUseDark) com.bitchat.android.brand.BrandDarkColorScheme else com.bitchat.android.brand.BrandLightColorScheme
+-    val palette = if (shouldUseDark) com.bitchat.android.brand.BrandDarkPalette else com.bitchat.android.brand.BrandLightPalette
++    // Passmot: the colors chosen in the settings (overlay/android/java/brand/BrandColorChoice.kt)
++    val shades = com.bitchat.android.brand.rememberBrandShades(shouldUseDark)
++    val colorScheme = shades.scheme
++    val palette = shades.palette
+ 
+     val view = LocalView.current
++    // Passmot: light clock and icons over the forest band, whatever the theme.
++    val lightStatusBar = !shouldUseDark && !com.bitchat.android.brand.BrandStatusBar.isForest(view)
+     SideEffect {
+         (view.context as? Activity)?.window?.let { window ->
+             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                 window.insetsController?.setSystemBarsAppearance(
+-                    if (!shouldUseDark) WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS else 0,
++                    if (lightStatusBar) WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS else 0,
+                     WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                 )
+             } else {
+                 @Suppress("DEPRECATION")
+-                window.decorView.systemUiVisibility = if (!shouldUseDark) {
++                window.decorView.systemUiVisibility = if (lightStatusBar) {
+                     View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                 } else 0
+             }
++            androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !shouldUseDark
+             window.navigationBarColor = colorScheme.background.toArgb()
+             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                 window.isNavigationBarContrastEnforced = false

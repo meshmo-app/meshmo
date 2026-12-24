@@ -266,3 +266,12 @@ Phase 3 (conversations), 2026-10-31 :
 - Étape du nom (2026-11-05) : le pseudo s'écrit en direct sur la pancarte tenue par la main, en écriture manuscrite (police Caveat, voir `NOTICE.md`). Un nom long rétrécit puis passe sur 2 lignes. « Un pseudo au hasard » remplace « Plus tard » et propose un animal et un adjectif dans la langue de l'app, accordés en français (`BrandNicknames`). Le champ s'appelle « Pseudo », dans l'accueil comme dans les réglages. Laisser le champ vide garde le nom automatique, comme avant.
 
 - Nom (2026-11-30) : l'app s'appelle Meshmo. Passmot est abandonné parce qu'une autre app dérivée de bitchat, « Passemot », se prononce pareil (recherche d’antériorité du 2026-11-25). Nom affiché, textes, liens (meshmo.app) et identifiants (`app.meshmo`, `group.app.meshmo`, schéma `meshmo`) changent ; le logo, les illustrations et les noms internes du code (clés de réglages, images `passmot_*`, commentaires) restent. Domaine retenu : meshmo.app (acheté le 2026-11-30), d’où les identifiants en domaine inversé `app.meshmo` et `group.app.meshmo`, les liens et l’adresse contact@meshmo.app. Le titre de l’accueil devient simplement « Meshmo », à la place de « Passe le mot. », trop proche de la marque PASS LE MOT.
+
+- 4 choix de couleurs (2026-12-24, maquettes `couleurs` et `mode-sombre` approuvées) : réglage « Couleurs » sous « Thème », dans Réglages, Apparence. Un choix vaut pour le clair et le sombre, le thème décide lequel s’affiche. Meshmo reste le choix par défaut (ivoire et graphite), avec une icône de micro et d’envoi plus foncée en sombre. Le bandeau forêt et le papier déchiré ne changent jamais. Le contraste de chaque texte dépasse 4,5:1 sur la page, les cartes et les bulles, vérifié par `everyColorChoiceStaysReadable` sur Android et `testEveryColorChoiceStaysReadable` sur iPhone. Valeurs dans `BrandColorChoice.kt` et `BrandColorChoice.swift`, à garder identiques.
+
+| Choix | Fond clair | Fond sombre | Mes bulles |
+|---|---|---|---|
+| Meshmo | ivoire `#F6F3EC` | graphite `#1C1E1D` | abricot `#F3A46B` |
+| Kraft | `#EDE0C9` | `#211B15` | forêt `#1F5A48` |
+| Forêt | `#DDE9DF` | `#0E231C` | abricot |
+| Bleu | `#DDE5EE` | `#1B2430` | abricot |

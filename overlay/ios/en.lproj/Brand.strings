@@ -229,6 +229,11 @@
 "brand.settings.theme.system" = "System";
 "brand.settings.theme.light" = "Light";
 "brand.settings.theme.dark" = "Dark";
+"brand.settings.colors" = "Colors";
+"brand.settings.colors.meshmo" = "Meshmo";
+"brand.settings.colors.kraft" = "Kraft";
+"brand.settings.colors.forest" = "Forest";
+"brand.settings.colors.blue" = "Blue";
 
 "brand.settings.help.section" = "Help";
 "brand.settings.help" = "Help and reporting";

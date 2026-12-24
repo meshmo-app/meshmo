@@ -21,7 +21,6 @@ struct BrandAntennaView: View {
 
     @ObservedObject private var mesh = BrandMesh.shared
     @State private var page = Page.main
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
 
     private var title: LocalizedStringKey {
@@ -60,7 +59,7 @@ struct BrandAntennaView: View {
                 onBack: page != .main ? { page = .main } : pushed ? { dismiss() } : nil
             )
         }
-        .background(BrandSettingsStyle.page(colorScheme).ignoresSafeArea())
+        .background(BrandColor.page.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .tint(BrandColor.accent)
     }
@@ -155,7 +154,7 @@ private struct BrandAntennaIntro: View {
         }
         .padding([.horizontal, .top], 14)
         .padding(.bottom, 6)
-        .background(RoundedRectangle(cornerRadius: 18).fill(BrandSettingsStyle.card(colorScheme)))
+        .background(RoundedRectangle(cornerRadius: 18).fill(BrandColor.card))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(BrandSettingsStyle.line, lineWidth: 1))
     }
 
@@ -192,7 +191,7 @@ private struct BrandAntennaIntro: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
             }
-            .background(BrandSettingsStyle.card(colorScheme))
+            .background(BrandColor.card)
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(BrandSettingsStyle.line, lineWidth: 1))
             .contentShape(Rectangle())
@@ -369,7 +368,7 @@ private struct BrandAntennaBlocked: View {
                 BrandSettingsNote(LocalizedStringKey(state.helpKey))
                 if state != .unavailable {
                     BrandAntennaButton(title: "brand.diagnostic.settings", filled: false, compact: true,
-                                       action: SystemSettings.bluetooth.open)
+                                       action: (state == .off ? SystemSettings.bluetoothPower : SystemSettings.bluetooth).open)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -725,9 +724,8 @@ struct BrandDeliveryRoute: View {
                     .font(.brand(size: 12, weight: antenna ? .bold : .regular))
                     .lineLimit(1)
             }
-            // Drawn inside my own bubble, apricot in both modes: ink reads on it, the mode's
-            // rust, apricot or grey do not.
-            .foregroundColor(BrandColor.ink.opacity(0.85))
+            // Drawn inside my own bubble: its text color reads on it, rust, apricot or grey do not.
+            .foregroundColor(BrandColor.text.opacity(0.85))
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.top, 2)
         }

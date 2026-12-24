@@ -86,7 +86,7 @@ import com.bitchat.android.ui.GeohashPickerActivity
 import com.bitchat.android.ui.channelForManualGeohash
 import java.util.Locale
 
-private val SheetSelected: Color @Composable @ReadOnlyComposable get() = if (brandIsDark()) BrandPalette.NightCard else BrandPalette.Pale
+private val SheetSelected: Color @Composable @ReadOnlyComposable get() = brandShades.pale
 
 private val GEOHASH_ALPHABET = "0123456789bcdefghjkmnpqrstuvwxyz".toSet()
 private const val MAX_GEOHASH_LENGTH = 12
@@ -240,7 +240,7 @@ fun BrandRoomsSheet(
                     text = stringResource(R.string.brand_rooms_sheet_elsewhere),
                     fontSize = 26.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (brandIsDark()) BrandPalette.Apricot else BrandPalette.Forest,
+                    color = brandShades.title,
                     modifier = Modifier.semantics { heading() },
                 )
                 Text(

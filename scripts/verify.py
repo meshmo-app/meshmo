@@ -74,6 +74,11 @@ ALLOWED = {
         # Replies typed in the notifications of groups and antenna messages (0048).
         ANDROID_PACKAGE + 'service/ConversationNotificationReceiver.kt',
         ANDROID_TESTS + 'brand/BrandNotificationsTest.kt',
+        # The 4 color choices, and cards without the double frame of a shadow seen through them (0049).
+        ANDROID_TESTS + 'brand/BrandColorChoiceTest.kt',
+        ANDROID_PACKAGE + 'onboarding/BluetoothCheckScreen.kt',
+        ANDROID_PACKAGE + 'onboarding/LocationCheckScreen.kt',
+        ANDROID_PACKAGE + 'onboarding/InitializingScreen.kt',
         # Other upstream sources edited by patches.
         ANDROID_PACKAGE + 'ui/theme/Theme.kt',
         ANDROID_PACKAGE + 'onboarding/PermissionExplanationScreen.kt',
@@ -99,6 +104,7 @@ ALLOWED = {
         ANDROID_PACKAGE + 'ui/VerificationSheet.kt',
         ANDROID_PACKAGE + 'ui/InputComponents.kt',
         ANDROID_PACKAGE + 'ui/media/AudioMessageItem.kt',
+        ANDROID_PACKAGE + 'ui/media/ImageMessageItem.kt',
         ANDROID_PACKAGE + 'service/MeshForegroundService.kt',
         ANDROID_PACKAGE + 'util/ApkDownloadSource.kt',
         ANDROID_PACKAGE + 'util/GitHubReleaseClient.kt',

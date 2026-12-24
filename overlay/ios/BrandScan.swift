@@ -14,7 +14,6 @@ import SwiftUI
 struct BrandScanSheet: View {
     @EnvironmentObject private var verificationModel: VerificationModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
     /// The camera only starts, and asks for permission, once the person taps "Scan".
     @State private var scanning = false
@@ -62,7 +61,7 @@ struct BrandScanSheet: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             BrandSettingsBand(title: "brand.scan.title", onClose: { dismiss() })
         }
-        .background(BrandSettingsStyle.page(colorScheme).ignoresSafeArea())
+        .background(BrandColor.page.ignoresSafeArea())
         .onReceive(BrandScanSignal.shared.scannedBy) { peerID in
             guard !handled || waitingFor != nil else { return }
             if BrandScanRules.opensOnSignal(from: peerID, waitingFor: waitingFor) {

@@ -215,7 +215,7 @@ private fun rememberPeople(viewModel: ChatViewModel): List<BrandGroupPerson> {
 internal fun BrandGroupMark(size: Dp) {
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size)) {
         Image(
-            painter = painterResource(if (brandIsDark()) R.drawable.passmot_billet_foret_1_dark else R.drawable.passmot_billet_foret_1),
+            painter = painterResource(if (brandPaleNotes()) R.drawable.passmot_billet_foret_1_dark else R.drawable.passmot_billet_foret_1),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(size).rotate(-3f),
@@ -231,7 +231,6 @@ internal fun BrandGroupRow(
     conversation: ConversationSummary?,
     last: BitchatMessage?,
     myNickname: String?,
-    dark: Boolean,
     showDivider: Boolean,
     onClick: () -> Unit,
 ) {
@@ -273,7 +272,7 @@ internal fun BrandGroupRow(
                 if (time > 0) {
                     Text(
                         text = shortTime(time),
-                        color = if (unread > 0) BrandPalette.Rust else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (unread > 0) brandShades.rust else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = if (unread > 0) FontWeight.SemiBold else FontWeight.Normal,
                     )
@@ -283,7 +282,7 @@ internal fun BrandGroupRow(
                 } else {
                     Text(
                         text = stringResource(R.string.brand_group_tag, group.members.size),
-                        color = if (dark) BrandPalette.Apricot else BrandPalette.Rust,
+                        color = brandShades.rust,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -301,7 +300,6 @@ internal fun BrandGroupRow(
 @Composable
 fun BrandNewGroupRow(viewModel: ChatViewModel, onCreated: (String) -> Unit) {
     var showSheet by remember { mutableStateOf(false) }
-    val dark = brandIsDark()
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -315,7 +313,7 @@ fun BrandNewGroupRow(viewModel: ChatViewModel, onCreated: (String) -> Unit) {
             BrandGroupMark(44.dp)
             Text(
                 text = stringResource(R.string.brand_group_new),
-                color = if (dark) BrandPalette.Mint else BrandPalette.Forest,
+                color = brandShades.accent,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
@@ -328,7 +326,7 @@ fun BrandNewGroupRow(viewModel: ChatViewModel, onCreated: (String) -> Unit) {
         }
         HorizontalDivider(
             thickness = 1.dp,
-            color = if (dark) Color.White.copy(alpha = 0.1f) else BrandPalette.Forest.copy(alpha = 0.12f),
+            color = brandShades.line,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
     }
@@ -363,7 +361,6 @@ private fun PersonLine(
     modifier: Modifier = Modifier,
     trailing: @Composable () -> Unit = {},
 ) {
-    val dark = brandIsDark()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -375,7 +372,7 @@ private fun PersonLine(
                 text = name,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (!enabled) SettingsMuted else if (dark) BrandPalette.Ivory else BrandPalette.Ink,
+                color = if (!enabled) SettingsMuted else brandShades.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -393,7 +390,7 @@ private fun GroupSheet(title: String, onDismiss: () -> Unit, content: @Composabl
     val density = LocalDensity.current
     var bandHeight by remember { mutableStateOf(0.dp) }
     BitchatBottomSheet(onDismissRequest = onDismiss) {
-        Box(Modifier.fillMaxSize().background(if (dark) BrandPalette.Night else BrandPalette.Ivory)) {
+        Box(Modifier.fillMaxSize().background(brandShades.page)) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -417,7 +414,6 @@ private fun GroupSheet(title: String, onDismiss: () -> Unit, content: @Composabl
 @Composable
 fun BrandNewGroupSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onCreated: (String) -> Unit) {
     val context = LocalContext.current.applicationContext
-    val dark = brandIsDark()
     val scope = rememberCoroutineScope()
     val people = rememberPeople(viewModel)
     var name by remember { mutableStateOf("") }
@@ -448,7 +444,7 @@ fun BrandNewGroupSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onCreate
         if (people.isEmpty()) {
             GroupNote(stringResource(R.string.brand_group_nobody))
         } else {
-            SettingsCard(dark) {
+            SettingsCard {
                 people.forEachIndexed { index, person ->
                     val isChosen = person.peerID in chosen
                     val canChoose = person.supportsGroups && created == null && !busy
@@ -546,7 +542,7 @@ fun BrandGroupSheet(viewModel: ChatViewModel, conversationID: String, onDismiss:
         if (group == null) return@GroupSheet
         val members = BrandGroupRules.members(group)
         GroupLabel(stringResource(R.string.brand_group_members))
-        SettingsCard(dark) {
+        SettingsCard {
             members.forEachIndexed { index, member ->
                 PersonLine(
                     name = member.name,
@@ -562,7 +558,7 @@ fun BrandGroupSheet(viewModel: ChatViewModel, conversationID: String, onDismiss:
         when {
             group.creatorFingerprint != myFingerprint -> GroupNote(stringResource(R.string.brand_group_creator_only))
             candidates.isEmpty() -> GroupNote(stringResource(R.string.brand_group_nobody))
-            else -> SettingsCard(dark) {
+            else -> SettingsCard {
                 candidates.forEachIndexed { index, person ->
                     PersonLine(
                         name = person.name,

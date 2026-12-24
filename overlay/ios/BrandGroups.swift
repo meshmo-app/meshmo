@@ -7,7 +7,6 @@ import SwiftUI
 struct BrandNewGroupSheet: View {
     @EnvironmentObject private var peerListModel: PeerListModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @State private var name = ""
     /// The people chosen, with their name: someone who leaves meanwhile is still invited, and
     /// bitchat then says why it could not.
@@ -35,7 +34,7 @@ struct BrandNewGroupSheet: View {
                     .foregroundColor(BrandColor.text)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 48)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(BrandSettingsStyle.card(colorScheme)))
+                    .background(RoundedRectangle(cornerRadius: 14).fill(BrandColor.card))
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(BrandSettingsStyle.line, lineWidth: 1))
                     .onChange(of: name) { value in
                         if value.count > Self.maxNameLength { name = String(value.prefix(Self.maxNameLength)) }
@@ -53,7 +52,7 @@ struct BrandNewGroupSheet: View {
                             }
                         }
                     }
-                    .background(RoundedRectangle(cornerRadius: 16).fill(BrandSettingsStyle.card(colorScheme)))
+                    .background(RoundedRectangle(cornerRadius: 16).fill(BrandColor.card))
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(BrandSettingsStyle.line, lineWidth: 1))
                 }
                 note("brand.group.note")
@@ -82,7 +81,7 @@ struct BrandNewGroupSheet: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             BrandSettingsBand(title: "brand.group.new", onClose: { dismiss() })
         }
-        .background(BrandSettingsStyle.page(colorScheme).ignoresSafeArea())
+        .background(BrandColor.page.ignoresSafeArea())
     }
 
     private func label(_ key: LocalizedStringKey) -> some View {
@@ -159,7 +158,6 @@ struct BrandGroupSheet: View {
     let name: String
     @ObservedObject private var peerList = BrandGroupPeople.shared
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @State private var message: String?
     @State private var failed = false
     @State private var confirmLeave = false
@@ -239,7 +237,7 @@ struct BrandGroupSheet: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             BrandSettingsBand(verbatim: name, onClose: { dismiss() })
         }
-        .background(BrandSettingsStyle.page(colorScheme).ignoresSafeArea())
+        .background(BrandColor.page.ignoresSafeArea())
         .onAppear { peerList.refresh() }
         .confirmationDialog(Text("brand.group.leave_title", tableName: "Brand"), isPresented: $confirmLeave, titleVisibility: .visible) {
             Button(String(localized: "brand.group.leave", table: "Brand"), role: .destructive) {
@@ -260,7 +258,7 @@ struct BrandGroupSheet: View {
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0, content: content)
-            .background(RoundedRectangle(cornerRadius: 16).fill(BrandSettingsStyle.card(colorScheme)))
+            .background(RoundedRectangle(cornerRadius: 16).fill(BrandColor.card))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(BrandSettingsStyle.line, lineWidth: 1))
     }
 

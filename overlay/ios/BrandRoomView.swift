@@ -15,7 +15,6 @@ struct BrandRoomView: View {
     @ObservedObject private var room = BrandRoom.shared
     @ObservedObject private var mesh = BrandMesh.shared
     @ObservedObject private var relay = BrandRelay.shared
-    @Environment(\.colorScheme) private var colorScheme
     @State private var draft = ""
     @State private var selected: BrandRoomMessage?
     /// "Write privately" opens the conversation once the actions sheet is gone.
@@ -157,13 +156,13 @@ struct BrandRoomView: View {
                 if !message.isMine {
                     Text(verbatim: name)
                         .font(.brand(size: 12, weight: .bold))
-                        .foregroundColor(BrandNameColor.color(for: name.lowercased(), isDark: colorScheme == .dark))
+                        .foregroundColor(BrandNameColor.color(for: name.lowercased()))
                         .padding(.leading, 14)
                 }
                 BrandMessageBubble(isSelf: message.isMine) {
                     Text(verbatim: message.text)
                         .font(.brand(size: 16))
-                        .foregroundColor(message.isMine ? BrandColor.ink : BrandColor.text)
+                        .foregroundColor(BrandColor.text)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }

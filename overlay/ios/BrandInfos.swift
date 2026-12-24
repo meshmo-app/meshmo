@@ -4,7 +4,6 @@ import SwiftUI
 /// people ask, then the symbols Meshmo's screens show.
 struct BrandInfosView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @State private var card = 0
     @State private var openQuestion: Int?
     /// Only the text part of a card grows with the text size; the drawing keeps its height.
@@ -86,7 +85,7 @@ struct BrandInfosView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             BrandSettingsBand(title: "brand.info.title", onClose: { dismiss() })
         }
-        .background(BrandSettingsStyle.page(colorScheme).ignoresSafeArea())
+        .background(BrandColor.page.ignoresSafeArea())
     }
 
     private func label(_ key: LocalizedStringKey) -> some View {
@@ -120,7 +119,7 @@ struct BrandInfosView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 20).fill(BrandSettingsStyle.card(colorScheme)))
+        .background(RoundedRectangle(cornerRadius: 20).fill(BrandColor.card))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(BrandSettingsStyle.line, lineWidth: 1))
         .padding(.vertical, 4)
     }
@@ -177,7 +176,7 @@ struct BrandInfosView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: 18).fill(BrandSettingsStyle.card(colorScheme)))
+        .background(RoundedRectangle(cornerRadius: 18).fill(BrandColor.card))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(BrandSettingsStyle.line, lineWidth: 1))
     }
 

@@ -14,8 +14,8 @@ extension Color {
     }
 }
 
-/// Meshmo's colors by role. Dark mode is graphite (approved mockup G, 2026-11-03): a neutral
-/// dark grey under the forest band, apricot for titles and own messages, mint for controls.
+/// Meshmo's colors by role. Those that change with the choice made in the settings come from
+/// `BrandShades`; by default ivory paper, or graphite in dark mode.
 enum BrandColor {
     static let forest = Color(red: 23/255, green: 75/255, blue: 60/255)
     static let ivory = Color(red: 246/255, green: 243/255, blue: 236/255)
@@ -39,20 +39,28 @@ enum BrandColor {
     static let mutedDark = Color(red: 169/255, green: 174/255, blue: 171/255)
     static let paleLight = Color(red: 238/255, green: 243/255, blue: 239/255)
 
-    /// The forest band keeps its color in both modes; everything else adapts.
+    /// The forest band keeps its color in both modes and in every choice of colors.
     static let band = forest
-    static let page = Color.brandAdaptive(light: ivory, dark: graphite)
-    static let card = Color.brandAdaptive(light: .white, dark: graphiteCard)
-    static let text = Color.brandAdaptive(light: ink, dark: textDark)
-    static let title = Color.brandAdaptive(light: forest, dark: apricot)
-    static let accent = Color.brandAdaptive(light: forest, dark: mint)
-    static let rust = Color.brandAdaptive(light: rustLight, dark: apricot)
-    static let muted = Color.brandAdaptive(light: mutedLight, dark: mutedDark)
-    static let faint = Color.brandAdaptive(light: Color(red: 138/255, green: 143/255, blue: 134/255), dark: Color(red: 127/255, green: 133/255, blue: 130/255))
-    static let danger = Color.brandAdaptive(light: Color(red: 179/255, green: 38/255, blue: 30/255), dark: Color(red: 255/255, green: 138/255, blue: 128/255))
-    static let line = Color.brandAdaptive(light: forest.opacity(0.1), dark: Color.white.opacity(0.1))
-    static let field = Color.brandAdaptive(light: Color(red: 237/255, green: 232/255, blue: 220/255), dark: Color(red: 51/255, green: 55/255, blue: 53/255))
-    static let pale = Color.brandAdaptive(light: paleLight, dark: graphiteCard)
+    static let page = Color.brandShade(\.page)
+    static let card = Color.brandShade(\.card)
+    static let text = Color.brandShade(\.text)
+    static let title = Color.brandShade(\.title)
+    static let accent = Color.brandShade(\.accent)
+    static let rust = Color.brandShade(\.rust)
+    static let muted = Color.brandShade(\.muted)
+    static let faint = Color.brandShade(\.faint)
+    static let line = Color.brandShade(\.line)
+    static let field = Color.brandShade(\.field)
+    static let pale = Color.brandShade(\.pale)
+    static let network = Color.brandShade(\.network)
+    static let theirBubble = Color.brandShade(\.theirs)
+    static let theirBubbleBorder = Color.brandShade(\.theirsBorder)
+    static let myBubble = Color.brandShade(\.mine)
+    /// Text of other people's messages and upstream's main color.
+    static let messageText = Color.brandAdaptive(light: Color(brandHex: 0x17382D), dark: ivory)
+    /// Glyphs and titles on a control filled with `accent`, or with apricot in dark mode.
+    static let onAccent = Color.brandAdaptive(light: ivory, dark: ink)
+    static let danger = Color.brandAdaptive(light: Color(brandHex: 0xB3261E), dark: Color(brandHex: 0xFF8A80))
 }
 
 /// The color of a person's name in the rooms: shades of the logo's forest and apricot, the same
@@ -66,9 +74,10 @@ enum BrandNameColor {
         Int(seed.djb2() % UInt64(onPaper.count))
     }
 
-    static func color(for seed: String, isDark: Bool) -> Color {
-        let hex = (isDark ? onGraphite : onPaper)[index(for: seed)]
-        return Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    /// Follows what the name is drawn on: a bubble can be light on a dark page.
+    static func color(for seed: String) -> Color {
+        let index = index(for: seed)
+        return .brandAdaptive(light: Color(brandHex: onPaper[index]), dark: Color(brandHex: onGraphite[index]))
     }
 }
 
@@ -88,6 +97,7 @@ enum BrandAppearance: String, CaseIterable {
 
 struct BrandAppearanceModifier: ViewModifier {
     @AppStorage(BrandAppearance.storageKey) private var appearance = BrandAppearance.system.rawValue
+    @AppStorage(BrandColorChoice.storageKey) private var colors = BrandColorChoice.meshmo.rawValue
     @Environment(\.scenePhase) private var scenePhase
 
     func body(content: Content) -> some View {
@@ -97,6 +107,7 @@ struct BrandAppearanceModifier: ViewModifier {
         content
             .onAppear { apply(appearance) }
             .onChange(of: appearance) { apply($0) }
+            .onChange(of: colors) { _ in redrawColors() }
             .onChange(of: scenePhase) { _ in apply(appearance) }
         #else
         content.preferredColorScheme((BrandAppearance(rawValue: appearance) ?? .system).colorScheme)
@@ -111,9 +122,31 @@ struct BrandAppearanceModifier: ViewModifier {
         case .light: style = .light
         case .dark: style = .dark
         }
-        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            for window in scene.windows { window.overrideUserInterfaceStyle = style }
+        for window in windows { window.overrideUserInterfaceStyle = style }
+    }
+
+    /// Views keep the colors they resolved until the light or dark mode changes. The windows go
+    /// through the other mode and back, under a picture of the screen that then fades out.
+    private func redrawColors() {
+        for window in windows {
+            let cover = window.snapshotView(afterScreenUpdates: false)
+            if let cover { window.addSubview(cover) }
+            window.overrideUserInterfaceStyle = window.traitCollection.userInterfaceStyle == .dark ? .light : .dark
+            window.layoutIfNeeded()
+            DispatchQueue.main.async {
+                apply(appearance)
+                window.layoutIfNeeded()
+                UIView.animate(withDuration: 0.25, delay: 0.05, options: .allowUserInteraction) {
+                    cover?.alpha = 0
+                } completion: { _ in
+                    cover?.removeFromSuperview()
+                }
+            }
         }
+    }
+
+    private var windows: [UIWindow] {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
     }
     #endif
 }
@@ -128,17 +161,15 @@ enum BrandTheme {
     static let danger = BrandColor.danger
 
     static func palette(_ scheme: ColorScheme) -> ThemePalette {
-        let dark = scheme == .dark
-        let accent = dark ? BrandColor.mint : BrandColor.forest
-        return ThemePalette(
-            background: dark ? BrandColor.graphite : BrandColor.ivory,
-            primary: dark ? BrandColor.textDark : Color(red: 23/255, green: 56/255, blue: 45/255),
-            secondary: dark ? BrandColor.mutedDark : BrandColor.mutedLight,
-            accent: accent,
-            locationAccent: dark ? BrandColor.apricot : BrandColor.rustLight,
-            accentBlue: accent,
+        ThemePalette(
+            background: BrandColor.page,
+            primary: Color.brandAdaptive(light: Color(brandHex: 0x17382D), dark: BrandColor.text),
+            secondary: BrandColor.muted,
+            accent: BrandColor.accent,
+            locationAccent: BrandColor.rust,
+            accentBlue: BrandColor.accent,
             alertRed: danger,
-            divider: dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
+            divider: scheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
         )
     }
 }

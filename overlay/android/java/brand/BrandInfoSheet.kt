@@ -66,13 +66,13 @@ fun BrandInfosSheet(onDismiss: () -> Unit) {
     val dark = brandIsDark()
     val density = LocalDensity.current
     var bandHeight by remember { mutableStateOf(0.dp) }
-    val text = if (dark) BrandPalette.Ivory else BrandPalette.Ink
-    val cardColor = if (dark) BrandPalette.NightCard else Color.White
+    val text = brandShades.text
+    val cardColor = brandShades.card
     val pager = rememberPagerState(pageCount = { InfoCards.size })
     var openQuestion by remember { mutableStateOf<Int?>(null) }
 
     BitchatBottomSheet(onDismissRequest = onDismiss) {
-        Box(Modifier.fillMaxWidth().background(if (dark) BrandPalette.Night else BrandPalette.Ivory)) {
+        Box(Modifier.fillMaxWidth().background(brandShades.page)) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -176,7 +176,7 @@ fun BrandInfosSheet(onDismiss: () -> Unit) {
                     Icons.Filled.PushPin to R.string.brand_info_symbol_pinned,
                     Icons.Outlined.NotificationsOff to R.string.brand_info_symbol_muted,
                 )
-                SettingsSection(stringResource(R.string.brand_info_symbols), dark) {
+                SettingsSection(stringResource(R.string.brand_info_symbols)) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                         symbols.chunked(2).forEach { pair ->
                             Row {

@@ -1,0 +1,90 @@
+diff --git a/bitchat/ViewModels/ChatMessageFormatter.swift b/bitchat/ViewModels/ChatMessageFormatter.swift
+index af0dfe0..57bc67a 100644
+--- a/bitchat/ViewModels/ChatMessageFormatter.swift
++++ b/bitchat/ViewModels/ChatMessageFormatter.swift
+@@ -62,11 +62,11 @@ final class ChatMessageFormatter {
+         }
+ 
+         var result = AttributedString()
+-        // Passmot: names keep the peer color; message text uses ink, dark on the apricot bubble.
++        // Passmot: names keep the peer color; message text follows its bubble.
+         let nameColor: Color = isSelf ? .orange : peerColor(for: message, isDark: isDark)
+         let baseColor: Color = isSelf
+-            ? BrandColor.ink
+-            : (isDark ? BrandColor.ivory : Color(red: 23/255, green: 56/255, blue: 45/255))
++            ? BrandColor.text
++            : BrandColor.messageText
+ 
+         if message.sender != "system" {
+             let (baseName, suffix) = message.sender.splitSuffix()
+@@ -307,7 +307,7 @@ final class ChatMessageFormatter {
+                             design: design
+                         )
+                         if type == "url" {
+-                            matchStyle.foregroundColor = isSelf ? .orange : .blue
++                            matchStyle.foregroundColor = isSelf ? baseColor : .blue
+                             matchStyle.underlineStyle = .single
+                             if let url = URL(string: matchText) {
+                                 matchStyle.link = url
+@@ -502,7 +502,7 @@ private extension ChatMessageFormatter {
+             }
+         }
+         // Passmot: shades of the logo's colours, here and below (Brand/BrandTheme.swift).
+-        return BrandNameColor.color(for: message.sender.lowercased(), isDark: isDark)
++        return BrandNameColor.color(for: message.sender.lowercased())
+     }
+ 
+     func meshSeed(for peerID: PeerID) -> String {
+@@ -517,7 +517,7 @@ private extension ChatMessageFormatter {
+             return .orange
+         }
+ 
+-        return BrandNameColor.color(for: meshSeed(for: peerID), isDark: isDark)
++        return BrandNameColor.color(for: meshSeed(for: peerID))
+     }
+ 
+     func currentMeshPaletteSeeds() -> [String: String] {
+@@ -535,7 +535,7 @@ private extension ChatMessageFormatter {
+             return .orange
+         }
+ 
+-        return BrandNameColor.color(for: "nostr:" + pubkeyHexLowercased, isDark: isDark)
++        return BrandNameColor.color(for: "nostr:" + pubkeyHexLowercased)
+     }
+ 
+     /// Seeds the palette from the tracker's published roster, and only when
+diff --git a/bitchat/Views/FingerprintView.swift b/bitchat/Views/FingerprintView.swift
+index 11a0c87..e79b69c 100644
+--- a/bitchat/Views/FingerprintView.swift
++++ b/bitchat/Views/FingerprintView.swift
+@@ -250,7 +250,7 @@ struct FingerprintView: View {
+                             }) {
+                                 Text(Strings.markVerified)
+                                     .bitchatFont(size: 14, weight: .bold)
+-                                    .foregroundColor(.white)
++                                    .foregroundColor(BrandColor.onAccent)
+                                     .padding(.horizontal, 20)
+                                     .padding(.vertical, 10)
+                                     .background(BrandTheme.forest)
+@@ -264,7 +264,7 @@ struct FingerprintView: View {
+                             }) {
+                                 Text(Strings.removeVerification)
+                                     .bitchatFont(size: 14, weight: .bold)
+-                                    .foregroundColor(.white)
++                                    .foregroundColor(BrandColor.onAccent)
+                                     .padding(.horizontal, 20)
+                                     .padding(.vertical, 10)
+                                     .background(BrandTheme.danger)
+diff --git a/bitchat/Views/Media/VoiceNoteView.swift b/bitchat/Views/Media/VoiceNoteView.swift
+index aa1000c..6a10cfc 100644
+--- a/bitchat/Views/Media/VoiceNoteView.swift
++++ b/bitchat/Views/Media/VoiceNoteView.swift
+@@ -49,7 +49,7 @@ struct VoiceNoteView: View {
+         HStack(spacing: 12) {
+             Button(action: playback.togglePlayback) {
+                 Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
+-                    .foregroundColor(.white)
++                    .foregroundColor(BrandColor.onAccent)
+                     .frame(width: 36, height: 36)
+                     .background(Circle().fill(palette.accent))
+             }

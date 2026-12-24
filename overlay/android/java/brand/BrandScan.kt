@@ -200,7 +200,7 @@ fun BrandScanSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onOpen: (Str
     }
 
     BitchatBottomSheet(onDismissRequest = onDismiss) {
-        Box(Modifier.fillMaxSize().background(if (dark) BrandPalette.Night else BrandPalette.Ivory)) {
+        Box(Modifier.fillMaxSize().background(brandShades.page)) {
             Column(
                 Modifier
                     .fillMaxWidth()

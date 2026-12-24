@@ -7,7 +7,6 @@ import UIKit
 struct BrandBlockedPeopleView: View {
     @ObservedObject var people: BrandBlockedPeople
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
 
     private var nearby: [BrandBlockedEntry] { people.entries.filter { $0.section == .nearby } }
     private var antenna: [BrandBlockedEntry] { people.entries.filter { $0.section == .antenna } }
@@ -44,7 +43,7 @@ struct BrandBlockedPeopleView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: people.undoable)
-        .background(BrandSettingsStyle.page(colorScheme).ignoresSafeArea())
+        .background(BrandColor.page.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { people.reload() }
         .onDisappear { people.dismissUndo() }

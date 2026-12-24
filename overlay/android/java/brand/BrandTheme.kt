@@ -133,15 +133,12 @@ private val NamesOnNight = listOf(
  * easy to tell apart. Null outside Meshmo's own palettes, where upstream's colors apply.
  */
 internal fun brandNameColor(hash: ULong, palette: BitchatPalette): Color? {
-    val shades = when (palette) {
-        BrandLightPalette -> NamesOnPaper
-        BrandDarkPalette -> NamesOnNight
-        else -> return null
-    }
-    return shades[(hash % shades.size.toULong()).toInt()]
+    val shades = BrandShades.all.firstOrNull { it.palette == palette } ?: return null
+    val names = if (shades.dark) NamesOnNight else NamesOnPaper
+    return names[(hash % names.size.toULong()).toInt()]
 }
 
-/** Bubble colors: solid apricot for own messages, plain paper for everyone else. */
+/** Bubble colors: solid for own messages, plain paper for everyone else. */
 internal data class BrandBubbleColors(
     val fill: Color,
     val border: Color,
@@ -151,15 +148,16 @@ internal data class BrandBubbleColors(
 )
 
 internal fun brandBubbleColors(isSelf: Boolean, scheme: ColorScheme): BrandBubbleColors {
-    val dark = scheme.background.luminance() < 0.5f
-    return when {
-        isSelf -> BrandBubbleColors(BrandPalette.Apricot, BrandPalette.Apricot, BrandPalette.Ink, BrandPalette.Ink, Color(0xB3102C23))
-        dark -> BrandBubbleColors(BrandPalette.NightCard, Color(0xFF3A3E3C), scheme.onSurface, scheme.secondary, scheme.onSurfaceVariant)
-        else -> BrandBubbleColors(Color.White, Color(0xFFE4E6DA), scheme.onSurface, scheme.secondary, scheme.onSurfaceVariant)
+    val shades = BrandShades.of(scheme)
+    if (isSelf) {
+        val text = shades.reading(shades.onMineDark).text
+        return BrandBubbleColors(shades.mine, shades.mine, text, text, text.copy(alpha = 0.7f))
     }
+    val inside = shades.reading(shades.onTheirsDark).scheme
+    return BrandBubbleColors(shades.theirs, shades.theirsBorder, inside.onSurface, inside.secondary, inside.onSurfaceVariant)
 }
 
-/** True under the graphite theme. */
+/** True under the dark half of the chosen colors. */
 @Composable
 @ReadOnlyComposable
 internal fun brandIsDark(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f

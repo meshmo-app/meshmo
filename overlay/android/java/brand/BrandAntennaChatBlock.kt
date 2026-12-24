@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -97,7 +96,6 @@ fun BrandAntennaMessageSheet(chat: BrandAntennaChat?, viewModel: ChatViewModel, 
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val dark = brandIsDark()
     val name = antennaName(title, chat)
     val dismiss = { chat.selected = null }
 
@@ -105,14 +103,14 @@ fun BrandAntennaMessageSheet(chat: BrandAntennaChat?, viewModel: ChatViewModel, 
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(if (dark) BrandPalette.Night else BrandPalette.Ivory)
+                .background(brandShades.page)
                 .padding(top = 8.dp, bottom = 28.dp),
         ) {
             Text(
                 text = name,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
+                color = brandShades.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -145,7 +143,6 @@ fun BrandAntennaMessageSheet(chat: BrandAntennaChat?, viewModel: ChatViewModel, 
             FarRoomAction(
                 icon = Icons.Outlined.ContentCopy,
                 title = stringResource(R.string.brand_far_room_copy),
-                dark = dark,
                 enabled = !chat.busy,
                 onClick = {
                     clipboard.setText(AnnotatedString(message.content))
@@ -156,7 +153,6 @@ fun BrandAntennaMessageSheet(chat: BrandAntennaChat?, viewModel: ChatViewModel, 
                 icon = Icons.Outlined.Block,
                 title = stringResource(R.string.brand_antenna_chat_block, name),
                 hint = stringResource(R.string.brand_antenna_chat_block_hint),
-                dark = dark,
                 enabled = !chat.busy && !chat.blocked,
                 danger = true,
                 onClick = {
@@ -189,8 +185,7 @@ fun BrandAntennaMessageSheet(chat: BrandAntennaChat?, viewModel: ChatViewModel, 
 fun BrandAntennaBlockedBar(chat: BrandAntennaChat, viewModel: ChatViewModel, title: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val dark = brandIsDark()
-    Column(Modifier.fillMaxWidth().background(if (dark) BrandPalette.NightCard else Color.White)) {
+    Column(Modifier.fillMaxWidth().background(brandShades.card)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(SettingsLine))
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -203,7 +198,7 @@ fun BrandAntennaBlockedBar(chat: BrandAntennaChat, viewModel: ChatViewModel, tit
                 text = stringResource(R.string.brand_antenna_chat_blocked_bar, antennaName(title, chat)),
                 fontSize = 14.sp,
                 lineHeight = 19.sp,
-                color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
+                color = brandShades.text,
                 modifier = Modifier
                     .weight(1f)
                     .semantics { liveRegion = LiveRegionMode.Polite },

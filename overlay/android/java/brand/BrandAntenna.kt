@@ -127,7 +127,7 @@ fun BrandAntennaSheet(viewModel: ChatViewModel, onDismiss: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .brandEdgeSwipeBack(enabled = page != AntennaPage.Main) { page = AntennaPage.Main }
-                .background(if (dark) BrandPalette.Night else BrandPalette.Ivory)
+                .background(brandShades.page)
         ) {
             Column(
                 Modifier
@@ -142,7 +142,7 @@ fun BrandAntennaSheet(viewModel: ChatViewModel, onDismiss: () -> Unit) {
                         else AntennaLinked(linked, dark, onShowCode = { page = AntennaPage.ShowCode }, onScanCode = { page = AntennaPage.ScanCode })
                     }
                     AntennaPage.Link -> AntennaLink(dark, onLinked = { page = AntennaPage.Main })
-                    AntennaPage.ShowCode -> AntennaShowCode(dark)
+                    AntennaPage.ShowCode -> AntennaShowCode()
                     AntennaPage.ScanCode -> AntennaScanCode(dark, onOpen = { conversation ->
                         onDismiss()
                         viewModel.showPrivateChatSheet(conversation)
@@ -171,14 +171,14 @@ private fun AntennaIntro(dark: Boolean, onFind: () -> Unit) {
     val nearby by MeshmoRelay.nearby.collectAsStateWithLifecycle()
     // Ordering and the community map need scripts, which the guide page keeps off: browser.
     val open: (String) -> Unit = { url -> runCatching { uriHandler.openUri(url) } }
-    AntennaNearbyStatus(nearby, dark)
+    AntennaNearbyStatus(nearby)
     OwnAntennaCard(dark, onOrder = { open(antennaOrderUrl()) }, onFind = onFind)
     AntennaMapCard(dark, onOpen = { open(ANTENNA_MAP_URL) })
 }
 
 /** Whether a nearby Meshmo lends us its antenna (MeshmoRelay). */
 @Composable
-private fun AntennaNearbyStatus(nearby: MeshmoRelay.Nearby?, dark: Boolean) {
+private fun AntennaNearbyStatus(nearby: MeshmoRelay.Nearby?) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -190,7 +190,7 @@ private fun AntennaNearbyStatus(nearby: MeshmoRelay.Nearby?, dark: Boolean) {
                 text = stringResource(if (nearby != null) R.string.brand_antenna_nearby_title else R.string.brand_antenna_none_title),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
+                color = brandShades.text,
             )
             Text(
                 text = if (nearby != null) stringResource(R.string.brand_antenna_nearby_body, brandRelayDistance(nearby))
@@ -205,13 +205,13 @@ private fun AntennaNearbyStatus(nearby: MeshmoRelay.Nearby?, dark: Boolean) {
 
 @Composable
 private fun OwnAntennaCard(dark: Boolean, onOrder: () -> Unit, onFind: () -> Unit) {
-    SettingsCard(dark, Modifier.padding(top = 4.dp)) {
+    SettingsCard(Modifier.padding(top = 4.dp)) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp)) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(if (dark) MaterialTheme.colorScheme.surfaceVariant else BrandPalette.Pale, RoundedCornerShape(12.dp))
+                    .background(brandShades.pale, RoundedCornerShape(12.dp))
                     .padding(vertical = 10.dp),
             ) {
                 Image(
@@ -226,7 +226,7 @@ private fun OwnAntennaCard(dark: Boolean, onOrder: () -> Unit, onFind: () -> Uni
                 fontSize = 22.sp,
                 lineHeight = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (dark) BrandPalette.Apricot else SettingsForest,
+                color = brandShades.title,
                 modifier = Modifier.padding(top = 14.dp).semantics { heading() },
             )
             Text(
@@ -251,7 +251,7 @@ private fun OwnAntennaCard(dark: Boolean, onOrder: () -> Unit, onFind: () -> Uni
 /** The community map. The picture is a drawing: its dots are not real antennas. */
 @Composable
 private fun AntennaMapCard(dark: Boolean, onOpen: () -> Unit) {
-    SettingsCard(dark, Modifier.padding(top = 16.dp)) {
+    SettingsCard(Modifier.padding(top = 16.dp)) {
         Column(Modifier.clickable(onClick = onOpen)) {
             Image(
                 painter = painterResource(if (dark) R.drawable.passmot_antenne_carte_dark else R.drawable.passmot_antenne_carte),
@@ -311,7 +311,7 @@ private fun AntennaLink(dark: Boolean, onLinked: () -> Unit) {
     if (blocker != MeshmoAntennaBlocker.NONE) {
         AntennaBlocked(blocker, dark, refresh)
     } else {
-        SettingsSection(stringResource(R.string.brand_antenna_found), dark) {
+        SettingsSection(stringResource(R.string.brand_antenna_found)) {
             found.forEachIndexed { index, antenna ->
                 FoundRow(
                     antenna = antenna,
@@ -365,9 +365,9 @@ private fun AntennaLink(dark: Boolean, onLinked: () -> Unit) {
         }
     }
 
-    SettingsSection(stringResource(R.string.brand_antenna_next), dark) {
+    SettingsSection(stringResource(R.string.brand_antenna_next)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SettingsTitle(stringResource(R.string.brand_antenna_code_title), dark)
+            SettingsTitle(stringResource(R.string.brand_antenna_code_title))
             Text(stringResource(R.string.brand_antenna_code_body), fontSize = 14.sp, lineHeight = 20.sp, color = SettingsMuted)
             // An example of the code, for the eye only.
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.clearAndSetSemantics { }) {
@@ -377,9 +377,9 @@ private fun AntennaLink(dark: Boolean, onLinked: () -> Unit) {
                         modifier = Modifier
                             .size(width = 34.dp, height = 44.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (dark) Color.White.copy(alpha = 0.08f) else BrandPalette.Pale),
+                            .background(if (dark) brandShades.field else brandShades.pale),
                     ) {
-                        Text(digit.toString(), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = if (dark) BrandPalette.Ivory else BrandPalette.Ink)
+                        Text(digit.toString(), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = brandShades.text)
                     }
                 }
             }
@@ -412,13 +412,13 @@ private fun FoundRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        AntennaBadge(if (nearest) BrandPalette.Apricot else if (dark) Color.White.copy(alpha = 0.16f) else BrandPalette.Sand, if (nearest || !dark) BrandPalette.Ink else BrandPalette.Ivory)
+        AntennaBadge(if (nearest) BrandPalette.Apricot else brandShades.field, if (nearest) BrandPalette.Ink else brandShades.text)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = antenna.name,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
+                color = brandShades.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -467,9 +467,9 @@ private fun AntennaBlocked(blocker: MeshmoAntennaBlocker, dark: Boolean, refresh
             },
         )
     }
-    SettingsCard(dark, Modifier.padding(top = 18.dp)) {
+    SettingsCard(Modifier.padding(top = 18.dp)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsTitle(stringResource(title), dark)
+            SettingsTitle(stringResource(title))
             SettingsNote(stringResource(help))
             when (blocker) {
                 MeshmoAntennaBlocker.PERMISSION, MeshmoAntennaBlocker.BLUETOOTH_OFF ->
@@ -538,19 +538,18 @@ private fun AntennaLinked(antenna: MeshmoLxmf.Antenna, dark: Boolean, onShowCode
     }
     val state = MeshmoAntennaRules.linkState(radio, searchingMs)
 
-    AntennaStatusSection(antenna, state, blocker, stats, dark)
+    AntennaStatusSection(antenna, state, blocker, stats)
 
     // The address exists once the transport runs; its first announce stamp takes minutes.
     // ENDED and FAILED cannot recover in this process, and neither can a transport built without a radio.
     val running = !restartNeeded && engine != MeshmoLxmf.Engine.ENDED && engine != MeshmoLxmf.Engine.FAILED
     val ready = engine == MeshmoLxmf.Engine.RUNNING && stampReady && address != null
     val sharing by MeshmoRelay.sharing.collectAsStateWithLifecycle()
-    SettingsSection(stringResource(R.string.brand_antenna_share_section), dark) {
+    SettingsSection(stringResource(R.string.brand_antenna_share_section)) {
         SettingsToggle(
             title = stringResource(R.string.brand_antenna_share),
             hint = stringResource(R.string.brand_antenna_share_hint),
             checked = sharing,
-            dark = dark,
             onCheckedChange = { MeshmoRelay.setSharing(context, it) },
         )
     }
@@ -597,9 +596,8 @@ private fun AntennaStatusSection(
     state: MeshmoAntennaRules.LinkState,
     blocker: MeshmoAntennaBlocker,
     stats: MeshmoLxmf.RadioStats,
-    dark: Boolean,
 ) {
-    SettingsSection(stringResource(R.string.brand_antenna_mine), dark) {
+    SettingsSection(stringResource(R.string.brand_antenna_mine)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -611,7 +609,7 @@ private fun AntennaStatusSection(
                     text = MeshmoAntennaRules.displayName(antenna.name, antenna.address),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
+                    color = brandShades.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -645,7 +643,7 @@ private fun AntennaStatusSection(
         }
         SettingsDivider()
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            SettingsTitle(stringResource(R.string.brand_antenna_radio), dark)
+            SettingsTitle(stringResource(R.string.brand_antenna_radio))
             SettingsNote(stringResource(R.string.brand_antenna_radio_body))
         }
         stats.airtimePercent?.let { airtime ->
@@ -655,7 +653,7 @@ private fun AntennaStatusSection(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f)) { SettingsTitle(stringResource(R.string.brand_antenna_airtime), dark) }
+                    Box(Modifier.weight(1f)) { SettingsTitle(stringResource(R.string.brand_antenna_airtime)) }
                     Text(
                         text = stringResource(
                             R.string.brand_antenna_airtime_value,
@@ -672,7 +670,7 @@ private fun AntennaStatusSection(
                         .fillMaxWidth()
                         .height(8.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(if (dark) Color.White.copy(alpha = 0.1f) else BrandPalette.Sand)
+                        .background(brandShades.field)
                         .clearAndSetSemantics { },
                 ) {
                     Box(
@@ -694,20 +692,20 @@ private fun AntennaStatusSection(
  */
 @Composable
 private fun AntennaAddressSection(ready: Boolean, running: Boolean, dark: Boolean, onShowCode: () -> Unit, onScanCode: () -> Unit) {
-    SettingsSection(stringResource(R.string.brand_antenna_address), dark) {
+    SettingsSection(stringResource(R.string.brand_antenna_address)) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(if (ready) 2.dp else 8.dp)) {
             when {
                 ready -> {
-                    SettingsTitle(stringResource(R.string.brand_antenna_address_ready), dark)
+                    SettingsTitle(stringResource(R.string.brand_antenna_address_ready))
                     SettingsNote(stringResource(R.string.brand_antenna_address_ready_body))
                 }
                 running -> {
-                    SettingsTitle(stringResource(R.string.brand_antenna_address_preparing), dark)
+                    SettingsTitle(stringResource(R.string.brand_antenna_address_preparing))
                     SettingsNote(stringResource(R.string.brand_antenna_address_preparing_body))
                     // The stamp is a search with no known end: the bar shows activity, not a share done.
                     LinearProgressIndicator(
                         color = BrandPalette.Apricot,
-                        trackColor = if (dark) Color.White.copy(alpha = 0.1f) else BrandPalette.Sand,
+                        trackColor = brandShades.field,
                         modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).clearAndSetSemantics { },
                     )
                 }
@@ -738,7 +736,7 @@ private fun AntennaAddressSection(ready: Boolean, running: Boolean, dark: Boolea
 // My code, and scanning someone else's
 
 @Composable
-private fun AntennaShowCode(dark: Boolean) {
+private fun AntennaShowCode() {
     val address by MeshmoLxmf.address.collectAsStateWithLifecycle()
     val qr = remember(address) { MeshmoLxmf.ownQr() }
     val label = stringResource(R.string.brand_antenna_address)
@@ -809,7 +807,7 @@ private fun AntennaScanCode(dark: Boolean, onOpen: (String) -> Unit) {
             })
         }
     } else {
-        SettingsCard(dark, Modifier.padding(top = 18.dp)) {
+        SettingsCard(Modifier.padding(top = 18.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingsNote(stringResource(R.string.brand_antenna_camera))
                 BrandCameraButton(camera, dark)
@@ -838,7 +836,7 @@ private fun AntennaBadge(background: Color, tint: Color) {
     }
 }
 
-/** Forest button, filled or outlined. Graphite theme: mint with dark text. */
+/** Forest button, filled or outlined. Dark theme: mint or apricot with dark text. */
 @Composable
 internal fun AntennaButton(
     text: String,
@@ -866,7 +864,7 @@ internal fun AntennaButton(
             enabled = enabled,
             shape = shape,
             contentPadding = padding,
-            colors = ButtonDefaults.buttonColors(containerColor = SettingsForest, contentColor = if (dark) BrandPalette.Night else BrandPalette.Ivory),
+            colors = ButtonDefaults.buttonColors(containerColor = SettingsForest, contentColor = if (dark) MaterialTheme.colorScheme.onPrimary else BrandPalette.Ivory),
             modifier = modifier,
             content = { label() },
         )

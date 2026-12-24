@@ -141,7 +141,6 @@ fun brandFarRoomUserSheet(message: BitchatMessage?, viewModel: ChatViewModel, on
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val dark = brandIsDark()
     var busy by remember { mutableStateOf(false) }
     // Name of the contact that already has the author's address, once "Write privately" found one.
     var linkedTo by remember(message) { mutableStateOf<String?>(null) }
@@ -152,14 +151,14 @@ fun brandFarRoomUserSheet(message: BitchatMessage?, viewModel: ChatViewModel, on
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(if (dark) BrandPalette.Night else BrandPalette.Ivory)
+                .background(brandShades.page)
                 .padding(top = 8.dp, bottom = 28.dp),
         ) {
             Text(
                 text = message.sender,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (dark) BrandPalette.Ivory else BrandPalette.Ink,
+                color = brandShades.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -178,7 +177,6 @@ fun brandFarRoomUserSheet(message: BitchatMessage?, viewModel: ChatViewModel, on
             FarRoomAction(
                 icon = Icons.Outlined.ContentCopy,
                 title = stringResource(R.string.brand_far_room_copy),
-                dark = dark,
                 enabled = !busy,
                 onClick = {
                     clipboard.setText(AnnotatedString(message.content))
@@ -190,7 +188,6 @@ fun brandFarRoomUserSheet(message: BitchatMessage?, viewModel: ChatViewModel, on
                     icon = brandAntennaIcon(),
                     title = stringResource(R.string.brand_far_room_write_private),
                     hint = stringResource(R.string.brand_far_room_write_private_hint),
-                    dark = dark,
                     enabled = !busy,
                     onClick = {
                         busy = true
@@ -226,7 +223,6 @@ fun brandFarRoomUserSheet(message: BitchatMessage?, viewModel: ChatViewModel, on
                     icon = Icons.Outlined.Block,
                     title = stringResource(R.string.brand_far_room_block),
                     hint = stringResource(R.string.brand_far_room_block_hint),
-                    dark = dark,
                     enabled = !busy,
                     danger = true,
                     onClick = {
@@ -247,7 +243,6 @@ fun brandFarRoomUserSheet(message: BitchatMessage?, viewModel: ChatViewModel, on
 internal fun FarRoomAction(
     icon: ImageVector,
     title: String,
-    dark: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
     hint: String? = null,
@@ -255,8 +250,7 @@ internal fun FarRoomAction(
 ) {
     val ink = when {
         danger -> SettingsDanger
-        dark -> BrandPalette.Ivory
-        else -> BrandPalette.Ink
+        else -> brandShades.text
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
