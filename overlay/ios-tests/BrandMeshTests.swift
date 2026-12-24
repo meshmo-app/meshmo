@@ -752,6 +752,14 @@ final class BrandAntennaTests: XCTestCase {
     private let id = "6F9619FF-8B86-D011-B42D-00CF4FC964FF"
     private let peer = PeerID(hexData: Data(repeating: 0xAB, count: 32))
 
+    func testAddressPreparationEndsOnFailure() {
+        XCTAssertEqual(BrandAntennaRules.addressState(.stopped), .preparing)
+        XCTAssertEqual(BrandAntennaRules.addressState(.starting), .preparing)
+        XCTAssertEqual(BrandAntennaRules.addressState(.preparing(address: "local")), .preparing)
+        XCTAssertEqual(BrandAntennaRules.addressState(.running(address: "local")), .ready)
+        XCTAssertNil(BrandAntennaRules.addressState(.failed("offline")))
+    }
+
     func testRouteLabels() {
         XCTAssertNil(BrandRouteRules.label(delivered: true, record: nil))
         XCTAssertEqual(BrandRouteRules.label(delivered: true, record: BrandRouteRecord(antenna: .delivered)), .deliveredAntenna)

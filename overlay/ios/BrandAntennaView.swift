@@ -394,13 +394,6 @@ private struct BrandAntennaLinked: View {
                                            searching: now.timeIntervalSince(mesh.searchingSince))
     }
 
-    private var preparing: Bool {
-        switch mesh.status {
-        case .running: return false
-        default: return true
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             BrandSettingsSection("brand.antenna.mine") {
@@ -457,21 +450,24 @@ private struct BrandAntennaLinked: View {
                 }
             }
 
-            BrandSettingsSection("brand.antenna.address") {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(preparing ? "brand.antenna.address_preparing" : "brand.antenna.address_ready", tableName: "Brand")
-                        .font(.brand(size: 16, weight: .heavy))
-                        .foregroundColor(BrandColor.text)
-                    BrandSettingsNote(preparing ? "brand.antenna.address_preparing_body" : "brand.antenna.address_ready_body")
-                    if preparing { BrandIndeterminateBar() }
-                    HStack(spacing: 10) {
-                        BrandAntennaButton(title: "brand.antenna.show_code", filled: true, action: onShowCode)
-                        BrandAntennaButton(title: "brand.antenna.scan_code", filled: false, action: onScanCode)
+            if let address = BrandAntennaRules.addressState(mesh.status) {
+                let preparing = address == .preparing
+                BrandSettingsSection("brand.antenna.address") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(preparing ? "brand.antenna.address_preparing" : "brand.antenna.address_ready", tableName: "Brand")
+                            .font(.brand(size: 16, weight: .heavy))
+                            .foregroundColor(BrandColor.text)
+                        BrandSettingsNote(preparing ? "brand.antenna.address_preparing_body" : "brand.antenna.address_ready_body")
+                        if preparing { BrandIndeterminateBar() }
+                        HStack(spacing: 10) {
+                            BrandAntennaButton(title: "brand.antenna.show_code", filled: true, action: onShowCode)
+                            BrandAntennaButton(title: "brand.antenna.scan_code", filled: false, action: onScanCode)
+                        }
+                        .disabled(preparing)
+                        .opacity(preparing ? 0.45 : 1)
                     }
-                    .disabled(preparing)
-                    .opacity(preparing ? 0.45 : 1)
+                    .padding(14)
                 }
-                .padding(14)
             }
 
             Button { confirmForget = true } label: {
