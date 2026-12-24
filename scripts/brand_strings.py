@@ -76,48 +76,71 @@ def sentence_case(text: str, lang: str) -> str:
     return START_RE.sub(start, NEXT_RE.sub(following, text))
 
 
+def safe(value: str) -> str:
+    return escape(value).replace("'", "\\'").replace('"', '\\"')
+
+
+def read_strings(path: Path) -> list[tuple[str, str, str]]:
+    return STRING_RE.findall(path.read_text(encoding="utf-8"))
+
+
+def locale_overrides(
+    directory: str,
+    entries: list[tuple[str, str, str]],
+    default: dict[str, str],
+    copy: dict[str, str],
+    name: str,
+    users: str | None,
+) -> list[str]:
+    lang = directory.removeprefix('values').lstrip('-').split('-')[0] or 'en'
+    overrides = []
+    for key, attrs, text in entries:
+        # Legal attributions stay verbatim. Technical tokens are excluded by NAME_RE.
+        if any(word in key.lower() for word in ('license', 'copyright', 'credit', 'attribution')):
+            continue
+        new = brand(text, name, users)
+        if key == 'app_name':
+            new = name
+        if key in copy:
+            new = safe(copy[key])
+        if key != 'app_name':
+            new = sentence_case(new, lang)
+        # Rebranding must never change formatting arguments.
+        assert FORMAT_RE.findall(text) == FORMAT_RE.findall(new), key
+        if new != text:
+            overrides.append(f'    <string name="{key}"{attrs}>{new}</string>')
+    # Copy for keys this locale does not translate yet.
+    present = {key for key, _, _ in entries}
+    for key, value in copy.items():
+        if key in present or key not in default:
+            continue
+        new = sentence_case(safe(value), lang)
+        assert FORMAT_RE.findall(default[key]) == FORMAT_RE.findall(new), key
+        overrides.append(f'    <string name="{key}">{new}</string>')
+    return overrides
+
+
 def main() -> int:
     src, out = Path(sys.argv[1]), Path(sys.argv[2])
-    def safe(value):
-        return escape(value).replace("'", "\\'").replace('"', '\\"')
     name = safe(os.environ["BRAND_NAME"])
     users_by_dir = {
         "values": safe(os.environ.get("BRAND_USERS_EN", "")),
         "values-fr": safe(os.environ.get("BRAND_USERS_FR", "")),
     }
-    default = {key: text for key, _, text in STRING_RE.findall((src / "values/strings.xml").read_text(encoding="utf-8"))} if (src / "values/strings.xml").exists() else {}
+    default_path = src / "values/strings.xml"
+    default_entries = read_strings(default_path) if default_path.exists() else []
+    default = {key: text for key, _, text in default_entries}
     copy_by_dir = json.loads(COPY_PATH.read_text(encoding="utf-8"))
     total = 0
     for f in sorted(src.glob("values*/strings.xml")):
-        overrides = []
-        copy = copy_by_dir.get(f.parent.name, {})
-        lang = f.parent.name.removeprefix('values').lstrip('-').split('-')[0] or 'en'
-        for key, attrs, text in STRING_RE.findall(f.read_text(encoding="utf-8")):
-            # Legal attributions stay verbatim. Technical tokens are excluded by NAME_RE.
-            if any(word in key.lower() for word in ('license', 'copyright', 'credit', 'attribution')):
-                continue
-            new = brand(text, name, users_by_dir.get(f.parent.name))
-            if key == 'app_name':
-                new = name
-            if key in copy:
-                new = safe(copy[key])
-            if key != 'app_name':
-                new = sentence_case(new, lang)
-            # Rebranding must never change formatting arguments.
-            assert FORMAT_RE.findall(text) == FORMAT_RE.findall(new), key
-            if new != text:
-                overrides.append(f'    <string name="{key}"{attrs}>{new}</string>')
-        # Copy for keys this locale does not translate yet.
-        present = {key for key, _, _ in STRING_RE.findall(f.read_text(encoding="utf-8"))}
-        for key, value in copy.items():
-            if key in present or key not in default:
-                continue
-            new = sentence_case(safe(value), lang)
-            assert FORMAT_RE.findall(default[key]) == FORMAT_RE.findall(new), key
-            overrides.append(f'    <string name="{key}">{new}</string>')
+        directory = f.parent.name
+        entries = default_entries if f == default_path else read_strings(f)
+        overrides = locale_overrides(
+            directory, entries, default, copy_by_dir.get(directory, {}), name, users_by_dir.get(directory)
+        )
         if not overrides:
             continue
-        dest = out / f.parent.name / "strings.xml"
+        dest = out / directory / "strings.xml"
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(
             '<?xml version="1.0" encoding="utf-8"?>\n'
