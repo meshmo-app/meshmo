@@ -54,7 +54,7 @@ struct BrandShades {
     let paleNotes: Bool
 
     static let ivory = light(
-        page: BrandColor.ivory, card: .white, muted: BrandColor.mutedLight, faint: Color(brandHex: 0x8A8F86),
+        page: BrandColor.ivory, card: .white, muted: BrandColor.mutedLight, faint: Color(brandHex: 0x6A6F66),
         line: BrandColor.forest.opacity(0.1), field: Color(brandHex: 0xEDE8DC), pale: BrandColor.paleLight,
         border: Color(brandHex: 0xE4E6DA))
     static let kraftLight = light(
@@ -74,18 +74,18 @@ struct BrandShades {
     static let graphite = BrandShades(
         page: BrandColor.graphite, card: BrandColor.graphiteCard, text: BrandColor.textDark,
         title: BrandColor.apricot, accent: BrandColor.mint, rust: BrandColor.apricot,
-        muted: BrandColor.mutedDark, faint: Color(brandHex: 0x7F8582), line: .white.opacity(0.1),
+        muted: BrandColor.mutedDark, faint: Color(brandHex: 0x949A97), line: .white.opacity(0.1),
         field: Color(brandHex: 0x333735), pale: BrandColor.graphiteCard, network: BrandColor.mint,
         theirs: BrandColor.graphiteCard, theirsBorder: Color(brandHex: 0x3A3E3C), mine: BrandColor.apricot,
         onTheirs: .dark, onMine: .light, paleNotes: true)
     static let kraftDark = dark(
         page: Color(brandHex: 0x211B15), card: Color(brandHex: 0x30281F), text: Color(brandHex: 0xF5EDDF),
-        muted: Color(brandHex: 0xB8AB98), faint: Color(brandHex: 0x94877A), line: Color(brandHex: 0x3B3228),
+        muted: Color(brandHex: 0xB8AB98), faint: Color(brandHex: 0x9D9083), line: Color(brandHex: 0x3B3228),
         field: Color(brandHex: 0x3A3126), theirs: Color(brandHex: 0x30281F), border: Color(brandHex: 0x43382C),
         mine: forestBubble, onMine: .dark, paleNotes: false)
     static let forestDark = dark(
         page: Color(brandHex: 0x0E231C), card: Color(brandHex: 0x18362B), text: Color(brandHex: 0xF3EFE4),
-        muted: Color(brandHex: 0xA5BBAF), faint: Color(brandHex: 0x7E968A), line: Color(brandHex: 0x214437),
+        muted: Color(brandHex: 0xA5BBAF), faint: Color(brandHex: 0x8DA599), line: Color(brandHex: 0x214437),
         field: Color(brandHex: 0x214437), theirs: Color(brandHex: 0x1B3B30), border: Color(brandHex: 0x2A5042),
         paleNotes: true)
     static let blueDark = dark(

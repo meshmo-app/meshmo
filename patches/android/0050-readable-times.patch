@@ -1,0 +1,33 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/media/MediaBubbleShell.kt b/app/src/main/java/com/bitchat/android/ui/media/MediaBubbleShell.kt
+index 1e0a0462..be8e7f59 100644
+--- a/app/src/main/java/com/bitchat/android/ui/media/MediaBubbleShell.kt
++++ b/app/src/main/java/com/bitchat/android/ui/media/MediaBubbleShell.kt
+@@ -23,6 +23,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+ import androidx.compose.ui.platform.LocalHapticFeedback
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
+ import com.bitchat.android.brand.brandBubbleColors
+ import com.bitchat.android.core.ui.component.text.AnnotatedClickableText
+ import com.bitchat.android.model.BitchatMessage
+@@ -30,6 +31,7 @@ import com.bitchat.android.ui.DeliveryStatusIcon
+ import com.bitchat.android.ui.formatTextMessageMetadata
+ import com.bitchat.android.ui.formatTextMessageSender
+ import com.bitchat.android.ui.isFromSelf
++import com.bitchat.android.ui.theme.BASE_FONT_SIZE
+ import com.bitchat.android.ui.theme.BitchatFontFamily
+ import com.bitchat.android.ui.theme.ChatVisualTokens
+ import com.bitchat.android.ui.theme.LocalBitchatPalette
+@@ -131,8 +133,11 @@ fun MediaBubbleShell(
+                     modifier = Modifier.align(Alignment.End),
+                 ) {
+                     Text(
+-                        text = formatTextMessageMetadata(message, timeFormatter),
++                        // Passmot: the time in the bubble's own shade, as under a text message.
++                        text = formatTextMessageMetadata(message, timeFormatter).text,
+                         fontFamily = BitchatFontFamily,
++                        fontSize = (BASE_FONT_SIZE - 4).sp,
++                        color = bubbleColors.meta,
+                     )
+                     if (isSelf && message.isPrivate) {
+                         message.deliveryStatus?.let { status ->

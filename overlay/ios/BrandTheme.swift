@@ -58,6 +58,8 @@ enum BrandColor {
     static let myBubble = Color.brandShade(\.mine)
     /// Text of other people's messages and upstream's main color.
     static let messageText = Color.brandAdaptive(light: Color(brandHex: 0x17382D), dark: ivory)
+    /// The time in a bubble: the text color, softened as far as it stays readable on apricot.
+    static let bubbleTimeOpacity = 0.8
     /// Glyphs and titles on a control filled with `accent`, or with apricot in dark mode.
     static let onAccent = Color.brandAdaptive(light: ivory, dark: ink)
     static let danger = Color.brandAdaptive(light: Color(brandHex: 0xB3261E), dark: Color(brandHex: 0xFF8A80))

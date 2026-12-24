@@ -149,7 +149,7 @@ internal class BrandShades private constructor(
         val Ivory = BrandShades(
             dark = false, card = Color.White, text = BrandPalette.Ink, title = BrandPalette.Forest,
             line = BrandPalette.Forest.copy(alpha = 0.1f), field = BrandPalette.Sand, pale = BrandPalette.Pale,
-            faint = Color(0xFF8A8F86), network = BrandPalette.Forest,
+            faint = BrandPalette.FaintOnPaper, network = BrandPalette.Forest,
             theirs = Color.White, theirsBorder = Color(0xFFE4E6DA), mine = BrandPalette.Apricot,
             onTheirsDark = false, onMineDark = false, paleNotes = false,
             scheme = BrandLightColorScheme, palette = BrandLightPalette,
@@ -167,7 +167,7 @@ internal class BrandShades private constructor(
             field = 0xFFE0D0B4, pale = 0xFFEFE4CF, border = 0xFFDCCBAE, mine = ForestBubble, onMineDark = true,
         )
         val KraftDark = dark(
-            page = 0xFF211B15, card = 0xFF30281F, text = 0xFFF5EDDF, muted = 0xFFB8AB98, faint = 0xFF94877A,
+            page = 0xFF211B15, card = 0xFF30281F, text = 0xFFF5EDDF, muted = 0xFFB8AB98, faint = 0xFF9D9083,
             line = 0xFF3B3228, field = 0xFF3A3126, theirs = 0xFF30281F, border = 0xFF43382C,
             mine = ForestBubble, onMineDark = true, paleNotes = false,
         )
@@ -176,7 +176,7 @@ internal class BrandShades private constructor(
             field = 0xFFD0E0D4, pale = 0xFFE4EEE7, border = 0xFFC9DACD,
         )
         val ForestDark = dark(
-            page = 0xFF0E231C, card = 0xFF18362B, text = 0xFFF3EFE4, muted = 0xFFA5BBAF, faint = 0xFF7E968A,
+            page = 0xFF0E231C, card = 0xFF18362B, text = 0xFFF3EFE4, muted = 0xFFA5BBAF, faint = 0xFF8DA599,
             line = 0xFF214437, field = 0xFF214437, theirs = 0xFF1B3B30, border = 0xFF2A5042, paleNotes = true,
         )
         val BlueLight = light(

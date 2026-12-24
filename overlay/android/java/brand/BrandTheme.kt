@@ -35,7 +35,9 @@ internal object BrandPalette {
     /** Secondary text, on graphite and on paper. */
     val MutedOnNight = Color(0xFFA9AEAB)
     val MutedOnPaper = Color(0xFF536357)
-    val FaintOnNight = Color(0xFF7F8582)
+    /** The palest text: version number, people out of reach. */
+    val FaintOnNight = Color(0xFF949A97)
+    val FaintOnPaper = Color(0xFF6A6F66)
     val DangerOnNight = Color(0xFFFF8A80)
     val DangerOnPaper = Color(0xFFB3261E)
 }
@@ -114,7 +116,7 @@ internal val BrandLightPalette = BitchatPalette(
     inputSurface = Color(0xFFFFFFFF),
     inputSurfaceFocused = Color(0xFFF0EEE5),
     inputButton = Color(0xFFE4E6DA),
-    textTertiary = Color(0xFF6F7D6F),
+    textTertiary = BrandPalette.FaintOnPaper,
     accentOrange = BrandPalette.Rust,
     accentPurple = BrandPalette.MutedOnPaper,
     peerColors = PeerColorStyle.Light,
@@ -151,7 +153,7 @@ internal fun brandBubbleColors(isSelf: Boolean, scheme: ColorScheme): BrandBubbl
     val shades = BrandShades.of(scheme)
     if (isSelf) {
         val text = shades.reading(shades.onMineDark).text
-        return BrandBubbleColors(shades.mine, shades.mine, text, text, text.copy(alpha = 0.7f))
+        return BrandBubbleColors(shades.mine, shades.mine, text, text, text.copy(alpha = 0.8f))
     }
     val inside = shades.reading(shades.onTheirsDark).scheme
     return BrandBubbleColors(shades.theirs, shades.theirsBorder, inside.onSurface, inside.secondary, inside.onSurfaceVariant)

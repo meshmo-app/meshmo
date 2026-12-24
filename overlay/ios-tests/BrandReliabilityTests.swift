@@ -297,24 +297,37 @@ final class BrandReliabilityTests: XCTestCase {
                 let shades = choice.shades(dark: dark)
                 let name = "\(choice) \(dark ? "dark" : "light")"
                 for (role, color) in [("text", shades.text), ("title", shades.title), ("accent", shades.accent),
-                                      ("rust", shades.rust), ("muted", shades.muted), ("network", shades.network)] {
+                                      ("rust", shades.rust), ("muted", shades.muted), ("faint", shades.faint),
+                                      ("network", shades.network)] {
                     XCTAssertGreaterThan(contrast(color, shades.page), 4.5, "\(name), \(role) on the page")
                     XCTAssertGreaterThan(contrast(color, shades.card), 4.5, "\(name), \(role) on a card")
                 }
                 XCTAssertGreaterThan(contrast(choice.shades(dark: shades.onMine == .dark).text, shades.mine), 4.5, "\(name), my bubble")
                 XCTAssertGreaterThan(contrast(choice.shades(dark: shades.onTheirs == .dark).text, shades.theirs), 4.5, "\(name), their bubble")
+
+                let time = BrandColor.bubbleTimeOpacity
+                let theirText = UIColor(BrandColor.messageText)
+                    .resolvedColor(with: UITraitCollection(userInterfaceStyle: shades.onTheirs == .dark ? .dark : .light))
+                XCTAssertGreaterThan(contrast(choice.shades(dark: shades.onMine == .dark).text.opacity(time), shades.mine), 4.5, "\(name), time in my bubble")
+                XCTAssertGreaterThan(contrast(Color(theirText).opacity(time), shades.theirs), 4.5, "\(name), time in their bubble")
             }
         }
     }
 
-    private func contrast(_ first: Color, _ second: Color) -> CGFloat {
-        func luminance(_ color: Color) -> CGFloat {
+    /// `color` may let some of the opaque `background` through.
+    private func contrast(_ color: Color, _ background: Color) -> CGFloat {
+        func channels(_ color: Color) -> (rgb: [CGFloat], alpha: CGFloat) {
             var (red, green, blue, alpha): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
             UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-            let linear = [red, green, blue].map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return ([red, green, blue], alpha)
+        }
+        func luminance(_ rgb: [CGFloat]) -> CGFloat {
+            let linear = rgb.map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
             return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
         }
-        let (a, b) = (luminance(first), luminance(second))
+        let (over, under) = (channels(color), channels(background).rgb)
+        let seen = zip(over.rgb, under).map { $0 * over.alpha + $1 * (1 - over.alpha) }
+        let (a, b) = (luminance(seen), luminance(under))
         return (max(a, b) + 0.05) / (min(a, b) + 0.05)
     }
 }

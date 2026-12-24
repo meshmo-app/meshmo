@@ -1,6 +1,7 @@
 package com.bitchat.android.brand
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -14,7 +15,7 @@ class BrandColorChoiceTest {
             val name = "$choice ${if (dark) "dark" else "light"}"
             val roles = mapOf(
                 "text" to shades.text, "title" to shades.title, "accent" to shades.accent,
-                "rust" to shades.rust, "muted" to shades.muted, "network" to shades.network,
+                "rust" to shades.rust, "muted" to shades.muted, "faint" to shades.faint, "network" to shades.network,
             )
             for ((role, color) in roles) {
                 assertReadable("$name, $role on the page", color, shades.page)
@@ -22,6 +23,10 @@ class BrandColorChoiceTest {
             }
             assertReadable("$name, my bubble", shades.reading(shades.onMineDark).text, shades.mine)
             assertReadable("$name, their bubble", shades.reading(shades.onTheirsDark).text, shades.theirs)
+            for (isSelf in listOf(true, false)) {
+                val bubble = brandBubbleColors(isSelf, shades.scheme)
+                assertReadable("$name, time in ${if (isSelf) "my" else "their"} bubble", bubble.meta.compositeOver(bubble.fill), bubble.fill)
+            }
         }
     }
 
