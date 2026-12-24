@@ -90,7 +90,7 @@ class ReceivedTime(unittest.TestCase):
         now = 1_800_000_000_000
         self.assertEqual(lxmf.received_time_ms(1_700_000_000.5, now), 1_700_000_000_500)
         self.assertEqual(lxmf.received_time_ms(1_900_000_000, now), now)
-        for bad in (float("nan"), float("inf"), -1, 0, None, "x"):
+        for bad in (float("nan"), float("inf"), -1, 0, None, "x", 10 ** 400, 1e308):
             self.assertEqual(lxmf.received_time_ms(bad, now), now, bad)
 
 
