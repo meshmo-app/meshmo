@@ -213,7 +213,8 @@ private fun ColumnScope.RequestScreen(
             .weight(1f)
             .fillMaxWidth()
             .verticalScroll(scroll)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            // The margins of a conversation, so nothing moves once the request is accepted.
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
     ) {
         request.messages.forEach { RequestBubble(it) }
     }
