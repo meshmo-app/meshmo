@@ -9,6 +9,12 @@
 "brand.name.random" = "Random nickname";
 "brand.home.title" = "Meshmo";
 "brand.home.settings" = "Settings";
+"brand.alert.short.off" = "Bluetooth off";
+"brand.alert.short.denied" = "Bluetooth denied";
+"brand.alert.short.unsupported" = "No Bluetooth";
+"brand.alert.short.tor" = "Tor blocked";
+"brand.alert.details" = "Show details";
+"brand.alert.enable" = "Turn on Bluetooth";
 "brand.alert.bluetooth_off" = "Bluetooth is off";
 "brand.alert.bluetooth_denied" = "Bluetooth access denied";
 "brand.alert.bluetooth_unsupported" = "No Bluetooth on this device";
