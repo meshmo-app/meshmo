@@ -91,6 +91,17 @@ class MeshmoGroupProtocolTest {
             "83016c9f2520d2cd87448e88b7fbc988f7e84ccd7f5502738e5c34a2058500d409"
     )
 
+    /** The state a creator sends to a member back after 12 changes: epoch 15, 2 members, another key. */
+    internal val returnedPayload = unhex(
+        "010010c0c1c2c3c4c5c6c7c8c9cacbcccdcecf0200124c6573204c6170696e73206427416c6963650300200524436281a0bfdefd1c3b5a7998b7d6f5" +
+        "1433527190afceed0c2b4a6988a7c60400040000000f0500920252fe6094743bfd4f9be4321d98adc7e23c1ab622b0ba830e271d1ee1cbfd7850d04a" +
+        "b232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737064d6172697573ce09bf69797db85e32328576dd1899c740ccd67e537a11" +
+        "4a30d38fa3171109aba09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0095a6fc3a920f09f908706002052fe6094743b" +
+        "fd4f9be4321d98adc7e23c1ab622b0ba830e271d1ee1cbfd78500700409806049315fdfadc1405250cb3ca226c1637dcf33bed439d87e4a9d0e84710" +
+        "35afb1f8cc59e45c1515ca1fbded1dae3f6970947463cd567fc0092244f9b1c202"
+    )
+    private val returnedKey = ByteArray(32) { (it * 31 + 5).toByte() }
+
     private fun hex(bytes: ByteArray) = MeshmoGroupBytes.hex(bytes)
     private fun unhex(text: String) = MeshmoGroupBytes.unhex(text)!!
 
@@ -107,6 +118,49 @@ class MeshmoGroupProtocolTest {
         null
     } catch (error: MeshmoGroupCryptoError) {
         error.kind
+    }
+
+    // MARK: - From Android to iOS
+
+    /** The bytes overlay/ios-tests/BrandGroupSyncTests.swift reads on an iPhone are written by this code. */
+    @Test
+    fun `states and messages signed here are those the iPhone tests read`() {
+        val sign = signer(creatorSeed)
+        val invited = group.with(members = members.take(2))
+        assertEquals(
+            "010010c0c1c2c3c4c5c6c7c8c9cacbcccdcecf0200124c6573204c6170696e73206427416c696365030020030a11181f262d343b424950575e656c73" +
+            "7a81888f969da4abb2b9c0c7ced5dc040004000000030500920252fe6094743bfd4f9be4321d98adc7e23c1ab622b0ba830e271d1ee1cbfd7850d04a" +
+            "b232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737064d6172697573ce09bf69797db85e32328576dd1899c740ccd67e537a11" +
+            "4a30d38fa3171109aba09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0095a6fc3a920f09f908706002052fe6094743b" +
+            "fd4f9be4321d98adc7e23c1ab622b0ba830e271d1ee1cbfd7850070040273592723f0e4eb20c34214818586540115aa67b47108531d3b77e452b8bc4" +
+            "e2a83712f948811b2f4ccd2a12024e6c82b861b7828a1c7ba136fc5984ee3f3e0e",
+            hex(MeshmoGroupState.makeSigned(invited, groupKey, sign)!!.encode()!!)
+        )
+        assertEquals(
+            "010010c0c1c2c3c4c5c6c7c8c9cacbcccdcecf0200124c6573204c6170696e73206427416c6963650300200524436281a0bfdefd1c3b5a7998b7d6f5" +
+            "1433527190afceed0c2b4a6988a7c60400040000000f0500920252fe6094743bfd4f9be4321d98adc7e23c1ab622b0ba830e271d1ee1cbfd7850d04a" +
+            "b232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737064d6172697573ce09bf69797db85e32328576dd1899c740ccd67e537a11" +
+            "4a30d38fa3171109aba09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0095a6fc3a920f09f908706002052fe6094743b" +
+            "fd4f9be4321d98adc7e23c1ab622b0ba830e271d1ee1cbfd78500700404b5b58c1b7d528dd70b3c41cf1cb01a1ed2acb115bc1728068ceb6450513c7" +
+            "bb6a32cb5794e2950ee702ae5306965826539adc42b7793f2aefc92fcf44f1e305",
+            hex(MeshmoGroupState.makeSigned(invited.with(epoch = 15), returnedKey, sign)!!.encode()!!)
+        )
+        val message =
+            "010010c0c1c2c3c4c5c6c7c8c9cacbcccdcecf0200040000000f03000c20d1b4712e77724ad006c3ac0400c2b67173da0dde79baef78902ffb41783f" +
+            "0a93af2d9fac85f025bea32cfbf612478b302acc287c257641df8262769d7974dda9cc14c280aa8f0d101c5082ad234f093d37b6285cae41b6f48395" +
+            "aa76e690010e85f6b6eb8f637975e3f671d6eb4107003583efa3b1e3313405abe9fcd34b5c85f484ec0deac31ca96474f97d33302867fc2443294fed" +
+            "8c6b8bd451e2563546cc6fd7b58bcba023310171d4f77cbd7b2fc446cf3fcc056485fa1697b3c54c7c226532ca6d77436fc4174c59cf3edf4b08"
+        assertEquals(
+            message,
+            hex(
+                MeshmoGroupCrypto.sealMessage(
+                    content = "Rebonjour 🌉", messageID = "0C6A2D7E-51B4-4F0C-9E1D-7A3B5C9D2E4F",
+                    senderNickname = "Marius", senderSigningKey = creatorSigningKey, timestampMs = 1_797_000_000_123L,
+                    groupID = groupID, epoch = 15, key = returnedKey, sign = sign,
+                    nonce = MeshmoGroupEnvelope.decode(unhex(message))!!.nonce
+                )
+            )
+        )
     }
 
     // MARK: - Identities

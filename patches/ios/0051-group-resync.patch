@@ -1,0 +1,184 @@
+diff --git a/bitchat/ViewModels/ChatGroupCoordinator.swift b/bitchat/ViewModels/ChatGroupCoordinator.swift
+index 296337b..c66be5e 100644
+--- a/bitchat/ViewModels/ChatGroupCoordinator.swift
++++ b/bitchat/ViewModels/ChatGroupCoordinator.swift
+@@ -150,11 +150,17 @@ extension ChatViewModel: ChatGroupContext {
+ @MainActor
+ final class ChatGroupCoordinator {
+     private unowned let context: any ChatGroupContext
++    /// Meshmo: state of my groups for the members who come back (Brand/BrandGroupSync.swift).
++    let sync: BrandGroupSync
++    /// Meshmo: groups I left or was excluded from.
++    private let departures: BrandGroupDepartures
+ 
+     private static let maxGroupNameLength = 40
+ 
+-    init(context: any ChatGroupContext) {
++    init(context: any ChatGroupContext, departures: BrandGroupDepartures? = nil) {
+         self.context = context
++        self.sync = BrandGroupSync(context: context)
++        self.departures = departures ?? BrandGroupDepartures()
+     }
+ 
+     // MARK: - Commands
+@@ -244,12 +250,12 @@ final class ChatGroupCoordinator {
+         // strict ordering: two out-of-order invite states can no longer share
+         // an epoch and last-writer-wins a just-added member back out.
+         let members = group.members + [newMember]
+-        guard let (updated, key) = context.groupStore.rotateKey(groupID: group.groupID, members: members),
+-              let payload = signedStatePayload(for: updated, key: key) else {
++        guard let (updated, payload) = signedRotation(of: group, members: members) else {
+             return .error(message: String(localized: "system.group.invite_failed", comment: "Error when building or signing a group invite fails"))
+         }
+ 
+         context.sendGroupInvitePayload(payload, to: peerID)
++        sync.stateSent(updated, to: peerID)
+         distributeState(payload, group: updated, excluding: [identity.fingerprint], type: .keyUpdate)
+ 
+         return .success(message: String(
+@@ -286,8 +292,7 @@ final class ChatGroupCoordinator {
+         }
+ 
+         let remaining = group.members.filter { $0.fingerprint != member.fingerprint }
+-        guard let (rotated, newKey) = context.groupStore.rotateKey(groupID: group.groupID, members: remaining),
+-              let payload = signedStatePayload(for: rotated, key: newKey) else {
++        guard let (rotated, payload) = signedRotation(of: group, members: remaining) else {
+             return .error(message: String(localized: "system.group.rotate_failed", comment: "Error when rotating the group key fails"))
+         }
+ 
+@@ -309,6 +314,7 @@ final class ChatGroupCoordinator {
+         // resurrect the conversation we're about to remove.
+         context.endPrivateChat()
+         context.removePrivateChat(group.peerID)
++        departures.left(group)
+         context.groupStore.removeGroup(withID: group.groupID)
+         context.notifyUIChanged()
+         return .success(message: String(
+@@ -501,14 +507,27 @@ private extension ChatGroupCoordinator {
+         }?.encode()
+     }
+ 
+-    /// Sends the state payload to every connected roster member except us and
+-    /// the excluded fingerprints. Offline members catch up the next time the
+-    /// creator sends them state (v1 limitation, documented in the PR).
++    /// Meshmo: a rotation that cannot be signed is undone. Kept, it would leave the other
++    /// members behind, then reach them at their next session although the change was refused here.
++    func signedRotation(of group: BitchatGroup, members: [GroupMember]) -> (group: BitchatGroup, payload: Data)? {
++        guard let previousKey = context.groupStore.key(forGroupID: group.groupID),
++              let (rotated, key) = context.groupStore.rotateKey(groupID: group.groupID, members: members) else { return nil }
++        guard let payload = signedStatePayload(for: rotated, key: key) else {
++            context.groupStore.upsert(group, key: previousKey)
++            return nil
++        }
++        return (rotated, payload)
++    }
++
++    /// Sends the state payload to every connected roster member except us,
++    /// the excluded fingerprints and the people I blocked. Offline members
++    /// catch up at their next session with us (Brand/BrandGroupSync.swift).
+     func distributeState(_ payload: Data, group: BitchatGroup, excluding excludedFingerprints: Set<String>, type: StateSendType) {
+         let myFingerprint = context.myNoiseFingerprint()
+         for member in group.members {
+             guard member.fingerprint != myFingerprint,
+                   !excludedFingerprints.contains(member.fingerprint),
++                  !context.isFingerprintBlocked(member.fingerprint),
+                   let peerID = context.connectedPeerID(forFingerprint: member.fingerprint) else { continue }
+             switch type {
+             case .invite:
+@@ -516,6 +535,7 @@ private extension ChatGroupCoordinator {
+             case .keyUpdate:
+                 context.sendGroupKeyUpdatePayload(payload, to: peerID)
+             }
++            sync.stateSent(group, to: peerID)
+         }
+     }
+ 
+@@ -556,6 +576,10 @@ private extension ChatGroupCoordinator {
+             SecureLogger.warning("Dropping group state with invalid creator signature", category: .security)
+             return
+         }
++        guard !context.isFingerprintBlocked(senderFingerprint) else {
++            SecureLogger.debug("Dropping group state from a blocked creator", category: .security)
++            return
++        }
+ 
+         let myFingerprint = context.myNoiseFingerprint()
+         let existing = context.groupStore.group(withID: state.groupID)
+@@ -591,6 +615,7 @@ private extension ChatGroupCoordinator {
+                     context.endPrivateChat()
+                 }
+                 context.removePrivateChat(existing.peerID)
++                departures.excluded(from: existing, epoch: state.epoch)
+                 context.groupStore.removeGroup(withID: existing.groupID)
+                 context.addSystemMessage(String(
+                     format: String(localized: "system.group.removed_from", comment: "System message when removed from a group; placeholder is the group name"),
+@@ -598,15 +623,22 @@ private extension ChatGroupCoordinator {
+                     existing.name
+                 ))
+                 context.notifyUIChanged()
++            } else {
++                departures.excluded(by: state)
+             }
+             return
+         }
+ 
+         let isNewMembership = existing == nil
++        guard !isNewMembership || departures.admits(state, isInvite: isInvite) else {
++            SecureLogger.debug("Dropping state of a group we are no longer in", category: .security)
++            return
++        }
+         guard context.groupStore.upsert(state.asGroup, key: state.key) else {
+             SecureLogger.error("Failed to store group state for \(state.name)", category: .session)
+             return
+         }
++        departures.returned(to: state.groupID)
+ 
+         if isNewMembership {
+             let inviter = state.members.first { $0.fingerprint == state.creatorFingerprint }?.nickname
+diff --git a/bitchat/ViewModels/ChatViewModel.swift b/bitchat/ViewModels/ChatViewModel.swift
+index c1b69f9..e25b359 100644
+--- a/bitchat/ViewModels/ChatViewModel.swift
++++ b/bitchat/ViewModels/ChatViewModel.swift
+@@ -216,7 +216,7 @@ final class ChatViewModel: ObservableObject, BitchatDelegate, SynchronousMessage
+         sweepsOnInit: !TestEnvironment.isRunningTests
+     )
+     lazy var verificationCoordinator = ChatVerificationCoordinator(context: self)
+-    lazy var groupCoordinator = ChatGroupCoordinator(context: self)
++    lazy var groupCoordinator = ChatGroupCoordinator(context: self, departures: .shared)
+     lazy var vouchCoordinator = ChatVouchCoordinator(context: self)
+ 
+     // Computed properties for compatibility
+@@ -1725,6 +1725,8 @@ final class ChatViewModel: ObservableObject, BitchatDelegate, SynchronousMessage
+                 currentNickname: nickname,
+                 restartServices: false
+             )
++            // Meshmo: the new Noise service has no observers yet.
++            groupCoordinator.sync.attach(to: meshService)
+         } else {
+             meshService.setNickname(nickname)
+         }
+@@ -1978,6 +1980,8 @@ final class ChatViewModel: ObservableObject, BitchatDelegate, SynchronousMessage
+     func setupNoiseCallbacks() {
+         verificationCoordinator.setupNoiseCallbacks()
+         vouchCoordinator.setupNoiseCallbacks()
++        // Meshmo: members of my groups get the current state back at their next session.
++        groupCoordinator.sync.attach(to: meshService)
+     }
+ 
+     /// Whether the fingerprint currently counts as vouched (≥1 valid vouch
+@@ -2114,6 +2118,7 @@ final class ChatViewModel: ObservableObject, BitchatDelegate, SynchronousMessage
+             // A peer-list update follows every verified announce, which is
+             // where a peer's `.vouch` capability actually arrives.
+             vouchCoordinator.peersUpdated(peers)
++            groupCoordinator.sync.peersUpdated(peers)
+ 
+         case .peerSnapshotsUpdated:
+             break
+@@ -2213,6 +2218,7 @@ final class ChatViewModel: ObservableObject, BitchatDelegate, SynchronousMessage
+         // capabilities may finally be known (closes the auth-time capability race).
+         Task { @MainActor [weak self] in
+             self?.vouchCoordinator.peersUpdated(peers)
++            self?.groupCoordinator.sync.peersUpdated(peers)
+         }
+     }
+ 

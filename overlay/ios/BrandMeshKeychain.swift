@@ -22,6 +22,7 @@ final class BrandMeshKeychain {
     private static let roomBlockedAccount = "passmot.room-blocked.v1"
     private static let roomBlockedNotesAccount = "passmot.room-blocked-notes.v1"
     private static let requestsAccount = "passmot.lxmf-requests.v1"
+    private static let groupDeparturesAccount = "passmot.group-departures.v1"
 
     enum StorageError: Error {
         case keychain(OSStatus)
@@ -96,9 +97,18 @@ final class BrandMeshKeychain {
         try write(Self.requestsAccount, JSONEncoder().encode(requests))
     }
 
+    /// Groups I left or was excluded from (BrandGroupSync.swift).
+    func groupDepartures() throws -> [BrandGroupDeparture] {
+        try decoded(Self.groupDeparturesAccount) ?? []
+    }
+
+    func saveGroupDepartures(_ departures: [BrandGroupDeparture]) throws {
+        try write(Self.groupDeparturesAccount, JSONEncoder().encode(departures))
+    }
+
     func destroy() {
         for account in [Self.identityAccount, Self.contactsAccount, Self.routesAccount, Self.roomBlockedAccount,
-                        Self.roomBlockedNotesAccount, Self.requestsAccount] {
+                        Self.roomBlockedNotesAccount, Self.requestsAccount, Self.groupDeparturesAccount] {
             SecItemDelete(query(account) as CFDictionary)
         }
     }

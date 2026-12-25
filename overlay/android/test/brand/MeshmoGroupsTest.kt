@@ -517,6 +517,30 @@ class MeshmoGroupsTest {
         assertEquals(listOf("Les Lapins d'Alice"), eve.removedFrom)
     }
 
+    @Test
+    fun `an iPhone creator brings this phone up to date, but not back into a group it left`() {
+        val creator = "52fe6094743bfd4f9be4321d98adc7e23c1ab622b0ba830e271d1ee1cbfd7850"
+        val member = "ce09bf69797db85e32328576dd1899c740ccd67e537a114a30d38fa3171109ab"
+        val phone = object : MeshmoGroupCoordinator.Link by eve {
+            override fun myFingerprint() = member
+        }
+        val store = eve.store
+        val coordinator = MeshmoGroupCoordinator(phone, store) { now }
+        val vectors = MeshmoGroupProtocolTest()
+        val id = MeshmoGroupBytes.unhex("c0c1c2c3c4c5c6c7c8c9cacbcccdcecf")!!
+
+        coordinator.receivedState(creator, vectors.statePayload)
+        assertEquals(3L, store.group(id)?.epoch)
+        repeat(2) { coordinator.receivedState(creator, vectors.returnedPayload, MeshmoGroupState.NOISE_KEY_UPDATE) }
+        assertEquals(15L, store.group(id)?.epoch)
+        assertEquals(listOf("Marius", "Zoé 🐇"), store.group(id)?.members?.map { it.nickname })
+        assertEquals(1, eve.joined.size)
+
+        assertEquals(MeshmoGroupResult.OK, coordinator.leave(id))
+        coordinator.receivedState(creator, vectors.returnedPayload, MeshmoGroupState.NOISE_KEY_UPDATE)
+        assertNull(store.group(id))
+    }
+
     // MARK: - Store
 
     @Test

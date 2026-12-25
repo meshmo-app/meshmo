@@ -123,6 +123,7 @@ final class BrandPrivateArchive: ObservableObject {
         retry = nil
         database.destroy()
         BrandPinnedChats.shared.clear()
+        BrandGroupDepartures.shared.forget()
     }
 
     private func handle(_ change: ConversationChange) {
