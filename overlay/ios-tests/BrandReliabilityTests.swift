@@ -390,6 +390,13 @@ final class BrandReliabilityTests: XCTestCase {
         }
     }
 
+    func testInformationLinesTakeTheGreysOfTheChosenColors() {
+        let message = BitchatMessage(sender: "system", content: "Léa is blocked", timestamp: Date(), isRelay: false)
+        let line = makeViewModel().formatMessageAsText(message, colorScheme: .light)
+        XCTAssertEqual(line.runs.map(\.foregroundColor), [BrandColor.muted, BrandColor.faint])
+        XCTAssertTrue(String(line.characters).hasPrefix("Léa is blocked  "))
+    }
+
     /// `color` may let some of the opaque `background` through.
     private func contrast(_ color: Color, _ background: Color) -> CGFloat {
         func channels(_ color: Color) -> (rgb: [CGFloat], alpha: CGFloat) {

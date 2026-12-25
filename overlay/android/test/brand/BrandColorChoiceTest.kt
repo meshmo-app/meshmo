@@ -3,6 +3,10 @@ package com.bitchat.android.brand
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import com.bitchat.android.model.BitchatMessage
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -33,6 +37,20 @@ class BrandColorChoiceTest {
     @Test fun everySetIsFoundAgainFromItsScheme() {
         assertEquals(BrandShades.all.size, BrandShades.all.map { it.page }.toSet().size)
         for (shades in BrandShades.all) assertSame(shades, BrandShades.of(shades.scheme))
+    }
+
+    @Test fun informationLinesTakeTheGreysOfTheChosenColors() {
+        val message = BitchatMessage(sender = "system", content = "Léa is blocked", timestamp = Date(0))
+        val format = SimpleDateFormat("HH:mm", Locale.ROOT)
+        for (shades in BrandShades.all) {
+            val line = brandNoticeText(message, shades.scheme, format)
+            val time = "  ${format.format(Date(0))}"
+            assertEquals("Léa is blocked$time", line.text)
+            assertEquals(
+                listOf("Léa is blocked" to shades.muted, time to shades.faint),
+                line.spanStyles.map { line.text.substring(it.start, it.end) to it.item.color },
+            )
+        }
     }
 
     @Test fun unknownChoiceKeepsTheDefaultLook() {

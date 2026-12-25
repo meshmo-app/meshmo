@@ -1,0 +1,21 @@
+diff --git a/bitchat/ViewModels/ChatMessageFormatter.swift b/bitchat/ViewModels/ChatMessageFormatter.swift
+index 2f8b9df..65e9572 100644
+--- a/bitchat/ViewModels/ChatMessageFormatter.swift
++++ b/bitchat/ViewModels/ChatMessageFormatter.swift
+@@ -340,14 +340,14 @@ final class ChatMessageFormatter {
+             result.append(timestamp.mergingAttributes(timestampStyle))
+         } else {
+             var contentStyle = AttributeContainer()
+-            contentStyle.foregroundColor = Color.gray
++            contentStyle.foregroundColor = BrandColor.muted
+             let content = AttributedString(message.content)
+             contentStyle.font = .bitchatSystem(size: 12, design: design).italic()
+             result.append(content.mergingAttributes(contentStyle))
+ 
+             let timestamp = AttributedString("  \(message.timestamp.formatted(date: .omitted, time: .shortened))")
+             var timestampStyle = AttributeContainer()
+-            timestampStyle.foregroundColor = Color.gray.opacity(0.5)
++            timestampStyle.foregroundColor = BrandColor.faint
+             timestampStyle.font = .bitchatSystem(size: 10, design: design)
+             result.append(timestamp.mergingAttributes(timestampStyle))
+         }

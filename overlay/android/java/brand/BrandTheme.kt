@@ -8,8 +8,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import com.bitchat.android.model.BitchatMessage
 import com.bitchat.android.ui.theme.BitchatPalette
+import com.bitchat.android.ui.theme.ChatVisualTokens
 import com.bitchat.android.ui.theme.PeerColorStyle
+import java.text.SimpleDateFormat
 
 // Forest and apricot palette. Only colors change; upstream layout is kept
 // to keep the overlay small.
@@ -157,6 +165,17 @@ internal fun brandBubbleColors(isSelf: Boolean, scheme: ColorScheme): BrandBubbl
     }
     val inside = shades.reading(shades.onTheirsDark).scheme
     return BrandBubbleColors(shades.theirs, shades.theirsBorder, inside.onSurface, inside.secondary, inside.onSurfaceVariant)
+}
+
+/** An information line of a conversation ("You blocked Léa"), then its time in the paler grey. */
+internal fun brandNoticeText(message: BitchatMessage, scheme: ColorScheme, timeFormatter: SimpleDateFormat): AnnotatedString {
+    val shades = BrandShades.of(scheme)
+    return buildAnnotatedString {
+        withStyle(SpanStyle(color = shades.muted)) { append(message.content) }
+        withStyle(SpanStyle(color = shades.faint, fontSize = ChatVisualTokens.SystemTimeFontSize, fontWeight = FontWeight.Normal)) {
+            append("  ${timeFormatter.format(message.timestamp)}")
+        }
+    }
 }
 
 /** True under the dark half of the chosen colors. */
