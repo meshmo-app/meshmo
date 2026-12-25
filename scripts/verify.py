@@ -161,6 +161,8 @@ ALLOWED = {
         'bitchat/ViewModels/ChatPrivateConversationCoordinator.swift',
         # The name of a favorite starred out of range (0048).
         'bitchat/ViewModels/ChatPeerIdentityCoordinator.swift',
+        # Whole graphemes in the outgoing group snapshot (0051).
+        'bitchat/ViewModels/ChatGroupCoordinator.swift',
         # Blocked people screen (0033): read-only list of blocked identities, reviewed by hash.
         'bitchat/Identity/SecureIdentityStateManager.swift',
         'bitchatTests/BrandBlockedTests.swift',

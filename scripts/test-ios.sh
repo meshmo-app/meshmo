@@ -24,6 +24,7 @@ xcodebuild -project bitchat.xcodeproj -scheme 'bitchat (iOS)' \
   -only-testing:bitchatTests_iOS/BrandLXMFExchangeTests \
   -only-testing:bitchatTests_iOS/BrandAntennaTests \
   -only-testing:bitchatTests_iOS/BrandRoomTests \
+  -only-testing:bitchatTests_iOS/BrandNicknameDraftTests \
   -only-testing:bitchatTests_iOS/BrandBlockedTests \
   -only-testing:bitchatTests_iOS/BrandRequestsTests \
   -only-testing:bitchatTests_iOS/BrandDemoTests \

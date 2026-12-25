@@ -1109,3 +1109,57 @@ final class BrandRelayTests: XCTestCase {
         XCTAssertEqual(BrandDemoLaunch.parse(["-MeshmoDemo", "YES", "-MeshmoDemoAntenna", "none"]).antenna, .none)
     }
 }
+
+final class BrandNicknameDraftTests: XCTestCase {
+    private let family = "👨‍👩‍👧‍👦"
+
+    func testLimitsApplyToGraphemesAfterComposition() {
+        let base = String(repeating: "a", count: 23)
+        for last in ["e\u{301}", "🇫🇷", "🌱", "👍🏽", family, "界"] {
+            let name = base + last
+            let draft = BrandNicknameDraft(" \(name) ")
+            XCTAssertTrue(draft.canSave)
+            XCTAssertEqual(Data(draft.value.utf8), Data(name.utf8))
+            XCTAssertEqual(draft.room, base)
+            XCTAssertEqual(BrandNicknameDraft(name + "x").problem, .length)
+        }
+        XCTAssertFalse(BrandNicknameDraft(" ").canSave)
+        let old = String(repeating: "é", count: 12)
+        let edited = BrandNicknameDraft(String(repeating: "e\u{301}", count: 12), existing: old)
+        XCTAssertEqual(Data(edited.room.utf8), Data(old.utf8))
+    }
+
+    func testAnnouncementBoundaryMatchesEncoder() {
+        for size in 254...256 {
+            let name = String(repeating: family, count: 10) + String(repeating: "a", count: size - 250)
+            let draft = BrandNicknameDraft(name)
+            let packet = AnnouncementPacket(nickname: name, noisePublicKey: Data(repeating: 0, count: 32),
+                                            signingPublicKey: Data(repeating: 0, count: 32), directNeighbors: nil)
+            let bytes = packet.encode()
+            XCTAssertEqual(draft.canSave, size <= 255)
+            XCTAssertEqual(draft.canSave, bytes != nil)
+            if let bytes { XCTAssertEqual(Data(bytes.dropFirst(2).prefix(size)), Data(name.utf8)) }
+        }
+    }
+
+    func testTransmittedPrefixesMatchPreview() throws {
+        let six = String(repeating: "📡", count: 6)
+        let sixteen = String(repeating: "📡", count: 16)
+        for (name, room, roster) in [
+            (six, six, six), (six + "x", six, six + "x"),
+            (sixteen, six, sixteen), (sixteen + "x", six, sixteen),
+            (family + "x", "…", family + "x"),
+            ("a" + String(repeating: "\u{301}", count: 32), "…", "…"),
+            ("x" + String(repeating: family, count: 3), "x", "x" + family + family)
+        ] {
+            let draft = BrandNicknameDraft(name)
+            XCTAssertEqual(draft.room, room)
+            XCTAssertEqual(draft.roster, roster)
+            XCTAssertEqual(BrandRoomCodec.nicknameBytes(name), Data(room.utf8))
+            let member = GroupMember(fingerprint: String(repeating: "00", count: 32),
+                                     signingKey: Data(repeating: 0, count: 32), nickname: BrandNicknameWire.roster(name))
+            let bytes = try XCTUnwrap(GroupRosterCoding.encode([member]))
+            XCTAssertEqual(Data(bytes.dropFirst(66)), Data(roster.utf8))
+        }
+    }
+}

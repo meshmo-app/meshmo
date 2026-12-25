@@ -11,7 +11,6 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.text.BreakIterator
 
 /*
  * Private groups, wire formats and crypto: a Kotlin port of bitchat iOS v1.8.0
@@ -177,7 +176,6 @@ internal object MeshmoGroupTLV {
 object MeshmoGroupRoster {
     private const val FINGERPRINT_LENGTH = 32
     private const val SIGNING_KEY_LENGTH = 32
-    private const val MAX_NICKNAME_BYTES = 64
 
     /**
      * Count byte, then per member the raw 32-byte fingerprint, the 32-byte signing key and the
@@ -191,7 +189,7 @@ object MeshmoGroupRoster {
             val fingerprint = MeshmoGroupBytes.unhex(member.fingerprint) ?: return null
             val signingKey = member.signingKey
             if (fingerprint.size != FINGERPRINT_LENGTH || signingKey.size != SIGNING_KEY_LENGTH) return null
-            val nickname = truncatedNickname(member.nickname)
+            val nickname = NicknameWire.roster(member.nickname).toByteArray(Charsets.UTF_8)
             out.write(fingerprint)
             out.write(signingKey)
             out.write(nickname.size)
@@ -221,25 +219,6 @@ object MeshmoGroupRoster {
         }
         if (offset != data.size) return null
         return members
-    }
-
-    /**
-     * UTF-8 bytes of [nickname] cut to at most 64, dropping whole characters from the end so
-     * the result is never split inside one.
-     */
-    private fun truncatedNickname(nickname: String): ByteArray {
-        var candidate = nickname
-        var bytes = candidate.toByteArray(Charsets.UTF_8)
-        if (bytes.size <= MAX_NICKNAME_BYTES) return bytes
-        val boundaries = BreakIterator.getCharacterInstance()
-        boundaries.setText(nickname)
-        var end = boundaries.last()
-        while (bytes.size > MAX_NICKNAME_BYTES && end > 0) {
-            end = boundaries.previous()
-            candidate = nickname.substring(0, end)
-            bytes = candidate.toByteArray(Charsets.UTF_8)
-        }
-        return bytes
     }
 }
 

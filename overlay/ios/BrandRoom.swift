@@ -32,7 +32,7 @@ enum BrandRoomCodec {
     static let version: UInt8 = 0x01
     static let maxPacket = 464
     static let maxText = 240
-    static let maxNickname = 24
+    static let maxNickname = BrandNicknameWire.roomBytes
     private static let context = Data("meshmo-room-v1".utf8)
     private static let keySize = 64
     private static let signatureSize = 64
@@ -51,13 +51,7 @@ enum BrandRoomCodec {
 
     /// The nickname cut to 24 bytes without splitting a character.
     static func nicknameBytes(_ nickname: String) -> Data {
-        var result = Data()
-        for character in nickname {
-            let bytes = Data(String(character).utf8)
-            guard result.count + bytes.count <= maxNickname else { break }
-            result.append(bytes)
-        }
-        return result
+        Data(BrandNicknameWire.room(nickname).utf8)
     }
 
     /// The signed body without its signature; nil when the text is empty or too long.

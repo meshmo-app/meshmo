@@ -209,3 +209,54 @@ class MeshmoRoomTest {
         assertEquals(1, MeshmoRoomRules.unreadWithoutAuthor(messages, vectorAddress, 2))
     }
 }
+
+class BrandNicknameDraftTest {
+    private val family = "👨‍👩‍👧‍👦"
+
+    @Test fun limitsApplyToGraphemesAfterComposition() {
+        val base = "a".repeat(23)
+        for (last in listOf("e\u0301", "🇫🇷", "🌱", "👍🏽", family, "界")) {
+            val name = base + last
+            val draft = BrandNicknameDraft(" $name ")
+            assertEquals(24, draft.characters)
+            assertTrue(draft.canSave)
+            assertEquals(name, draft.value)
+            assertEquals(base, draft.room)
+            assertEquals(BrandNicknameDraft.Error.LENGTH, BrandNicknameDraft(name + "x").error)
+        }
+        assertFalse(BrandNicknameDraft(" ").canSave)
+        assertEquals(BrandNicknameDraft.Error.INVALID, BrandNicknameDraft(base + "\uD83C").error)
+    }
+
+    @Test fun announcementBoundaryMatchesEncoder() {
+        for (size in 254..256) {
+            val name = family.repeat(10) + "a".repeat(size - 250)
+            val draft = BrandNicknameDraft(name)
+            val bytes = com.bitchat.android.model.IdentityAnnouncement(name, ByteArray(32), ByteArray(32)).encode()
+            assertEquals(size <= 255, draft.canSave)
+            assertEquals(draft.canSave, bytes != null)
+            if (bytes != null) assertArrayEquals(name.toByteArray(), bytes.copyOfRange(2, 2 + size))
+        }
+    }
+
+    @Test fun transmittedPrefixesMatchPreview() {
+        val six = "📡".repeat(6)
+        val sixteen = "📡".repeat(16)
+        for ((name, room, roster) in listOf(
+            Triple(six, six, six), Triple(six + "x", six, six + "x"),
+            Triple(sixteen, six, sixteen), Triple(sixteen + "x", six, sixteen),
+            Triple(family + "x", "…", family + "x"),
+            Triple("a" + "\u0301".repeat(32), "…", "…"),
+            Triple("x" + family.repeat(3), "x", "x" + family.repeat(2))
+        )) {
+            val draft = BrandNicknameDraft(name)
+            assertEquals(room, draft.room)
+            assertEquals(roster, draft.roster)
+            assertEquals(room, MeshmoRoomRules.truncateNickname(name))
+            val member = MeshmoGroupMember("00".repeat(32), ByteArray(32), name)
+            val encoded = requireNotNull(MeshmoGroupRoster.encode(listOf(member)))
+            assertArrayEquals(roster.toByteArray(), encoded.copyOfRange(66, encoded.size))
+            assertEquals(name, member.nickname)
+        }
+    }
+}
