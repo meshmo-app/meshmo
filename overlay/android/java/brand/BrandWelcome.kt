@@ -84,6 +84,11 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
 
+    fun confirmName() {
+        applyNickname(context, name)
+        step = 2
+    }
+
     BackHandler(enabled = step > 0) { step -= 1 }
 
     Column(modifier = modifier.padding(24.dp)) {
@@ -115,10 +120,7 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
                             capitalization = KeyboardCapitalization.Words,
                             imeAction = ImeAction.Done,
                         ),
-                        keyboardActions = KeyboardActions(onDone = {
-                            applyNickname(context, name)
-                            step = 2
-                        }),
+                        keyboardActions = KeyboardActions(onDone = { confirmName() }),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -138,30 +140,12 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
         }
 
         Spacer(Modifier.height(16.dp))
-        Button(
-            onClick = {
-                when (step) {
-                    0 -> step = 1
-                    1 -> { applyNickname(context, name); step = 2 }
-                    else -> onContinue()
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp),
-            shape = RoundedCornerShape(26.dp),
-        ) {
-            Text(
-                text = stringResource(
-                    when (step) {
-                        0 -> R.string.brand_welcome_action
-                        1 -> R.string.brand_name_action
-                        else -> R.string.brand_bluetooth_action
-                    }
-                ),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+        OnboardingButton(step) {
+            when (step) {
+                0 -> step = 1
+                1 -> confirmName()
+                else -> onContinue()
+            }
         }
         if (step == 1) {
             val language = LocalConfiguration.current.locales[0].language
@@ -176,6 +160,29 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
                 Text(stringResource(R.string.brand_name_random), fontWeight = FontWeight.SemiBold)
             }
         }
+    }
+}
+
+@Composable
+private fun OnboardingButton(step: Int, onNext: () -> Unit) {
+    Button(
+        onClick = onNext,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp),
+        shape = RoundedCornerShape(26.dp),
+    ) {
+        Text(
+            text = stringResource(
+                when (step) {
+                    0 -> R.string.brand_welcome_action
+                    1 -> R.string.brand_name_action
+                    else -> R.string.brand_bluetooth_action
+                }
+            ),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
