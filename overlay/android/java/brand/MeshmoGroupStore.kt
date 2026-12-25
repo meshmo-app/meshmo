@@ -136,16 +136,18 @@ class MeshmoGroupStore internal constructor(private val prefs: SharedPreferences
         return saved
     }
 
-    /**
-     * Creator-side rotation: a new random key, epoch + 1 and the given roster. Returns the
-     * updated group and its new key.
-     */
+    /** Persist the new roster and key only once the outgoing state is ready. */
     @Synchronized
-    fun rotateKey(groupID: ByteArray, members: List<MeshmoGroupMember>): Pair<MeshmoGroup, ByteArray>? {
+    fun rotateKey(
+        groupID: ByteArray,
+        members: List<MeshmoGroupMember>,
+        prepareState: (MeshmoGroup, ByteArray) -> ByteArray?
+    ): Pair<MeshmoGroup, ByteArray>? {
         val existing = group(groupID) ?: return null
         val rotated = existing.with(epoch = (existing.epoch + 1) and MeshmoGroup.MAX_EPOCH, members = members)
         val key = MeshmoGroupBytes.random(MeshmoGroup.KEY_LENGTH)
-        return if (upsert(rotated, key)) rotated to key else null
+        val payload = prepareState(rotated, key) ?: return null
+        return if (upsert(rotated, key)) rotated to payload else null
     }
 
     @Synchronized

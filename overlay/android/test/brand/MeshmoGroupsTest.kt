@@ -2,6 +2,7 @@ package com.bitchat.android.brand
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.bitchat.android.noise.AuthenticatedNoiseSession
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.signers.Ed25519Signer
 import org.junit.After
@@ -29,7 +30,8 @@ class MeshmoGroupsTest {
     private inner class Phone(val name: String, seedByte: Int) : MeshmoGroupCoordinator.Link {
         private val privateKey = Ed25519PrivateKeyParameters(ByteArray(32) { seedByte.toByte() }, 0)
         val signingKey: ByteArray = privateKey.generatePublicKey().encoded
-        val fingerprint: String = MeshmoGroupBytes.hex(MeshmoGroupBytes.sha256(ByteArray(32) { (seedByte + 0x40).toByte() }))
+        val noiseKey = ByteArray(32) { (seedByte + 0x40).toByte() }
+        val fingerprint: String = MeshmoGroupBytes.hex(MeshmoGroupBytes.sha256(noiseKey))
         val peerID: String = fingerprint.take(16)
         val prefs = "meshmo-groups-test-$name".also { prefsNames.add(it) }
         var store = newStore()
@@ -44,6 +46,12 @@ class MeshmoGroupsTest {
         val joined = ArrayList<String>()
         val removedFrom = ArrayList<String>()
         var canSign = true
+        var token = 1
+        var requests = 0
+        var rejectSend = false
+        var sessionPeer: Phone? = null
+        var announcedKey: ByteArray? = null
+        var identityReady = true
 
         fun newStore() = MeshmoGroupStore(context.getSharedPreferences(prefs, Context.MODE_PRIVATE))
 
@@ -57,7 +65,7 @@ class MeshmoGroupsTest {
 
         override fun nickname() = name
         override fun myPeerID() = peerID
-        override fun myFingerprint() = fingerprint
+        override fun myFingerprint() = if (identityReady) fingerprint else ""
         override fun mySigningKey(): ByteArray = signingKey
         override fun sign(data: ByteArray): ByteArray? = if (!canSign) null else Ed25519Signer().run {
             init(true, privateKey)
@@ -68,13 +76,28 @@ class MeshmoGroupsTest {
         override fun isPeerConnected(peerID: String) = connected.any { it.peerID == peerID }
         override fun peerNickname(peerID: String) = connected.firstOrNull { it.peerID == peerID }?.name
         override fun verifiedIdentity(peerID: String) = connected.firstOrNull { it.peerID == peerID && peerID !in unverified }
-            ?.let { MeshmoGroupCoordinator.Identity(it.fingerprint, it.signingKey) }
+            ?.let { MeshmoGroupCoordinator.Identity(it.fingerprint, announcedKey ?: it.signingKey) }
 
         override fun connectedPeerID(fingerprint: String) = connected.firstOrNull { it.fingerprint == fingerprint }?.peerID
         override fun isFingerprintBlocked(fingerprint: String) = fingerprint in blocked
 
-        override fun sendState(type: Byte, payload: ByteArray, peerID: String, fingerprint: String) {
+        override fun session(peerID: String): AuthenticatedNoiseSession? {
+            if (token == 0) return null
+            val phone = sessionPeer ?: connected.firstOrNull { it.peerID == peerID } ?: return null
+            return AuthenticatedNoiseSession(phone.noiseKey, ByteArray(32) { token.toByte() })
+        }
+
+        override fun requestSession(peerID: String) {
+            requests++
+        }
+
+        override fun scheduleFlush() = Unit
+
+        override fun sendState(type: Byte, payload: ByteArray, peerID: String, session: AuthenticatedNoiseSession): Boolean {
+            if (rejectSend || session != this.session(peerID)) return false
+            val fingerprint = MeshmoGroupBytes.hex(MeshmoGroupBytes.sha256(session.remoteStaticKey))
             states.add(Sent(type, payload, peerID, fingerprint))
+            return true
         }
 
         override fun broadcast(envelope: ByteArray) {
@@ -134,6 +157,235 @@ class MeshmoGroupsTest {
     @After
     fun tearDown() {
         prefsNames.forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
+    }
+
+    // MARK: - Reconnect
+
+    @Test
+    fun `one current state after a month offline and twelve changes restores only future messages`() {
+        val id = groupOfThree()
+        val before = bob.group(id)!!
+        val conversation = before.conversationID
+        connect(alice, eve)
+        alice.connected.remove(bob)
+        bob.connected.clear()
+        repeat(6) {
+            now += 5L * 24 * 60 * 60 * 1000
+            val invite = alice.states.size
+            assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, eve.peerID))
+            alice.deliverStates(invite)
+            val remove = alice.states.size
+            assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, eve.fingerprint))
+            alice.deliverStates(remove)
+            bob.restart()
+            assertEquals(before.epoch, bob.group(id)?.epoch)
+            assertEquals(alice.group(id)?.epoch, carol.group(id)?.epoch)
+        }
+        connect(alice, bob, carol)
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.send(conversation, "avant"))
+        bob.coordinator.receivedMessage(alice.broadcasts.last())
+        assertNull(bob.lines[conversation])
+        val next = alice.states.size
+        val messages = alice.broadcasts.size
+        val notices = bob.joined.size
+        alice.restart()
+        repeat(4) { alice.coordinator.peerAvailable(bob.peerID) }
+        val update = alice.states.drop(next).single()
+        assertEquals(MeshmoGroupState.NOISE_KEY_UPDATE, update.type)
+        assertEquals(bob.peerID, update.peerID)
+        assertEquals(before.epoch + 12, MeshmoGroupState.decode(update.payload)?.epoch)
+        assertEquals(messages, alice.broadcasts.size)
+        alice.deliverStates(next)
+        assertEquals(notices, bob.joined.size)
+        assertNull(bob.lines[conversation])
+        alice.deliverStates(next)
+        bob.restart()
+        assertEquals(alice.group(id)?.epoch, bob.group(id)?.epoch)
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.send(conversation, "après"))
+        repeat(3) { bob.coordinator.receivedMessage(alice.broadcasts.last()) }
+        assertEquals("après", bob.lines[conversation]?.single()?.content)
+
+        // Separate, optional delivery from a cache, never triggered by the state update.
+        repeat(2) { bob.coordinator.receivedMessage(alice.broadcasts.first()) }
+        assertEquals(listOf("après", "avant"), bob.lines[conversation]?.map { it.content })
+    }
+
+    @Test
+    fun `queued invitation and reconnect deliver one invitation in either order`() {
+        connect(alice, bob)
+        for (callbackFirst in listOf(true, false)) {
+            val id = alice.coordinator.create("Lapins").second!!.groupID
+            alice.token = 0
+            assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, bob.peerID))
+            val start = alice.states.size
+            alice.token = 2
+            if (callbackFirst) alice.coordinator.peerAvailable(bob.peerID)
+            assertFalse(alice.coordinator.flushPending())
+            repeat(2) { alice.coordinator.peerAvailable(bob.peerID) }
+            assertEquals(MeshmoGroupState.NOISE_INVITE, alice.states.drop(start).single().type)
+        }
+    }
+
+    @Test
+    fun `removal replaces a queued invite and blocking stops the next pending send`() {
+        connect(alice, bob)
+        val id = alice.coordinator.create("Lapins").second!!.groupID
+        alice.token = 0
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, bob.peerID))
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, bob.fingerprint))
+        alice.token = 2
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertFalse(alice.coordinator.flushPending())
+        val removal = alice.states.single()
+        assertEquals(MeshmoGroupState.NOISE_KEY_UPDATE, removal.type)
+        assertArrayEquals(ByteArray(MeshmoGroup.KEY_LENGTH), MeshmoGroupState.decode(removal.payload)!!.key)
+        alice.token = 0
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, bob.peerID))
+        alice.blocked.add(bob.fingerprint)
+        alice.token = 3
+        assertFalse(alice.coordinator.flushPending())
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertEquals(1, alice.states.size)
+    }
+
+    @Test
+    fun `a pending explicit re-invite survives another rotation but carries only the latest state`() {
+        val id = groupOfThree()
+        assertEquals(MeshmoGroupResult.OK, bob.coordinator.leave(id))
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, bob.fingerprint))
+        val start = alice.states.size
+        alice.token = 0
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, bob.peerID))
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, carol.fingerprint))
+        connect(alice, eve)
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, eve.peerID))
+        alice.token = 2
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertFalse(alice.coordinator.flushPending())
+        alice.coordinator.peerAvailable(bob.peerID)
+        val sent = alice.states.drop(start)
+        assertEquals(MeshmoGroupState.NOISE_INVITE, sent.single { it.peerID == bob.peerID }.type)
+        val removal = sent.single { it.peerID == carol.peerID }
+        assertArrayEquals(ByteArray(MeshmoGroup.KEY_LENGTH), MeshmoGroupState.decode(removal.payload)!!.key)
+        alice.deliverStates(start)
+        assertEquals(alice.group(id)?.epoch, bob.group(id)?.epoch)
+        assertNull(carol.group(id))
+    }
+
+    @Test
+    fun `expired invitations do not turn reconnect into an explicit re-invite`() {
+        val id = groupOfThree()
+        assertEquals(MeshmoGroupResult.OK, bob.coordinator.leave(id))
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, bob.fingerprint))
+        alice.token = 0
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, bob.peerID))
+        now += 30_001L
+        val start = alice.states.size
+        alice.token = 2
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertFalse(alice.coordinator.flushPending())
+        assertEquals(MeshmoGroupState.NOISE_KEY_UPDATE, alice.states.drop(start).single().type)
+        alice.deliverStates(start)
+        assertNull(bob.group(id))
+        assertTrue(bob.store.hasLeft(id))
+    }
+
+    @Test
+    fun `one missed change recovers after announcement then session and retries only failed handoffs`() {
+        val id = groupOfThree()
+        alice.connected.remove(bob)
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, carol.fingerprint))
+        val next = alice.states.size
+        alice.coordinator.peerAvailable(bob.peerID)
+        connect(alice, bob)
+        alice.token = 0
+        repeat(4) { alice.coordinator.peerAvailable(bob.peerID) }
+        assertEquals(1, alice.requests)
+        now += 30_000L
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertEquals(2, alice.requests)
+        alice.token = 2
+        alice.rejectSend = true
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertEquals(next, alice.states.size)
+        alice.rejectSend = false
+        repeat(3) { alice.coordinator.peerAvailable(bob.peerID) }
+        assertEquals(next + 1, alice.states.size)
+        alice.deliverStates(next)
+        assertEquals(4L, bob.group(id)?.epoch)
+        assertFalse(bob.group(id)!!.isMember(carol.fingerprint))
+        alice.token++
+        repeat(2) { alice.coordinator.peerAvailable(bob.peerID) }
+        assertEquals(next + 2, alice.states.size)
+        assertTrue(alice.broadcasts.isEmpty())
+    }
+
+    @Test
+    fun `no offers to excluded or blocked peers or from another member`() {
+        val id = groupOfThree()
+        alice.connected.remove(bob)
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, bob.fingerprint))
+        alice.restart()
+        connect(alice, bob)
+        val next = alice.states.size
+        alice.blocked.add(carol.fingerprint)
+        for (generation in 0..3) {
+            alice.token = generation
+            alice.coordinator.peerAvailable(bob.peerID)
+            alice.coordinator.peerAvailable(carol.peerID)
+            bob.coordinator.peerAvailable(carol.peerID)
+        }
+        assertEquals(0, alice.requests)
+        assertEquals(next, alice.states.size)
+        assertTrue(bob.states.isEmpty())
+    }
+
+    @Test
+    fun `a session alone or mismatched identities cannot trigger an update`() {
+        groupOfThree()
+        val next = alice.states.size
+        alice.coordinator.peerAvailable(bob.peerID)
+        alice.token++
+        alice.unverified.add(bob.peerID)
+        alice.coordinator.peerAvailable(bob.peerID)
+        alice.unverified.clear()
+        alice.announcedKey = eve.signingKey
+        alice.coordinator.peerAvailable(bob.peerID)
+        alice.announcedKey = null
+        alice.sessionPeer = eve
+        alice.coordinator.peerAvailable(bob.peerID)
+        alice.sessionPeer = null
+        alice.canSign = false
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertEquals(next, alice.states.size)
+        alice.canSign = true
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertEquals(next + 1, alice.states.size)
+    }
+
+    @Test
+    fun `a reconnect update respects receiver blocks temporary identity loss and local departure`() {
+        val id = groupOfThree()
+        alice.connected.remove(bob)
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, carol.fingerprint))
+        connect(alice, bob)
+        val next = alice.states.size
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertEquals(next + 1, alice.states.size)
+        bob.blocked.add(alice.fingerprint)
+        alice.deliverStates(next)
+        assertEquals(3L, bob.group(id)?.epoch)
+        bob.blocked.clear()
+        bob.identityReady = false
+        alice.deliverStates(next)
+        assertEquals(3L, bob.group(id)?.epoch)
+        assertTrue(bob.removedFrom.isEmpty())
+        bob.identityReady = true
+        assertEquals(MeshmoGroupResult.OK, bob.coordinator.leave(id))
+        bob.restart()
+        alice.deliverStates(next)
+        assertNull(bob.group(id))
+        assertTrue(bob.store.hasLeft(id))
     }
 
     // MARK: - Create and invite
@@ -212,12 +464,39 @@ class MeshmoGroupsTest {
     }
 
     @Test
-    fun `a failed signature leaves no state sent`() {
+    fun `a failed invite keeps the saved group and can be retried`() {
         connect(alice, bob)
         val id = alice.coordinator.create("Lapins").second!!.groupID
+        val key = alice.store.key(id)
         alice.canSign = false
         assertEquals(MeshmoGroupResult.INVITE_FAILED, alice.coordinator.invite(id, bob.peerID))
         assertTrue(alice.states.isEmpty())
+        assertFalse(alice.group(id)!!.isMember(bob.fingerprint))
+        alice.restart()
+        assertEquals(1L, alice.group(id)!!.epoch)
+        assertArrayEquals(key, alice.store.key(id))
+        alice.canSign = true
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertTrue(alice.states.isEmpty())
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, bob.peerID))
+        assertEquals(2L, alice.group(id)!!.epoch)
+    }
+
+    @Test
+    fun `a failed removal keeps the saved group and can be retried`() {
+        val id = groupOfThree()
+        val key = alice.store.key(id)
+        val sent = alice.states.size
+        alice.canSign = false
+        assertEquals(MeshmoGroupResult.ROTATE_FAILED, alice.coordinator.remove(id, carol.fingerprint))
+        assertEquals(sent, alice.states.size)
+        assertTrue(alice.group(id)!!.isMember(carol.fingerprint))
+        alice.restart()
+        assertEquals(3L, alice.group(id)!!.epoch)
+        assertArrayEquals(key, alice.store.key(id))
+        alice.canSign = true
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, carol.fingerprint))
+        assertEquals(4L, alice.group(id)!!.epoch)
     }
 
     // MARK: - Messages
@@ -547,7 +826,7 @@ class MeshmoGroupsTest {
         assertFalse(alice.store.upsert(MeshmoGroup(id, group.name, group.epoch, group.members, bob.fingerprint), key))
         assertFalse(alice.store.upsert(MeshmoGroup(ByteArray(15), "court", 1, group.members, alice.fingerprint), key))
         assertEquals(group, alice.group(id))
-        assertNull(alice.store.rotateKey(ByteArray(16), group.members))
+        assertNull(alice.store.rotateKey(ByteArray(16), group.members) { _, _ -> error("Unknown group") })
     }
 
     @Test
