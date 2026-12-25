@@ -84,6 +84,7 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
 
+    val draft = remember(name) { BrandNicknameDraft(name) }
     BackHandler(enabled = step > 0) { step -= 1 }
 
     Column(modifier = modifier.padding(24.dp)) {
@@ -104,11 +105,13 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
                     StepContent(
                         title = stringResource(R.string.brand_name_title),
                         body = stringResource(R.string.brand_name_body),
-                        art = { NameNote(name = name, placeholder = stringResource(R.string.brand_name_placeholder)) },
+                        art = { NameNote(name = if (draft.error == null) name else "", placeholder = stringResource(R.string.brand_name_placeholder)) },
                     )
                     OutlinedTextField(
                         value = name,
-                        onValueChange = { name = it.take(BrandNicknames.MAX_LENGTH) },
+                        onValueChange = { name = it },
+                        isError = draft.error != null,
+                        supportingText = { BrandNicknameFeedback(draft) },
                         label = { Text(stringResource(R.string.brand_name_label)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
@@ -116,8 +119,10 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
                             imeAction = ImeAction.Done,
                         ),
                         keyboardActions = KeyboardActions(onDone = {
-                            applyNickname(context, name)
-                            step = 2
+                            if (draft.error == null) {
+                                applyNickname(context, draft.value)
+                                step = 2
+                            }
                         }),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -139,10 +144,11 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
 
         Spacer(Modifier.height(16.dp))
         Button(
+            enabled = step != 1 || draft.error == null,
             onClick = {
                 when (step) {
                     0 -> step = 1
-                    1 -> { applyNickname(context, name); step = 2 }
+                    1 -> { applyNickname(context, draft.value); step = 2 }
                     else -> onContinue()
                 }
             },

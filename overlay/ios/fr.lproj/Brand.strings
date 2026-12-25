@@ -380,3 +380,9 @@
 "brand.alias.title" = "Alias local";
 "brand.alias.placeholder" = "Nom pour cette personne";
 "brand.alias.hint" = "Seulement sur ce téléphone. Laisse vide pour garder son pseudo.";
+"brand.name.length" = "24 caractères maximum. Raccourcis ton pseudo.";
+"brand.name.bytes" = "Nom trop long pour l’annonce (255 octets UTF-8 maximum).";
+"brand.name.room" = "Dans le salon → « %@ »";
+"brand.name.roster" = "Liste des membres → « %@ »";
+"brand.name.continue" = "Continuer";
+"brand.name.empty" = "Saisis un pseudo.";

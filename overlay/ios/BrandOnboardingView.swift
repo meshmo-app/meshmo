@@ -9,6 +9,7 @@ struct BrandOnboardingView: View {
     @State private var name = ""
     @FocusState private var nameFocused: Bool
 
+    private var draft: BrandNicknameDraft { BrandNicknameDraft(name) }
     private let forest = BrandColor.forest
 
     var body: some View {
@@ -31,7 +32,7 @@ struct BrandOnboardingView: View {
                                 .scaledToFit()
                                 .frame(maxWidth: .infinity, maxHeight: 220)
                         } else {
-                            BrandNameNote(name: name)
+                            BrandNameNote(name: draft.problem == nil ? name : "")
                                 .frame(maxHeight: 196)
                                 .frame(maxWidth: .infinity)
                                 .padding(12)
@@ -61,9 +62,7 @@ struct BrandOnboardingView: View {
                             .background(RoundedRectangle(cornerRadius: 14).fill(Color.white))
                             .overlay(RoundedRectangle(cornerRadius: 14).stroke(forest.opacity(0.3)))
                             .foregroundColor(forest)
-                            .onChange(of: name) { value in
-                                if value.count > BrandNicknames.maxLength { name = String(value.prefix(BrandNicknames.maxLength)) }
-                            }
+                        BrandNicknameFeedback(draft: draft)
                     }
                 }
             }
@@ -75,6 +74,8 @@ struct BrandOnboardingView: View {
                     .foregroundColor(BrandColor.ivory)
                     .background(Capsule().fill(forest))
             }
+            .disabled(step == 1 && draft.problem != nil)
+            .opacity(step == 1 && draft.problem != nil ? 0.5 : 1)
             if step == 1 {
                 Button { name = BrandNicknames.random(current: name) } label: {
                     Label {
@@ -94,7 +95,8 @@ struct BrandOnboardingView: View {
     }
 
     private func finish() {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard draft.problem == nil else { return }
+        let trimmed = draft.value
         onFinish(trimmed.isEmpty ? nil : trimmed)
     }
 }

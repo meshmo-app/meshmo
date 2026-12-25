@@ -453,4 +453,9 @@
     <string name="brand_group_error_already_member">%1$s is already in the group.</string>
     <string name="brand_group_error_full">The group is full (16 people).</string>
     <string name="brand_group_error_invite">The invitation for %1$s could not be prepared.</string>
+    <string name="brand_name_length">Shorten your name to 24 characters or fewer.</string>
+    <string name="brand_name_bytes">Name too long to announce (255 UTF-8 bytes maximum).</string>
+    <string name="brand_name_room">In the room → “%1$s”</string>
+    <string name="brand_name_roster">Group member list → “%1$s”</string>
+    <string name="brand_name_invalid">Incomplete character. Check your name.</string>
 </resources>

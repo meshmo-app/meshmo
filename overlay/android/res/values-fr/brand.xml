@@ -453,4 +453,9 @@
     <string name="brand_group_error_already_member">%1$s est déjà dans le groupe.</string>
     <string name="brand_group_error_full">Le groupe est complet (16 personnes).</string>
     <string name="brand_group_error_invite">L’invitation de %1$s n’a pas pu être préparée.</string>
+    <string name="brand_name_length">24 caractères maximum. Raccourcis ton pseudo.</string>
+    <string name="brand_name_bytes">Nom trop long pour l’annonce (255 octets UTF-8 maximum).</string>
+    <string name="brand_name_room">Dans le salon → « %1$s »</string>
+    <string name="brand_name_roster">Liste des membres → « %1$s »</string>
+    <string name="brand_name_invalid">Caractère incomplet. Vérifie ton pseudo.</string>
 </resources>
