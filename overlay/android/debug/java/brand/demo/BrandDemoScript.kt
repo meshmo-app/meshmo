@@ -15,6 +15,9 @@ object BrandDemoScript {
 
     data class Conversation(val with: Person, val route: Route, val lines: List<Line>)
 
+    /** Someone outside the contacts who wrote by antenna: a [name] heard in the room, or an [address] alone. */
+    data class Request(val name: String?, val address: String?, val text: String, val minute: Int)
+
     data class Script(
         val people: List<Person>,
         val conversations: List<Conversation>,
@@ -22,6 +25,7 @@ object BrandDemoScript {
         val aroundMe: List<Line>,
         /** Public antenna room "Farther away"; authors are reached by antenna only. */
         val fartherAway: List<Line>,
+        val requests: List<Request>,
         val antennaName: String,
         val antennaBattery: Int,
         val antennaAirtimePercent: Double,
@@ -93,6 +97,12 @@ object BrandDemoScript {
             conversations = listOf(karimChat, samiChat, leaChat),
             aroundMe = aroundMe,
             fartherAway = fartherAway,
+            requests = listOf(
+                Request("Camille", null, t("Salut ! On s’est parlé dans « Plus loin ». Tu montes au refuge demain ?",
+                    "Hi! We talked in “Farther away”. Are you going up to the hut tomorrow?"), 9 * 60 + 40),
+                Request(null, "3f9a81c4" + "5d20e7b6".repeat(3), t("Bonjour, tu captes depuis quel sommet ?",
+                    "Hello, which summit are you receiving from?"), 8 * 60 + 15),
+            ),
             antennaName = "RNode 3F2A",
             antennaBattery = 82,
             antennaAirtimePercent = 2.6,
@@ -133,6 +143,6 @@ object BrandDemoScript {
     /** Every text of [script], for checks. */
     fun texts(script: Script): List<String> =
         script.conversations.flatMap { c -> c.lines.map { it.text } } +
-            script.aroundMe.map { it.text } + script.fartherAway.map { it.text } +
+            script.aroundMe.map { it.text } + script.fartherAway.map { it.text } + script.requests.map { it.text } +
             script.people.map { it.name } + script.fartherAway.mapNotNull { it.from }
 }

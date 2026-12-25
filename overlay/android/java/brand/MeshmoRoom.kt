@@ -153,8 +153,11 @@ object MeshmoRoomChat {
     private class Attached(val vm: ChatViewModel, val messageManager: MessageManager, val state: ChatState)
 
     @Volatile private var attached: Attached? = null
-    /** Public key (hex) of the authors heard, by LXMF address. */
-    private val authors = LinkedHashMap<String, String>()
+    /** [name] as the room shows it, null when they gave none. */
+    private class Author(val publicKey: String, val name: String?)
+
+    /** The authors heard, by LXMF address. */
+    private val authors = LinkedHashMap<String, Author>()
     private var generation = 0
     private val _lastSendAt = MutableStateFlow<Long?>(null)
     /** SystemClock.elapsedRealtime() of the last message posted in the room, for the 30 s wait. */
@@ -191,16 +194,19 @@ object MeshmoRoomChat {
     private fun receive(target: Attached, incoming: MeshmoLxmf.RoomMessage) {
         val text = incoming.text.trim()
         if (text.isEmpty()) return
+        val shown = MeshmoRoomRules.displayName(incoming.nickname, incoming.address, target.state.getNicknameValue(), knownNames(target))
+        val name = shown.takeIf { MeshmoRoomRules.cleanNickname(incoming.nickname).isNotEmpty() }
         synchronized(authors) {
             authors.remove(incoming.address)
-            authors[incoming.address] = incoming.publicKey
+            authors[incoming.address] = Author(incoming.publicKey, name)
             while (authors.size > MAX_AUTHORS) authors.remove(authors.keys.first())
         }
+        if (name != null) MeshmoRequests.heard(MeshmoLxmf.store, incoming.address, name)
         target.messageManager.addChannelMessage(
             MeshmoRoomRules.CHANNEL,
             BitchatMessage(
                 id = MeshmoRoomRules.localId(incoming.id, generation),
-                sender = MeshmoRoomRules.displayName(incoming.nickname, incoming.address, target.state.getNicknameValue(), knownNames(target)),
+                sender = shown,
                 content = text,
                 timestamp = Date(incoming.timeMs),
                 isRelay = false,
@@ -297,7 +303,7 @@ object MeshmoRoomChat {
     private fun authorAddress(message: BitchatMessage): MeshmoLxmfAddress? {
         if (!MeshmoRoomRules.isRoom(message.channel)) return null
         val address = message.senderPeerID?.removePrefix(MeshmoLxmfLinkRules.LXMF_CONTACT_PREFIX) ?: return null
-        val key = synchronized(authors) { authors[address] } ?: return null
+        val key = publicKeyOf(address) ?: return null
         return MeshmoLxmfAddress(MeshmoLxmfAddressCodec.unhex(address), MeshmoLxmfAddressCodec.unhex(key))
     }
 
@@ -330,7 +336,10 @@ object MeshmoRoomChat {
     }
 
     /** Public key (hex) of the room author at [address], while it is still known. */
-    fun publicKeyOf(address: String): String? = synchronized(authors) { authors[address] }
+    fun publicKeyOf(address: String): String? = synchronized(authors) { authors[address]?.publicKey }
+
+    /** The name the author at [address] has in the room, null when not heard since the app started. */
+    fun nameOf(address: String): String? = synchronized(authors) { authors[address]?.name }
 
     /**
      * Takes the messages of the author at [address] out of the timeline, after they were

@@ -356,3 +356,27 @@
 "brand.blocked.block_named" = "Block %1$@";
 "brand.blocked.block_hint" = "You will no longer see their messages, by antenna or in the Farther away room.";
 "brand.blocked.composer" = "You blocked %1$@. You no longer receive their messages.";
+
+/* Messages by antenna from people who are not contacts (docs/ANTENNA-STRINGS.md, "Message requests") */
+"brand.requests.title" = "Requests";
+"brand.requests.subtitle" = "People who are not in your contacts";
+"brand.requests.and_one" = "%1$@ and 1 other person";
+"brand.requests.and_other" = "%1$@ and %2$d other people";
+"brand.requests.unknown_other" = "%1$d unknown people";
+"brand.requests.note" = "They see that their message arrived, not whether you read it.";
+"brand.request.unknown" = "Unknown person";
+"brand.request.spoke" = "Spoke in “Farther away”";
+"brand.request.address" = "Address %1$@";
+"brand.request.new" = "New request";
+"brand.request.wants" = "%1$@ wants to write to you";
+"brand.request.wants_unknown" = "An unknown person wants to write to you";
+"brand.request.about" = "This person spoke in “Farther away” under this nickname. They are not in your contacts.";
+"brand.request.about_unknown" = "This person is not in your contacts, and Meshmo does not know their nickname.";
+"brand.request.accept" = "Accept";
+"brand.request.block" = "Block";
+"brand.request.accepted" = "Request accepted";
+"brand.request.failed" = "That did not work. Try again.";
+"brand.request.notification" = "Someone who is not in your contacts wrote to you by antenna.";
+"brand.alias.title" = "Local alias";
+"brand.alias.placeholder" = "Name for this person";
+"brand.alias.hint" = "Only on this phone. Leave blank to keep their own nickname.";

@@ -17,6 +17,7 @@ enum BrandDemoLaunch {
     static let flag = "-MeshmoDemo"
     static let screenFlag = "-MeshmoDemoScreen"
     static let antennaFlag = "-MeshmoDemoAntenna"
+    static let requestsFlag = "-MeshmoDemoRequests"
 
     /// Whose antenna carries "Plus loin": ours, a nearby Meshmo's, or none.
     enum Antenna: String, Equatable {
@@ -27,19 +28,22 @@ enum BrandDemoLaunch {
         var enabled = false
         var screen: BrandDemoScreen?
         var antenna = Antenna.own
+        var requests = false
     }
 
     /// `-MeshmoDemo YES` turns the mode on; `-MeshmoDemoScreen 1…6` picks the opening screen;
-    /// `-MeshmoDemoAntenna own|nearby|none` picks the antenna.
+    /// `-MeshmoDemoAntenna own|nearby|none` picks the antenna; `-MeshmoDemoRequests YES` adds
+    /// message requests, which the store screenshots leave out.
     static func parse(_ arguments: [String]) -> Settings {
         func value(after flag: String) -> String? {
             guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
             return arguments[index + 1]
         }
-        let on = ["yes", "true", "1"].contains(value(after: flag)?.lowercased() ?? "")
+        func isOn(_ flag: String) -> Bool { ["yes", "true", "1"].contains(value(after: flag)?.lowercased() ?? "") }
+        let on = isOn(flag)
         let screen = value(after: screenFlag).flatMap(Int.init).flatMap(BrandDemoScreen.init(rawValue:))
         let antenna = value(after: antennaFlag).flatMap { Antenna(rawValue: $0.lowercased()) } ?? .own
-        return Settings(enabled: on, screen: on ? screen : nil, antenna: antenna)
+        return Settings(enabled: on, screen: on ? screen : nil, antenna: antenna, requests: on && isOn(requestsFlag))
     }
 
     static let current = parse(ProcessInfo.processInfo.arguments)
@@ -361,9 +365,29 @@ enum BrandDemo {
             break
         }
 
+        if BrandDemoLaunch.current.requests { BrandRequests.shared.showDemo(requests(language: script.language)) }
+
         if let screen = BrandDemoLaunch.current.screen {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { open(screen, chatViewModel: chatViewModel) }
         }
+    }
+
+    /// Two people who are not contacts: Marion, heard in "Plus loin", and someone unknown.
+    private static func requests(language: String) -> [BrandRequest] {
+        let french = language == "fr"
+        func request(_ address: String, key: Data, name: String?, _ text: String, minutesAgo: Double) -> BrandRequest {
+            let message = BrandRequest.Message(id: UUID().uuidString, text: french ? BrandDemoScript.frenchTypography(text) : text,
+                                               date: now.addingTimeInterval(-60 * minutesAgo))
+            return BrandRequest(address: address, publicKey: key.hexEncodedString(), name: name, messages: [message])
+        }
+        let marion = demoKey("Marion")
+        return [
+            request(BrandLXMFAddressCodec.deliveryHash(marion).hexEncodedString(), key: marion, name: "Marion",
+                    french ? "Salut, tu es toujours au refuge ? On arrive par le sentier du lac." : "Hi, are you still at the hut? We're coming up the lake trail.",
+                    minutesAgo: 4),
+            request("3f9a81c4" + String(repeating: "0", count: 24), key: demoKey("?"), name: nil,
+                    french ? "Bonjour, ton antenne porte jusqu'au col, bravo !" : "Hello, your antenna reaches the pass, well done!", minutesAgo: 52),
+        ]
     }
 
     /// A fixed, fake 64-byte room key per author: their address in the room.

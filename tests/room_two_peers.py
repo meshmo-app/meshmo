@@ -50,7 +50,7 @@ class Callback:
         self.deliveries[message_id] = delivered
         self.event.set()
 
-    def received(self, source, message_id, text, timestamp):
+    def received(self, source, message_id, text, timestamp, public_key):
         self.private.append((source, text))
         self.event.set()
 

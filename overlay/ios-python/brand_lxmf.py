@@ -482,8 +482,11 @@ class Node:
             text = message.content.decode("utf-8")
         except UnicodeDecodeError:
             return
+        # The signature was checked with this key: accepting someone new needs it.
+        identity = RNS.Identity.recall(message.source_hash)
         self.bridge.emit("received", source=message.source_hash.hex(), message_id=received_id(message),
-                         text=text, timestamp=received_timestamp(message.timestamp, time.time()))
+                         text=text, timestamp=received_timestamp(message.timestamp, time.time()),
+                         public_key=identity.get_public_key().hex() if identity else "")
 
     def send(self, address, text, message_id):
         if not is_address(address):

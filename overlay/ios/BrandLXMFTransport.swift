@@ -2,6 +2,14 @@ import BitFoundation
 import BitLogger
 import Foundation
 
+/// A private message by antenna from an address linked to no conversation.
+struct BrandLXMFStranger: Equatable {
+    let address: BrandLXMFAddress
+    let messageID: String
+    let text: String
+    let date: Date
+}
+
 /// Private messages over Reticulum/LXMF, through an RNode LoRa antenna: the message router's
 /// transport after Bluetooth and before Nostr (ChatViewModelBootstrapper.swift).
 ///
@@ -33,6 +41,8 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
     private let isBlocked: @MainActor (String) -> Bool
     /// Whether a conversation already holds this message, received over another network.
     private let isKnown: @MainActor (String) -> Bool
+    /// Takes a message whose sender is linked to no conversation.
+    private let onStranger: @MainActor (BrandLXMFStranger) -> Void
     /// Where the delivery routes are recorded.
     private let routes: @MainActor () -> BrandRoutes
     private var running = false
@@ -49,16 +59,19 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
     init(sendCommand: @escaping ([String: Any]) -> Void = { BrandPythonRuntime.shared.send($0) },
          nickname: @escaping @MainActor (PeerID) -> String? = { peerID in
              peerID.noiseKey.flatMap { FavoritesPersistenceService.shared.getFavoriteStatus(for: $0)?.peerNickname }
+                 ?? BrandMesh.shared.antennaSenderName(peerID)
          },
          isBlocked: @escaping @MainActor (String) -> Bool = { BrandRoom.shared.blockedAddresses.contains($0) },
          isKnown: @escaping @MainActor (String) -> Bool = {
              BrandMesh.shared.chatViewModel?.privateChatsContainMessage(withID: $0) ?? false
          },
+         onStranger: @escaping @MainActor (BrandLXMFStranger) -> Void = { BrandRequests.shared.received($0) },
          routes: @escaping @MainActor () -> BrandRoutes = { BrandRoutes.shared }) {
         self.sendCommand = sendCommand
         self.nickname = nickname
         self.isBlocked = isBlocked
         self.isKnown = isKnown
+        self.onStranger = onStranger
         self.routes = routes
     }
 
@@ -123,19 +136,41 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
               let messageID = event["message_id"] as? String,
               let text = event["text"] as? String,
               let timestamp = event["timestamp"] as? Double,
-              let peerID = lock.withLock({ running ? peers[source] : nil }),
+              lock.withLock({ running }),
               !isBlocked(source) else { return }
-        let message = BitchatMessage(
+        // A date in the future is brought back to the time of reception.
+        let date = min(Date(timeIntervalSince1970: timestamp), now)
+        guard let peerID = lock.withLock({ peers[source] }) else {
+            // The key that signed the message must be the one the address derives from.
+            guard let key = (event["public_key"] as? String).flatMap({ Data(hexString: $0) }), key.count == 64,
+                  BrandLXMFAddressCodec.deliveryHash(key).hexEncodedString() == source, !isKnown(messageID) else { return }
+            onStranger(BrandLXMFStranger(address: BrandLXMFAddress(destinationHash: BrandLXMFAddressCodec.deliveryHash(key), publicKey: key),
+                                         messageID: messageID, text: text, date: date))
+            return
+        }
+        deliver(messageID, text: text, date: date, from: peerID)
+    }
+
+    /// A private message as bitchat keeps it, from a contact who has a conversation.
+    @MainActor
+    func message(_ messageID: String, text: String, date: Date, from peerID: PeerID) -> BitchatMessage {
+        BitchatMessage(
             id: messageID,
             sender: nickname(peerID) ?? Self.fallbackName(peerID),
             content: text,
-            // A date in the future is brought back to the time of reception.
-            timestamp: min(Date(timeIntervalSince1970: timestamp), now),
+            timestamp: date,
             isRelay: false,
             isPrivate: true,
             recipientNickname: myNickname,
             senderPeerID: peerID
         )
+    }
+
+    /// Hands a received message to the conversation of `peerID`, also for a message request
+    /// that turns out to come from a contact (BrandMesh).
+    @MainActor
+    func deliver(_ messageID: String, text: String, date: Date, from peerID: PeerID) {
+        let message = message(messageID, text: text, date: date, from: peerID)
         // The route label goes only on a message the conversation took, not on a copy
         // already delivered over Bluetooth, which bitchat drops without saying so.
         guard !isKnown(messageID) else {

@@ -54,6 +54,8 @@ ALLOWED = {
         ANDROID_TESTS + 'brand/MeshmoRoomTest.kt',
         # Blocked people (0033): settings page and antenna conversation hooks in files already listed.
         ANDROID_TESTS + 'brand/BrandBlockedTest.kt',
+        # Message requests by antenna: brand code only.
+        ANDROID_TESTS + 'brand/MeshmoRequestsTest.kt',
         # Store screenshot demo (0034): debug source set only, run in the debug manifest's ":demo" process.
         'app/src/debug/java/com/bitchat/android/brand/demo/*.kt',
         'app/src/testDebug/kotlin/com/bitchat/android/brand/BrandDemoScriptTest.kt',
@@ -147,6 +149,7 @@ ALLOWED = {
         'bitchat/Views/ContentComposerView.swift',
         'bitchat/Views/Media/MediaMessageView.swift',
         'bitchat/App/PeerListModel.swift',
+        'bitchat/App/PrivateConversationModels.swift',
         'bitchat/App/PrivacyScreen.swift',
         'bitchat/ViewModels/ChatViewModel.swift',
         'bitchat/Utils/Theme.swift',
@@ -161,6 +164,8 @@ ALLOWED = {
         # Blocked people screen (0033): read-only list of blocked identities, reviewed by hash.
         'bitchat/Identity/SecureIdentityStateManager.swift',
         'bitchatTests/BrandBlockedTests.swift',
+        # Message requests by antenna: brand code only.
+        'bitchatTests/BrandRequestsTests.swift',
         # Debug-only demo mode for store screenshots (0034): AppRuntime/BitchatApp hooks already listed.
         'bitchatTests/BrandDemoTests.swift',
         # Hard-coded colors moved to the palette (0025).

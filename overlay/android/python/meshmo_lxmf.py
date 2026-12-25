@@ -427,9 +427,12 @@ class Peer:
         if not message.signature_validated or not isinstance(message.content, bytes):
             return
         text = message.content.decode("utf-8", errors="replace")
+        # The signature was checked with this key: accepting someone new needs it.
+        identity = RNS.Identity.recall(message.source_hash)
         # The sender's clock is not trusted: a date in the future becomes the time of receipt.
         self.callback.received(message.source_hash.hex(), received_id(message), text,
-                               received_time_ms(message.timestamp, int(time.time() * 1000)))
+                               received_time_ms(message.timestamp, int(time.time() * 1000)),
+                               identity.get_public_key().hex() if identity else "")
 
     def _room_received(self, message):
         if self.stopped.is_set():

@@ -7,6 +7,8 @@ import Security
 struct BrandMeshContact: Codable, Equatable {
     var address: String
     var publicKey: String?
+    /// The name given here to an antenna-only conversation; nil shows the start of the address.
+    var name: String?
 }
 
 /// LXMF identity and contact addresses, stored like the history key (BrandPrivateArchive.swift):
@@ -19,6 +21,7 @@ final class BrandMeshKeychain {
     private static let routesAccount = "passmot.lxmf-routes.v1"
     private static let roomBlockedAccount = "passmot.room-blocked.v1"
     private static let roomBlockedNotesAccount = "passmot.room-blocked-notes.v1"
+    private static let requestsAccount = "passmot.lxmf-requests.v1"
 
     enum StorageError: Error {
         case keychain(OSStatus)
@@ -84,9 +87,18 @@ final class BrandMeshKeychain {
         try write(Self.roomBlockedNotesAccount, JSONEncoder().encode(notes))
     }
 
+    /// Messages by antenna from people who are not contacts (BrandRequests.swift).
+    func requests() throws -> [BrandRequest] {
+        try decoded(Self.requestsAccount) ?? []
+    }
+
+    func saveRequests(_ requests: [BrandRequest]) throws {
+        try write(Self.requestsAccount, JSONEncoder().encode(requests))
+    }
+
     func destroy() {
         for account in [Self.identityAccount, Self.contactsAccount, Self.routesAccount, Self.roomBlockedAccount,
-                        Self.roomBlockedNotesAccount] {
+                        Self.roomBlockedNotesAccount, Self.requestsAccount] {
             SecItemDelete(query(account) as CFDictionary)
         }
     }

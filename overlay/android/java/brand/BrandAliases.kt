@@ -25,19 +25,21 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bitchat.android.R
 import com.bitchat.android.core.ui.component.sheet.LocalSheetDismiss
+import com.bitchat.android.services.AppStateStore
 import com.bitchat.android.ui.ChatViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Local aliases, as iOS offers them in the fingerprint screen: a name I give someone, kept on
- * this phone only, by their fingerprint. It replaces their own nickname in the conversation
- * list, the conversation header and the people list; the public room keeps theirs.
+ * this phone only, by their fingerprint, or by the conversation itself for someone known by
+ * antenna only. It replaces their own nickname in the conversation list, the conversation
+ * header and the people list; the public room keeps theirs.
  */
 object BrandAliases {
     private const val PREFS = "meshmo_aliases"
     private val _aliases = MutableStateFlow<Map<String, String>>(emptyMap())
-    /** Alias by lowercase fingerprint. */
+    /** Alias by lowercase fingerprint, or by antenna conversation ("lxmf_…"). */
     val aliases: StateFlow<Map<String, String>> = _aliases
     @Volatile private var loaded = false
 
@@ -55,9 +57,12 @@ object BrandAliases {
         load(context)
         val key = fingerprint.lowercase()
         val clean = BrandAliasRules.clean(alias)
-        val editor = prefs(context).edit()
-        if (clean.isEmpty()) editor.remove(key) else editor.putString(key, clean)
-        editor.apply()
+        // The debug demo shares this file with the app: its names stay in memory.
+        if (!BrandDemo.active) {
+            val editor = prefs(context).edit()
+            if (clean.isEmpty()) editor.remove(key) else editor.putString(key, clean)
+            editor.apply()
+        }
         _aliases.value = if (clean.isEmpty()) _aliases.value - key else _aliases.value + (key to clean)
     }
 
@@ -70,9 +75,14 @@ object BrandAliases {
     /** The alias of [peerID], if any. Pass the collected [aliases] so the caller recomposes. */
     fun of(viewModel: ChatViewModel, peerID: String, aliases: Map<String, String>): String? {
         if (aliases.isEmpty()) return null
+        if (MeshmoLxmfLinkRules.isLxmfOnlyContact(peerID)) return aliases[peerID]
         val fingerprint = runCatching { viewModel.getPeerFingerprintForDisplay(peerID) }.getOrNull() ?: return null
         return aliases[fingerprint.lowercase()]
     }
+
+    /** The alias of an antenna conversation, once [load] has run. */
+    fun nameOf(contact: String): String? =
+        if (MeshmoLxmfLinkRules.isLxmfOnlyContact(contact)) _aliases.value[contact] else null
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
@@ -93,10 +103,18 @@ fun rememberBrandAliases(): Map<String, String> {
     return aliases
 }
 
-/** The alias field of the fingerprint screen (SecurityVerificationSheet). */
+/**
+ * The alias field of the fingerprint screen (SecurityVerificationSheet). Someone known by
+ * antenna only has no fingerprint: their open conversation stands for them.
+ */
 @Composable
 fun BrandAliasField(fingerprint: String?, accent: Color) {
-    if (fingerprint == null) return
+    val open by AppStateStore.selectedPrivateChatPeer.collectAsStateWithLifecycle()
+    AliasField(fingerprint ?: open?.takeIf(MeshmoLxmfLinkRules::isLxmfOnlyContact) ?: return, accent)
+}
+
+@Composable
+private fun AliasField(fingerprint: String, accent: Color) {
     val context = LocalContext.current
     var draft by remember(fingerprint) {
         BrandAliases.load(context)

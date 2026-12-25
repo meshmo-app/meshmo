@@ -63,12 +63,14 @@ struct BrandHomeView: View {
     @ObservedObject private var relay = BrandRelay.shared
     @ObservedObject private var antennaRoom = BrandRoom.shared
     @ObservedObject private var routes = BrandRoutes.shared
+    @ObservedObject private var requests = BrandRequests.shared
     @State private var openSwipeRowID: String?
     @State private var pendingDelete: PeerID?
     @State private var showInfos = false
     @State private var showRoomsSheet = false
     @State private var showScan = false
     @State private var showAntenna = false
+    @State private var showRequests = false
     /// A conversation asked for from a sheet, opened once that sheet is gone.
     @State private var chatAfterSheet: PeerID?
     /// A room was picked in the selector, even the one already selected: it opens.
@@ -171,6 +173,7 @@ struct BrandHomeView: View {
     private var homeContent: some View {
         // Built once per render: every row looks up its conversation's messages.
         let rows = rows
+        let hasRequests = !requests.all.isEmpty
         return ZStack(alignment: .bottomTrailing) {
             BrandColor.page
                 .ignoresSafeArea()
@@ -185,15 +188,18 @@ struct BrandHomeView: View {
                         .accessibilityAddTraits(.isHeader)
                     if rows.isEmpty {
                         // Not while the saved conversations are still being read at launch.
-                        if !archive.isLoading { empty }
+                        if !archive.isLoading, !hasRequests { empty }
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             if let size = row.groupSize {
-                                groupRow(row, size: size, showDivider: index < rows.count - 1)
+                                groupRow(row, size: size, showDivider: index < rows.count - 1 || hasRequests)
                             } else {
-                                conversationRow(row, showDivider: index < rows.count - 1)
+                                conversationRow(row, showDivider: index < rows.count - 1 || hasRequests)
                             }
                         }
+                    }
+                    if hasRequests {
+                        BrandRequestsHomeRow(requests: requests.all) { showRequests = true }
                     }
                     rooms
                 }
@@ -248,6 +254,9 @@ struct BrandHomeView: View {
             BrandAntennaView(onClose: { showAntenna = false }) { peerID in
                 openChat(peerID, closing: $showAntenna)
             }
+        }
+        .sheet(isPresented: $showRequests, onDismiss: openChatAfterSheet) {
+            BrandRequestsSheet { peerID in openChat(peerID, closing: $showRequests) }
         }
         // The area tiles follow where the phone is, once the position is allowed.
         .onAppear {

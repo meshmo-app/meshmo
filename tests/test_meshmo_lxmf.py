@@ -203,5 +203,27 @@ class StoredIdentity(unittest.TestCase):
             lxmf.load_identity(b"short")
 
 
+class ReceivedMessage(unittest.TestCase):
+    """A sender who is not a contact can only be accepted with the key that signed the message."""
+
+    def received(self, identity):
+        calls = []
+        peer = SimpleNamespace(stopped=SimpleNamespace(is_set=lambda: False),
+                               callback=SimpleNamespace(received=lambda *values: calls.append(values)))
+        message = SimpleNamespace(fields={}, hash=bytes(32), timestamp=1_700_000_000.5, content=b"hello",
+                                  signature_validated=True, source_hash=bytes.fromhex(VECTOR_ADDRESS))
+        with mock.patch.object(RNS.Identity, "recall", return_value=identity) as recall:
+            lxmf.Peer._receive(peer, message)
+        recall.assert_called_once_with(message.source_hash)
+        return calls
+
+    def test_the_sender_key_comes_with_the_message(self):
+        identity = SimpleNamespace(get_public_key=lambda: bytes.fromhex(VECTOR_PUBLIC_KEY))
+        self.assertEqual(self.received(identity), [(VECTOR_ADDRESS, "00" * 32, "hello", 1_700_000_000_500, VECTOR_PUBLIC_KEY)])
+
+    def test_an_unknown_key_is_said(self):
+        self.assertEqual(self.received(None)[0][-1], "")
+
+
 if __name__ == "__main__":
     unittest.main()

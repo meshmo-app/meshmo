@@ -393,6 +393,33 @@
     <string name="brand_antenna_chat_blocked">Bloqué</string>
     <string name="brand_antenna_chat_blocked_bar">Tu as bloqué %1$s. Tu ne reçois plus ses messages.</string>
 
+    <!-- Messages by antenna from people not in my contacts (brand/BrandRequests.kt). -->
+    <string name="brand_requests_title">Demandes</string>
+    <string name="brand_requests_subtitle">Des personnes que tu n’as pas en contact</string>
+    <plurals name="brand_requests_and_others">
+        <item quantity="one">%1$s et %2$d autre personne</item>
+        <item quantity="other">%1$s et %2$d autres personnes</item>
+    </plurals>
+    <plurals name="brand_requests_unknown">
+        <item quantity="one">Personne inconnue</item>
+        <item quantity="other">%1$d personnes inconnues</item>
+    </plurals>
+    <string name="brand_requests_note">Ces personnes voient que leur message est arrivé, pas si tu l’as lu.</string>
+    <string name="brand_request_unknown">Personne inconnue</string>
+    <string name="brand_request_spoke">A parlé dans « Plus loin »</string>
+    <string name="brand_request_address">Adresse %1$s</string>
+    <string name="brand_request_new">Nouvelle demande</string>
+    <string name="brand_request_wants">%1$s veut t’écrire</string>
+    <string name="brand_request_wants_unknown">Une personne inconnue veut t’écrire</string>
+    <string name="brand_request_about">Cette personne a parlé dans « Plus loin » sous ce pseudo. Tu ne l’as pas en contact.</string>
+    <string name="brand_request_about_unknown">Tu n’as pas cette personne en contact, et Meshmo ne connaît pas son pseudo.</string>
+    <string name="brand_request_accept">Accepter</string>
+    <string name="brand_request_block">Bloquer</string>
+    <string name="brand_request_accepted">Demande acceptée</string>
+    <string name="brand_request_channel">Demandes par antenne</string>
+    <string name="brand_request_notification_title">Nouvelle demande</string>
+    <string name="brand_request_notification_text">Une personne que tu n’as pas en contact t’a écrit par antenne.</string>
+
     <!-- Private groups (brand/BrandGroups.kt), same wording as the iPhone screens. -->
     <string name="brand_group_new">Nouveau groupe</string>
     <string name="brand_group_tag">Groupe · %1$d</string>

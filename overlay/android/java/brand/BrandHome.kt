@@ -183,6 +183,8 @@ fun BrandHome(
     var showInfos by remember { mutableStateOf(false) }
     var showAntenna by remember { mutableStateOf(false) }
     var showScan by remember { mutableStateOf(false) }
+    var showRequests by remember { mutableStateOf(false) }
+    val requests by MeshmoRequests.all.collectAsStateWithLifecycle()
     // Held here: the list drops the state of a row that leaves the screen.
     var showRooms by remember { mutableStateOf(false) }
     val openRoom = { MeshmoRoomChat.close(); onOpenRoom() }
@@ -217,7 +219,7 @@ fun BrandHome(
                 )
             }
             if (rows.isEmpty()) {
-                item(key = "empty") { EmptyConversations() }
+                if (requests.isEmpty()) item(key = "empty") { EmptyConversations() }
             } else {
                 itemsIndexed(rows, key = { _, it -> it.id }) { index, row ->
                     val id = row.id
@@ -229,7 +231,7 @@ fun BrandHome(
                                 conversation = conversation,
                                 last = privateMessages[id]?.lastOrNull(),
                                 myNickname = nickname,
-                                showDivider = index < rows.lastIndex,
+                                showDivider = index < rows.lastIndex || requests.isNotEmpty(),
                                 onClick = { onOpenPrivateChat(id) },
                             )
                         }
@@ -240,7 +242,7 @@ fun BrandHome(
                     ConversationSwipeRow(
                         conversation = shownAs,
                         byAntenna = brandLastDeliveryByAntenna(privateMessages[id].orEmpty(), nickname),
-                        showDivider = index < rows.lastIndex,
+                        showDivider = index < rows.lastIndex || requests.isNotEmpty(),
                         onToggleRead = { scope.launch { viewModel.setConversationRead(id, conversation.unreadCount > 0) } },
                         onTogglePinned = { viewModel.toggleConversationPinned(id) },
                         onToggleMuted = { viewModel.toggleConversationMuted(id) },
@@ -248,6 +250,10 @@ fun BrandHome(
                         onOpen = { onOpenPrivateChat(id) },
                     )
                 }
+            }
+            // People I do not know who wrote by antenna, all behind one row (BrandRequests.kt).
+            if (requests.isNotEmpty()) {
+                item(key = "requests") { BrandRequestsRow(requests, onClick = { showRequests = true }) }
             }
             item(key = "rooms") {
                 PublicRoom(
@@ -311,6 +317,7 @@ fun BrandHome(
 
     if (showInfos) BrandInfosSheet(onDismiss = { showInfos = false })
     if (showScan) BrandScanSheet(viewModel, onDismiss = { showScan = false }, onOpen = onOpenPrivateChat)
+    if (showRequests) BrandRequestsSheet(viewModel, onDismiss = { showRequests = false }, onOpen = onOpenPrivateChat)
     if (showAntenna) BrandAntennaSheet(viewModel, onDismiss = { showAntenna = false })
     if (showRooms) {
         BrandRoomsSheet(

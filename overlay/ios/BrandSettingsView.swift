@@ -515,11 +515,14 @@ struct BrandTornEdge: View {
 /// A conversation or room header on the forest band, with the torn edge under it, as on home.
 /// Its text and icons take their dark-mode colors, which read on the forest in both modes.
 private struct BrandForestHeader: ViewModifier {
+    @Environment(\.colorScheme) private var pageScheme
+
     func body(content: Content) -> some View {
         VStack(spacing: 0) {
             content
                 .environment(\.colorScheme, .dark)
                 .environment(\.brandOnForest, true)
+                .environment(\.brandPageScheme, pageScheme)
                 .background(BrandColor.band.ignoresSafeArea(edges: .top))
             BrandTornEdge()
         }
@@ -532,7 +535,29 @@ private struct BrandOnForestKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct BrandPageSchemeKey: EnvironmentKey {
+    static let defaultValue: ColorScheme? = nil
+}
+
+/// See `brandOffForest`.
+private struct BrandOffForest: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.brandPageScheme) private var pageScheme
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.colorScheme, pageScheme ?? colorScheme)
+            .environment(\.brandOnForest, false)
+    }
+}
+
 extension EnvironmentValues {
+    /// The light or dark mode of the page under the forest band, nil outside a band.
+    var brandPageScheme: ColorScheme? {
+        get { self[BrandPageSchemeKey.self] }
+        set { self[BrandPageSchemeKey.self] = newValue }
+    }
+
     /// Drawn on the forest band, where a forest note needs its pale version in every mode.
     var brandOnForest: Bool {
         get { self[BrandOnForestKey.self] }
@@ -544,6 +569,12 @@ extension View {
     /// See `BrandForestHeader`.
     func brandForestHeader() -> some View {
         modifier(BrandForestHeader())
+    }
+
+    /// For a sheet opened from inside a forest band: it takes over the band's dark-mode colors,
+    /// and this gives it back those of the page.
+    func brandOffForest() -> some View {
+        modifier(BrandOffForest())
     }
 }
 

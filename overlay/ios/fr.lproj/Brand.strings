@@ -356,3 +356,27 @@
 "brand.blocked.block_named" = "Bloquer %1$@";
 "brand.blocked.block_hint" = "Tu ne verras plus ses messages, ni par antenne ni dans le salon Plus loin.";
 "brand.blocked.composer" = "Tu as bloqué %1$@. Tu ne reçois plus ses messages.";
+
+/* Messages by antenna from people who are not contacts (docs/ANTENNA-STRINGS.md, "Message requests") */
+"brand.requests.title" = "Demandes";
+"brand.requests.subtitle" = "Des personnes que tu n’as pas en contact";
+"brand.requests.and_one" = "%1$@ et 1 autre personne";
+"brand.requests.and_other" = "%1$@ et %2$d autres personnes";
+"brand.requests.unknown_other" = "%1$d personnes inconnues";
+"brand.requests.note" = "Ces personnes voient que leur message est arrivé, pas si tu l’as lu.";
+"brand.request.unknown" = "Personne inconnue";
+"brand.request.spoke" = "A parlé dans « Plus loin »";
+"brand.request.address" = "Adresse %1$@";
+"brand.request.new" = "Nouvelle demande";
+"brand.request.wants" = "%1$@ veut t’écrire";
+"brand.request.wants_unknown" = "Une personne inconnue veut t’écrire";
+"brand.request.about" = "Cette personne a parlé dans « Plus loin » sous ce pseudo. Tu ne l’as pas en contact.";
+"brand.request.about_unknown" = "Tu n’as pas cette personne en contact, et Meshmo ne connaît pas son pseudo.";
+"brand.request.accept" = "Accepter";
+"brand.request.block" = "Bloquer";
+"brand.request.accepted" = "Demande acceptée";
+"brand.request.failed" = "Ça n’a pas marché. Réessaie.";
+"brand.request.notification" = "Une personne que tu n’as pas en contact t’a écrit par antenne.";
+"brand.alias.title" = "Alias local";
+"brand.alias.placeholder" = "Nom pour cette personne";
+"brand.alias.hint" = "Seulement sur ce téléphone. Laisse vide pour garder son pseudo.";

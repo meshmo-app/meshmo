@@ -1,0 +1,26 @@
+diff --git a/bitchat/App/PeerListModel.swift b/bitchat/App/PeerListModel.swift
+index 1b745ca..5ac330e 100644
+--- a/bitchat/App/PeerListModel.swift
++++ b/bitchat/App/PeerListModel.swift
+@@ -419,6 +419,8 @@ final class PeerListModel: ObservableObject {
+         if peerID.isGeoDM {
+             return chatViewModel.geohashDisplayName(for: peerID)
+         }
++        // A conversation that only exists by antenna: the name given to it here.
++        if let name = BrandMesh.shared.antennaName(peerID) { return name }
+         return chatViewModel.resolveNickname(for: peerID)
+     }
+ 
+diff --git a/bitchat/App/PrivateConversationModels.swift b/bitchat/App/PrivateConversationModels.swift
+index 80d5cf2..bb5c182 100644
+--- a/bitchat/App/PrivateConversationModels.swift
++++ b/bitchat/App/PrivateConversationModels.swift
+@@ -291,6 +291,8 @@ final class PrivateConversationModel: ObservableObject {
+         headerPeerID: PeerID,
+         peer: BitchatPeer?
+     ) -> String {
++        // A conversation that only exists by antenna: the name given to it here.
++        if let name = BrandMesh.shared.antennaName(conversationPeerID) { return name }
+         if conversationPeerID.isGeoDM, case .location(let channel) = locationChannelsModel.selectedChannel {
+             return "#\(channel.geohash)/@\(chatViewModel.geohashDisplayName(for: conversationPeerID))"
+         }

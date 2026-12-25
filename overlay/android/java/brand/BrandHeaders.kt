@@ -66,7 +66,7 @@ fun BrandRoomHeader(
     val count = connectedPeers.count { it != viewModel.myPeerID }
     val geohash = (location as? ChannelID.Location)?.channel?.geohash
 
-    HeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back_home), actions = actions) {
+    BrandHeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back_home), actions = actions) {
         if (geohash == null) BrandRoomDisc(BrandRoomPaper.FOREST, Icons.Filled.Bluetooth, size = 38.dp)
         else BrandRoomDisc(BrandRoomPaper.APRICOT, Icons.Outlined.Public, size = 38.dp)
         TitleBlock(
@@ -88,7 +88,7 @@ fun BrandRoomHeader(
  */
 @Composable
 fun BrandFarRoomHeader(height: Dp, onBack: () -> Unit) {
-    HeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back_home), actions = {}) {
+    BrandHeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back_home), actions = {}) {
         BrandRoomDisc(BrandRoomPaper.APRICOT, brandAntennaIcon(), size = 38.dp)
         Column(Modifier.weight(1f)) {
             Text(
@@ -149,7 +149,7 @@ fun BrandConversationHeader(
             }
         }
     )
-    HeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back), actions = actions) {
+    BrandHeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back), actions = actions) {
         val detailsLabel = stringResource(R.string.verify_title)
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -204,7 +204,7 @@ fun BrandGroupHeader(
     onShowGroup: () -> Unit,
     actions: @Composable RowScope.() -> Unit,
 ) {
-    HeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back), actions = actions) {
+    BrandHeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back), actions = actions) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -269,7 +269,7 @@ private const val HEADER_MAX_FONT_SCALE = 1.15f
  * Text and icons, the upstream actions included, take ivory on the forest.
  */
 @Composable
-private fun HeaderRow(
+internal fun BrandHeaderRow(
     height: Dp,
     onBack: () -> Unit,
     backLabel: String,

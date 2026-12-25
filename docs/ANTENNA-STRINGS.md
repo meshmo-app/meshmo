@@ -154,3 +154,38 @@ a long-press sheet in antenna-only conversations. Android keys first, then iOS k
 | | `brand.blocked.message_actions` | Actions sur le message | Message actions |
 
 The sheet's copy action reuses `brand_far_room_copy` / `brand.far_room.copy`.
+
+## Message requests (2026-12-25)
+
+Private messages by antenna from people who are not contacts: 1 row on the home screen, a list, then
+each request with accept, delete and block. In iOS, `%1$s` is written `%1$@`.
+
+| Android key | iOS key | French | English |
+|---|---|---|---|
+| `brand_requests_title` | `brand.requests.title` | Demandes | Requests |
+| `brand_requests_subtitle` | `brand.requests.subtitle` | Des personnes que tu n’as pas en contact | People who are not in your contacts |
+| `brand_requests_and_others` (one) | `brand.requests.and_one` | %1$s et 1 autre personne | %1$s and 1 other person |
+| `brand_requests_and_others` (other) | `brand.requests.and_other` | %1$s et %2$d autres personnes | %1$s and %2$d other people |
+| `brand_requests_unknown` (other) | `brand.requests.unknown_other` | %1$d personnes inconnues | %1$d unknown people |
+| `brand_requests_note` | `brand.requests.note` | Ces personnes voient que leur message est arrivé, pas si tu l’as lu. | They see that their message arrived, not whether you read it. |
+| `brand_request_unknown` | `brand.request.unknown` | Personne inconnue | Unknown person |
+| `brand_request_spoke` | `brand.request.spoke` | A parlé dans « Plus loin » | Spoke in “Farther away” |
+| `brand_request_address` | `brand.request.address` | Adresse %1$s | Address %1$s |
+| `brand_request_new` | `brand.request.new` | Nouvelle demande | New request |
+| `brand_request_wants` | `brand.request.wants` | %1$s veut t’écrire | %1$s wants to write to you |
+| `brand_request_wants_unknown` | `brand.request.wants_unknown` | Une personne inconnue veut t’écrire | An unknown person wants to write to you |
+| `brand_request_about` | `brand.request.about` | Cette personne a parlé dans « Plus loin » sous ce pseudo. Tu ne l’as pas en contact. | This person spoke in “Farther away” under this nickname. They are not in your contacts. |
+| `brand_request_about_unknown` | `brand.request.about_unknown` | Tu n’as pas cette personne en contact, et Meshmo ne connaît pas son pseudo. | This person is not in your contacts, and Meshmo does not know their nickname. |
+| `brand_request_accept` | `brand.request.accept` | Accepter | Accept |
+| `brand_request_block` | `brand.request.block` | Bloquer | Block |
+| `brand_request_accepted` | `brand.request.accepted` | Demande acceptée | Request accepted |
+| `brand_blocked_failed` | `brand.request.failed` | Ça n’a pas marché. Réessaie. | That did not work. Try again. |
+| `brand_request_notification_text` | `brand.request.notification` | Une personne que tu n’as pas en contact t’a écrit par antenne. | Someone who is not in your contacts wrote to you by antenna. |
+| `brand_request_channel` | | Demandes par antenne | Antenna requests |
+| | `brand.alias.title` | Alias local | Local alias |
+| | `brand.alias.placeholder` | Nom pour cette personne | Name for this person |
+| | `brand.alias.hint` | Seulement sur ce téléphone. Laisse vide pour garder son pseudo. | Only on this phone. Leave blank to keep their own nickname. |
+
+The notification title is `brand_request_notification_title` on Android and `brand.request.new` on iOS.
+Deleting reuses the text of the conversations (`brand.swipe.delete` on iOS). The `brand.alias.*` keys
+name an antenna-only conversation on iOS; Android uses bitchat's own alias field.

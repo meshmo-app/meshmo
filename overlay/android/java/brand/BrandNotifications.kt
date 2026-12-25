@@ -1,8 +1,13 @@
 package com.bitchat.android.brand
 
+import android.app.NotificationChannel
+import android.app.NotificationManager as SystemNotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -28,6 +33,9 @@ object BrandNotifications {
     /** Older group messages come from a catch-up with the phones around: unread, without a sound. */
     private const val GROUP_MAX_AGE_MS = 5 * 60_000L
 
+    private const val REQUESTS_CHANNEL = "meshmo_requests"
+    private const val REQUESTS_ID = 0x4D52
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var manager: NotificationManager? = null
     private var clearer: Job? = null
@@ -52,6 +60,50 @@ object BrandNotifications {
     /** A private message received by antenna, already stored in [contact]'s conversation. */
     fun antennaMessage(context: Context, contact: String, message: BitchatMessage) =
         show(context, contact, MeshmoLxmf.conversationName(contact), NotificationTextUtils.buildPrivateMessagePreview(message))
+
+    /**
+     * Someone I do not know wrote by antenna. One notification for them all, which neither
+     * says who nor what: that waits for the app to be opened.
+     */
+    fun newRequest(context: Context) {
+        if (BrandDemo.active || !isInBackground()) return
+        runCatching { requestPoster(context.applicationContext) }
+            .onFailure { Log.w(TAG, "Notification not shown: ${it.javaClass.simpleName}") }
+    }
+
+    /** The requests were opened, or none is left. */
+    fun requestsRead(context: Context) {
+        if (BrandDemo.active) return
+        runCatching { NotificationManagerCompat.from(context).cancel(REQUESTS_ID) }
+    }
+
+    @VisibleForTesting
+    internal var requestPoster: (Context) -> Unit = ::postRequest
+
+    private fun postRequest(app: Context) {
+        val system = NotificationManagerCompat.from(app)
+        if (!system.areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            system.createNotificationChannel(
+                NotificationChannel(REQUESTS_CHANNEL, app.getString(R.string.brand_request_channel), SystemNotificationManager.IMPORTANCE_DEFAULT)
+            )
+        }
+        val open = app.packageManager.getLaunchIntentForPackage(app.packageName)?.let {
+            PendingIntent.getActivity(app, REQUESTS_ID, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+        val notification = NotificationCompat.Builder(app, REQUESTS_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(app.getString(R.string.brand_request_notification_title))
+            .setContentText(app.getString(R.string.brand_request_notification_text))
+            .setContentIntent(open)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setAutoCancel(true)
+            // A second stranger updates it without another sound.
+            .setOnlyAlertOnce(true)
+            .build()
+        @Suppress("MissingPermission")
+        system.notify(REQUESTS_ID, notification)
+    }
 
     /** A line of [group], already stored. */
     internal fun groupLine(context: Context, group: MeshmoGroup, line: MeshmoGroupChatLine, nowMs: Long = System.currentTimeMillis()) {

@@ -29,6 +29,7 @@ import com.bitchat.android.ui.theme.BitchatTheme
  * view model's constructor needs one, and it is never started.
  *
  * adb shell am start -n app.meshmo/com.bitchat.android.brand.demo.BrandDemoActivity
+ * With `--ez requests true`, two people outside the contacts have written by antenna.
  */
 class BrandDemoActivity : OrientationAwareActivity() {
     private val script by lazy { BrandDemoScript.build(resources.configuration.locales[0].language) }
@@ -62,6 +63,7 @@ class BrandDemoActivity : OrientationAwareActivity() {
             WorkManager.initialize(applicationContext, Configuration.Builder().build())
         }
         BrandDemoSeeder.seed(chatViewModel, script)
+        if (intent.getBooleanExtra("requests", false)) BrandDemoSeeder.seedRequests(script.requests)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (!chatViewModel.handleBackPressed()) {

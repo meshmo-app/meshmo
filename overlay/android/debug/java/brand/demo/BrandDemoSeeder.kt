@@ -2,6 +2,8 @@ package com.bitchat.android.brand.demo
 
 import com.bitchat.android.brand.BrandDemo
 import com.bitchat.android.brand.MeshmoLxmf
+import com.bitchat.android.brand.MeshmoRequest
+import com.bitchat.android.brand.MeshmoRequests
 import com.bitchat.android.brand.MeshmoRoutes
 import com.bitchat.android.model.BitchatMessage
 import com.bitchat.android.model.DeliveryStatus
@@ -108,6 +110,18 @@ object BrandDemoSeeder {
         }
         events.sortedBy { it.minute }.forEach { it.add() }
     }
+
+    /** Two people outside the contacts who wrote by antenna, one of them heard in the room. */
+    fun seedRequests(requests: List<BrandDemoScript.Request>) = MeshmoRequests.showDemo(
+        requests.map { request ->
+            MeshmoRequest(
+                address = request.address ?: hex(request.name!!, 16),
+                publicKey = hex(request.name ?: request.address!!, 64),
+                name = request.name,
+                messages = listOf(MeshmoRequest.Message("demo-request-${request.minute}", request.text, at(request.minute).time)),
+            )
+        }
+    )
 
     private fun at(minute: Int): Date = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, minute / 60)

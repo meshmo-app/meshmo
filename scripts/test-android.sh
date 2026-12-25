@@ -35,6 +35,7 @@ cd "$SOURCE"
   --tests 'com.bitchat.android.brand.MeshmoAntennaTest' \
   --tests 'com.bitchat.android.brand.MeshmoRoomTest' \
   --tests 'com.bitchat.android.brand.BrandBlockedTest' \
+  --tests 'com.bitchat.android.brand.MeshmoRequestsTest' \
   --tests 'com.bitchat.android.brand.MeshmoGroupProtocolTest' \
   --tests 'com.bitchat.android.brand.MeshmoGroupsTest' \
   --tests 'com.bitchat.android.brand.MeshmoGroupSyncTest' \

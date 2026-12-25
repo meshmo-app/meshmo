@@ -135,6 +135,7 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
         private const val SCANNED_PREFIX = "scanned."
         private const val ROOM_BLOCK_PREFIX = "roomblock."
         private const val ADDRESS_BLOCK_PREFIX = "lxmfblock."
+        private const val REQUEST_PREFIX = "request."
         private const val MAX_RNODE_NAME = 40
         private val bluetoothAddress = Regex("([0-9A-F]{2}:){5}[0-9A-F]{2}")
 
@@ -259,6 +260,18 @@ class MeshmoLxmfStore internal constructor(private val prefs: SharedPreferences)
             added.forEach { (id, value) -> putString(ROUTE_PREFIX + id, value) }
         }.apply()
     }
+
+    /** Message requests by LXMF address, as written by [MeshmoRequests]. */
+    @Synchronized
+    fun requests(): Map<String, String> = stringsUnder(REQUEST_PREFIX)
+
+    /** Stores [changed] and drops [removed], in one write. */
+    @Synchronized
+    fun updateRequests(changed: Map<String, String>, removed: Collection<String>): Boolean =
+        prefs.edit().apply {
+            removed.forEach { remove(REQUEST_PREFIX + it) }
+            changed.forEach { (address, value) -> putString(REQUEST_PREFIX + address, value) }
+        }.commit()
 
     fun clear(): Boolean = prefs.edit().clear().commit()
 }

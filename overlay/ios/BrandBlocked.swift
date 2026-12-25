@@ -37,20 +37,22 @@ enum BrandAntennaBlock {
     }
 
     /// The name to show for the person of an antenna-only conversation: the one kept when
-    /// they were blocked, the one they use in the room, or the conversation header's, unless
-    /// that is bitchat's "unknown".
+    /// they were blocked, the one given here, the one they use in the room, or the conversation
+    /// header's, unless that is bitchat's "unknown" or the start of the address.
     @MainActor
-    static func name(for peerID: PeerID?, header: String?, room: BrandRoom) -> String? {
-        guard let address = address(of: peerID) else { return nil }
+    static func name(for peerID: PeerID?, header: String?, room: BrandRoom,
+                     given: @MainActor (PeerID) -> String? = { BrandMesh.shared.antennaNames[$0] }) -> String? {
+        guard let peerID, let address = address(of: peerID) else { return nil }
         if let key = room.blockedKey(forAddress: address), let name = room.blockedNotes[key]?.name {
             return name
         }
+        if let name = given(peerID) { return name }
         if let message = room.messages.last(where: { !$0.isMine && $0.address.hex == address }),
            let name = noteName(message.nickname) {
             return name
         }
         let header = header?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if header.isEmpty || header == String(localized: "common.unknown") { return nil }
+        if header.isEmpty || [String(localized: "common.unknown"), BrandBlocked.shortKey(address)].contains(header) { return nil }
         return header
     }
 

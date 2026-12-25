@@ -56,6 +56,12 @@ final class BrandMesh: ObservableObject {
     /// Raw events, for tests and diagnostics.
     var observer: (([String: Any]) -> Void)?
 
+    /// Names given here to antenna-only conversations (`lxmf_<address>`).
+    @Published private(set) var antennaNames: [PeerID: String] = [:]
+    /// False until the contacts have been read once: a restored conversation gets its name
+    /// even when no antenna is chosen.
+    private var namesLoaded = false
+
     private(set) var keychain = BrandMeshKeychain()
     /// Exchanged addresses kept in memory only: Noise static key (hex) → address.
     private var heard: [String: BrandMeshContact] = [:]
@@ -85,7 +91,7 @@ final class BrandMesh: ObservableObject {
 
     private init() {
         #if DEBUG
-        // Demo mode (BrandDemo.swift): routes and room blocks stay in memory.
+        // Demo mode (BrandDemo.swift): routes, room blocks, requests and names stay in memory.
         let demo = BrandDemoLaunch.isEnabled
         #else
         let demo = false
@@ -93,6 +99,9 @@ final class BrandMesh: ObservableObject {
         if !demo {
             BrandRoutes.shared.attach(keychain)
             BrandRoom.shared.attach(keychain)
+            // After the blocks, which it leaves out.
+            BrandRequests.shared.attach(keychain)
+            loadNames()
         }
         let runtime = BrandPythonRuntime.shared
         runtime.onEvent = { [weak self] event in self?.handle(event) }
@@ -108,7 +117,10 @@ final class BrandMesh: ObservableObject {
         #if os(iOS)
         for name in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { BrandMesh.shared.retryStart() }
+                MainActor.assumeIsolated {
+                    if !demo { BrandMesh.shared.loadNames() }
+                    BrandMesh.shared.retryStart()
+                }
             }
         }
         #endif
@@ -139,22 +151,139 @@ final class BrandMesh: ObservableObject {
     }
 
     /// Records an address scanned from a QR code or met in the room. An address already
-    /// linked to a Bluetooth contact is reported, never opened silently.
+    /// linked to a Bluetooth contact is reported, never opened silently. A request waiting
+    /// from this address joins the conversation: writing to someone accepts them.
     func openScanned(_ address: BrandLXMFAddress) throws -> Opened {
+        let request = BrandRequests.shared.waiting(address.hex)
+        let peerID = try conversation(for: address, name: request?.name)
+        if let request { join(request, to: peerID) }
+        if BrandAntennaBlock.address(of: peerID) != nil { return .conversation(peerID) }
+        return .linked(name: contactName(peerID))
+    }
+
+    /// Accepts a message request: its address is linked as a scanned one, and its messages
+    /// open the conversation. nil when that did not work; the request then stays.
+    func accept(_ request: BrandRequest) -> PeerID? {
+        guard let chat = chatViewModel else { return nil }
+        let opened: PeerID?
+        if isDemo {
+            opened = BrandLXMFTransport.peerID(contact: BrandLXMFTransport.scannedPrefix + request.address)
+            if let opened { antennaNames[opened] = request.name }
+        } else {
+            do {
+                opened = try request.lxmfAddress.map { try conversation(for: $0, name: request.name) }
+            } catch {
+                SecureLogger.error("Message request not accepted: \(error)", category: .session)
+                return nil
+            }
+        }
+        guard let opened else { return nil }
+        join(request, to: opened)
+        chat.addLocalPrivateSystemMessage(String(localized: "brand.request.accepted", table: "Brand"), to: opened)
+        return opened
+    }
+
+    /// Moves the messages of a request to the conversation of its sender. For a Bluetooth
+    /// contact they arrive as any message; otherwise that conversation is about to open.
+    private func join(_ request: BrandRequest, to peerID: PeerID) {
+        guard let chat = chatViewModel else { return }
+        let antennaOnly = BrandAntennaBlock.address(of: peerID) != nil
+        for message in request.messages where !chat.privateChatsContainMessage(withID: message.id) {
+            if antennaOnly {
+                chat.appendPrivateMessage(transport.message(message.id, text: message.text, date: message.date, from: peerID), to: peerID)
+                BrandRoutes.shared.receivedByAntenna(message.id, peer: peerID)
+            } else {
+                transport.deliver(message.id, text: message.text, date: message.date, from: peerID)
+            }
+        }
+        BrandRequests.shared.remove(request.address)
+    }
+
+    private var isDemo: Bool {
+        #if DEBUG
+        return BrandDemoLaunch.isEnabled
+        #else
+        return false
+        #endif
+    }
+
+    /// The conversation an address leads to, created when it has none.
+    private func conversation(for address: BrandLXMFAddress, name: String?) throws -> PeerID {
         var contacts = try keychain.contacts()
         let all = heard.merging(contacts) { _, stored in stored }
         if let existing = all.first(where: { $0.value.address == address.hex }),
            let peerID = BrandLXMFTransport.peerID(contact: existing.key) {
-            if existing.key.hasPrefix(BrandLXMFTransport.scannedPrefix) { return .conversation(peerID) }
-            return .linked(name: contactName(peerID))
+            return peerID
         }
         let key = BrandLXMFTransport.scannedPrefix + address.hex
-        let entry = BrandMeshContact(address: address.hex, publicKey: address.publicKey.hexEncodedString())
+        let entry = BrandMeshContact(address: address.hex, publicKey: address.publicKey.hexEncodedString(), name: name)
         contacts[key] = entry
         try keychain.saveContacts(contacts)
         publishContacts(contacts)
         remember(entry)
-        return .conversation(PeerID(str: key))
+        return PeerID(str: key)
+    }
+
+    // MARK: Names of antenna-only conversations
+
+    /// The name of an antenna-only conversation, or the start of its address while it has
+    /// none. nil for any other conversation, which bitchat names.
+    func antennaName(_ peerID: PeerID) -> String? {
+        BrandAntennaBlock.address(of: peerID).map { antennaNames[peerID] ?? BrandBlocked.shortKey($0) }
+    }
+
+    /// The sender written on the messages of an antenna-only conversation, nil without a name.
+    /// bitchat joins recent conversations whose sender names are equal: the address keeps two
+    /// people with the same name apart.
+    func antennaSenderName(_ peerID: PeerID) -> String? {
+        guard let address = BrandAntennaBlock.address(of: peerID), let name = antennaNames[peerID] else { return nil }
+        return "\(name) (\(BrandBlocked.shortKey(address)))"
+    }
+
+    /// Names an antenna-only conversation, on this phone only. A blank name goes back to the
+    /// one used in "Plus loin", or to the start of the address.
+    func renameAntennaContact(_ peerID: PeerID, to name: String) {
+        guard let address = BrandAntennaBlock.address(of: peerID) else { return }
+        let typed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(BrandNicknames.maxLength))
+        let kept = typed.isEmpty ? BrandRequests.shared.roomName(of: address) : typed
+        guard !isDemo else {
+            antennaNames[peerID] = kept
+            announceNames()
+            return
+        }
+        do {
+            var contacts = try keychain.contacts()
+            guard contacts[peerID.id] != nil else { return }
+            contacts[peerID.id]?.name = kept
+            try keychain.saveContacts(contacts)
+            publishContacts(contacts)
+        } catch {
+            SecureLogger.error("Contact name not saved: \(error)", category: .session)
+        }
+    }
+
+    private func loadNames() {
+        guard !namesLoaded, !wiped, let contacts = try? keychain.contacts() else { return }
+        publishNames(contacts)
+    }
+
+    private func publishNames(_ stored: [String: BrandMeshContact]) {
+        namesLoaded = true
+        var names: [PeerID: String] = [:]
+        for (contact, entry) in stored where contact.hasPrefix(BrandLXMFTransport.scannedPrefix) {
+            if let peerID = BrandLXMFTransport.peerID(contact: contact), let name = entry.name { names[peerID] = name }
+        }
+        guard names != antennaNames else { return }
+        antennaNames = names
+        announceNames()
+    }
+
+    /// bitchat's list of conversations and its header read the names again. Later: this can run
+    /// while the shared instance is still being made.
+    private func announceNames() {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: Notification.Name("peerStatusUpdated"), object: nil)
+        }
     }
 
     /// The Reticulum public key kept for an antenna-only conversation (`lxmf_<address>`), when
@@ -287,6 +416,10 @@ final class BrandMesh: ObservableObject {
             SecureLogger.error("LXMF address not saved: \(error)", category: .session)
             return false
         }
+        // They had written before we knew the address was theirs.
+        if let request = BrandRequests.shared.waiting(entry.address) {
+            join(request, to: PeerID(hexData: exchange.remoteStaticKey))
+        }
         remember(entry, proof: [
             "signature": exchange.signature.hexEncodedString(),
             "sender": exchange.remoteStaticKey.hexEncodedString(),
@@ -338,6 +471,7 @@ final class BrandMesh: ObservableObject {
 
     private func publishContacts(_ stored: [String: BrandMeshContact]) {
         transport.setContacts(heard.merging(stored) { _, kept in kept }.mapValues(\.address))
+        publishNames(stored)
     }
 
     /// Favorites and contacts with a private conversation keep their exchanged address.
@@ -383,6 +517,8 @@ final class BrandMesh: ObservableObject {
         BrandRelay.shared.wipe()
         BrandRoutes.shared.forget()
         BrandRoom.shared.forget()
+        BrandRequests.shared.forget()
+        antennaNames = [:]
         antenna.forget()
         keychain.destroy()
         heard.removeAll()
@@ -438,7 +574,10 @@ final class BrandMesh: ObservableObject {
             radioStats = BrandRadioStats(battery: BrandAntennaRules.battery((event["battery"] as? NSNumber)?.intValue ?? -1),
                                          airtime: BrandAntennaRules.airtime((event["airtime"] as? NSNumber)?.doubleValue ?? -1))
         case "room_packet":
-            if let data = (event["data"] as? String).flatMap({ Data(hexString: $0) }) { BrandRoom.shared.receive(data) }
+            if let data = (event["data"] as? String).flatMap({ Data(hexString: $0) }), BrandRoom.shared.receive(data),
+               let author = BrandRoom.shared.messages.last?.address.hex {
+                BrandRequests.shared.heard(author)
+            }
         case "tunnel_out":
             if let direction = event["kind"] as? String, let peer = event["peer"] as? String,
                let packet = (event["data"] as? String).flatMap({ Data(hexString: $0) }) {

@@ -245,7 +245,7 @@ object MeshmoLxmf {
             if (BuildConfig.DEBUG && options.debugTcpPort != null) json.put("debug_tcp_port", options.debugTcpPort)
             if (radioLink != null) json.put("rnode", JSONObject(MeshmoRadioProfile.asConfig()))
             val module = Python.getInstance().getModule("meshmo_lxmf")
-            instance = module.callAttr("Peer", dir.path, key, json.toString(), Callback(), radioLink)
+            instance = module.callAttr("Peer", dir.path, key, json.toString(), Callback(app), radioLink)
             if (key == null) {
                 val created = instance.callAttr("identity_key").toJava(ByteArray::class.java)
                 // A panic wipe may have run meanwhile: no identity is stored after it.
@@ -484,6 +484,7 @@ object MeshmoLxmf {
         }
         val bound = runCatching { links(context).bindExchange(contact, checked, keep, exchange.address.publicKey) }.getOrDefault(MeshmoLxmfLinks.Bound.REFUSED)
         if (bound == MeshmoLxmfLinks.Bound.REFUSED) Log.w(TAG, "LXMF address not linked: rejected by the link rules")
+        else joinRequest(context, checked, contact)
         done(true)
     }
 
@@ -505,10 +506,11 @@ object MeshmoLxmf {
     /**
      * Address read from a QR code or taken from a room message. Opens its own LXMF-only
      * conversation, linked now if needed. An address already linked to a Bluetooth contact
-     * gives [Scan.LinkedTo]: the person is told, never redirected in silence. Blocking: call
-     * off the main thread.
+     * gives [Scan.LinkedTo]: the person is told, never redirected in silence. What the address
+     * already sent as a request joins the conversation, unless [joinRequest] is false: the
+     * caller then moves it. Blocking: call off the main thread.
      */
-    fun acceptScanned(context: Context, address: MeshmoLxmfAddress): Scan {
+    fun acceptScanned(context: Context, address: MeshmoLxmfAddress, joinRequest: Boolean = true): Scan {
         if (!MeshmoLxmfAddressCodec.matches(address) || address.hex == _address.value) return Scan.Refused
         val keys = store(context)
         val book = links(context)
@@ -525,12 +527,23 @@ object MeshmoLxmf {
             runCatching { peer?.callAttr("accept_exchange", address.destinationHash, address.publicKey) }
                 .onFailure { Log.w(TAG, "Scanned address not remembered", it) }
         }
+        if (joinRequest) joinRequest(context, address.hex, conversation)
         return Scan.Open(conversation)
     }
 
-    /** Name to show for a conversation in [Scan.LinkedTo]. */
+    /** [address] is linked to [contact] now: a request waiting from it goes to that conversation. Blocking. */
+    private fun joinRequest(context: Context, address: String, contact: String) {
+        val request = runCatching { MeshmoRequests.take(store(context), address) }
+            .onFailure { Log.w(TAG, "Request not joined", it) }.getOrNull() ?: return
+        if (MeshmoLxmfLinkRules.isLxmfOnlyContact(contact) && BrandAliases.nameOf(contact) == null) {
+            BrandAliases.set(context, contact, MeshmoRequestRules.conversationName(request))
+        }
+        request.messages.forEach { deliverIncoming(Incoming(contact, it.id, it.text, it.timeMs)) }
+    }
+
+    /** Name to show for a conversation, as in [Scan.LinkedTo]. */
     fun conversationName(contact: String): String =
-        runCatching { ContactDirectory.resolve(contact).displayName }.getOrNull()?.takeIf { it.isNotBlank() }
+        BrandAliases.nameOf(contact) ?: runCatching { ContactDirectory.resolve(contact).displayName }.getOrNull()?.takeIf { it.isNotBlank() }
             ?: ContactIdentityResolver.fingerprintFromContactConversationId(contact)?.take(8)
             ?: contact.removePrefix(MeshmoLxmfLinkRules.LXMF_CONTACT_PREFIX).take(8)
 
@@ -639,6 +652,7 @@ object MeshmoLxmf {
         if (!keys.blockAddress(address)) return false
         blockedAddresses.update(known) { it + address }
         _blockGeneration.update { it + 1 }
+        runCatching { MeshmoRequests.take(keys, address) }.onFailure { Log.w(TAG, "Request not removed", it) }
         return true
     }
 
@@ -737,6 +751,7 @@ object MeshmoLxmf {
         blockedAddresses.clear()
         _blockGeneration.update { it + 1 }
         MeshmoRoomChat.forget()
+        MeshmoRequests.forget()
         // First pass now, in case the stop below never returns.
         eraseStorage(app)
         val stopped = withTimeoutOrNull(WIPE_TIMEOUT_MS) {
@@ -745,7 +760,9 @@ object MeshmoLxmf {
             while (!done.isDone) kotlinx.coroutines.delay(50)
         } != null
         if (!stopped) Log.e(TAG, "LXMF did not stop within the wipe timeout")
-        // Second pass: the router and Reticulum persist their state while they stop.
+        // Second pass: the router and Reticulum persist their state while they stop, and a
+        // message may have come as a request until then.
+        MeshmoRequests.forget()
         val erased = eraseStorage(app)
         _antenna.value = null
         _restartNeeded.value = false
@@ -784,20 +801,31 @@ object MeshmoLxmf {
 
     /** Called from Python threads. Method names are part of the meshmo_lxmf.py contract. */
     @Keep
-    class Callback {
+    class Callback(private val app: Context) {
         @Keep fun pending(id: String): Boolean = MeshmoLxmf.pending.containsKey(id)
 
         @Keep fun delivery(id: String, delivered: Boolean) = reportDelivery(id, delivered)
 
-        @Keep fun received(source: String, id: String, text: String, time: Long) {
+        /** [publicKey]: the sender's, as 128 hex digits. */
+        @Keep fun received(source: String, id: String, text: String, time: Long, publicKey: String) {
             // Blocked addresses stop here, and nothing is shown while the list cannot be read.
             if (isAddressBlocked(source)) return
-            // Only linked addresses reach a conversation; anything else is dropped.
             val book = links ?: return
-            val contact = book.contact(source) ?: return
+            // Only linked addresses reach a conversation; anyone else asks first.
+            val contact = book.contact(source) ?: return requested(book, source, id, text, time, publicKey)
             // A private conversation exists now: an address kept in memory may be stored.
             runCatching { book.persist(contact) }
             deliverIncoming(Incoming(contact, id, text, time))
+        }
+
+        /** Accepting needs the key behind the address: without it, or with another one, nothing is kept. */
+        private fun requested(book: MeshmoLxmfLinks, source: String, id: String, text: String, time: Long, publicKey: String) {
+            if (!MeshmoRoomRules.isPublicKey(publicKey) || roomAuthorAddress(publicKey) != source) return
+            val isNew = runCatching { MeshmoRequests.received(store(app), source, publicKey, MeshmoRequest.Message(id, text, time)) }
+                .onFailure { Log.e(TAG, "Request not kept", it) }.getOrDefault(false)
+            // The address may have been linked meanwhile.
+            val contact = book.contact(source)
+            if (contact != null) joinRequest(app, source, contact) else if (isNew) BrandNotifications.newRequest(app)
         }
 
         /**

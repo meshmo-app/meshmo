@@ -210,9 +210,10 @@ class BrandBlockedPeople(
                         ?.let { FavoritesPersistenceService.shared.getFavoriteStatus(it)?.peerNickname }
             },
             contactName = { address ->
-                MeshmoLxmf.links(context).contact(address)
-                    ?.takeIf { ContactIdentityResolver.isContactConversationId(it) }
-                    ?.let { ContactDirectory.resolve(it).displayName }
+                val contact = MeshmoLxmf.links(context).contact(address)
+                contact?.let(BrandAliases::nameOf)
+                    ?: contact?.takeIf { ContactIdentityResolver.isContactConversationId(it) }
+                        ?.let { ContactDirectory.resolve(it).displayName }
             },
         )
 

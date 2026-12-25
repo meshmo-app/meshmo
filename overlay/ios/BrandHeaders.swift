@@ -68,7 +68,8 @@ struct BrandRoomTitle: View {
 }
 
 /// Center of the private conversation header: the person's note, name and connection state.
-/// Tapping it opens the fingerprint screen, as the upstream info button did.
+/// Tapping it opens the fingerprint screen, as the upstream info button did, or the name of an
+/// antenna-only contact, who has no fingerprint.
 struct BrandConversationTitle: View {
     let headerState: PrivateConversationHeaderState
     let onTap: () -> Void
@@ -76,6 +77,7 @@ struct BrandConversationTitle: View {
     @ObservedObject private var routes = BrandRoutes.shared
     @ObservedObject private var room = BrandRoom.shared
     @State private var showGroup = false
+    @State private var showAntennaContact = false
 
     /// The latest exchange of this conversation went by antenna (LXMF is end-to-end encrypted).
     private var byAntenna: Bool {
@@ -105,7 +107,15 @@ struct BrandConversationTitle: View {
 
     var body: some View {
         // A group has no fingerprint screen: its title opens the members, invitations and leaving.
-        Button(action: { if headerState.isGroupConversation { showGroup = true } else { onTap() } }) {
+        Button(action: {
+            if headerState.isGroupConversation {
+                showGroup = true
+            } else if BrandAntennaBlock.address(of: headerState.conversationPeerID) != nil {
+                showAntennaContact = true
+            } else {
+                onTap()
+            }
+        }) {
             HStack(spacing: 10) {
                 BrandNoteView(name: headerState.displayName, size: 38)
                 VStack(alignment: .leading, spacing: 1) {
@@ -143,6 +153,69 @@ struct BrandConversationTitle: View {
         .accessibilityAddTraits(.isHeader)
         .sheet(isPresented: $showGroup) {
             BrandGroupSheet(group: headerState.conversationPeerID, name: headerState.displayName)
+                .brandOffForest()
+        }
+        .sheet(isPresented: $showAntennaContact) {
+            BrandAntennaContactSheet(peerID: headerState.conversationPeerID, name: headerState.displayName)
+                .brandOffForest()
+        }
+    }
+}
+
+/// The person of an antenna-only conversation: their address and the name given to them here.
+private struct BrandAntennaContactSheet: View {
+    let peerID: PeerID
+    let name: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var alias = ""
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 14) {
+                    BrandNoteView(name: name, size: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("brand.dm.status_antenna", tableName: "Brand")
+                            .font(.brand(size: 15))
+                            .foregroundColor(BrandColor.text)
+                        if let address = BrandAntennaBlock.address(of: peerID) {
+                            Text(verbatim: String.brandFormat("brand.request.address", BrandBlocked.shortKey(address)))
+                                .font(.brand(size: 14))
+                                .foregroundColor(BrandColor.muted)
+                        }
+                    }
+                }
+                .padding(.bottom, 14)
+                Text("brand.alias.title", tableName: "Brand")
+                    .font(.brand(size: 14, weight: .bold))
+                    .foregroundColor(BrandColor.muted)
+                TextField(String(localized: "brand.alias.placeholder", table: "Brand"), text: $alias)
+                    .font(.brand(size: 16))
+                    .foregroundColor(BrandColor.text)
+                    .submitLabel(.done)
+                    .onSubmit { dismiss() }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 48)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(BrandColor.card))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(BrandColor.line, lineWidth: 1))
+                    .onChange(of: alias) { value in
+                        if value.count > BrandNicknames.maxLength { alias = String(value.prefix(BrandNicknames.maxLength)) }
+                    }
+                Text("brand.alias.hint", tableName: "Brand")
+                    .font(.brand(size: 14))
+                    .foregroundColor(BrandColor.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            BrandSettingsBand(verbatim: name, onClose: { dismiss() })
+        }
+        .background(BrandColor.page.ignoresSafeArea())
+        .onAppear { alias = BrandMesh.shared.antennaNames[peerID] ?? "" }
+        // Saved however the sheet closes, unless nothing was typed.
+        .onDisappear {
+            if alias != BrandMesh.shared.antennaNames[peerID] ?? "" { BrandMesh.shared.renameAntennaContact(peerID, to: alias) }
         }
     }
 }

@@ -40,6 +40,14 @@ class BrandDemoScriptTest {
     }
 
     @Test
+    fun oneRequestHasANameAndTheOtherOnlyAnAddress() {
+        for (script in listOf(french, english)) {
+            assertEquals(listOf("Camille", null), script.requests.map { it.name })
+            assertTrue(Regex("[0-9a-f]{32}").matches(script.requests.last().address!!))
+        }
+    }
+
+    @Test
     fun messagesComeInTimeOrderBeforeNoon() {
         for (script in listOf(french, english)) {
             val lists = script.conversations.map { it.lines } + listOf(script.aroundMe, script.fartherAway)

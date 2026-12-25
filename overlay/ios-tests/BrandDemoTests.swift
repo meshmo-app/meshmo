@@ -13,6 +13,8 @@ final class BrandDemoTests: XCTestCase {
         XCTAssertEqual(BrandDemoLaunch.parse(["app", "-MeshmoDemo", "NO"]), .init())
         XCTAssertEqual(BrandDemoLaunch.parse(["app", "-MeshmoDemoScreen", "4"]), .init(), "A screen alone does nothing")
         XCTAssertEqual(BrandDemoLaunch.parse(["app", "-MeshmoDemo", "YES"]), .init(enabled: true))
+        XCTAssertEqual(BrandDemoLaunch.parse(["app", "-MeshmoDemo", "YES", "-MeshmoDemoRequests", "YES"]), .init(enabled: true, requests: true))
+        XCTAssertEqual(BrandDemoLaunch.parse(["app", "-MeshmoDemoRequests", "YES"]), .init(), "Requests alone do nothing")
         XCTAssertEqual(BrandDemoLaunch.parse(["app", "-MeshmoDemo", "YES", "-MeshmoDemoScreen", "4"]),
                        .init(enabled: true, screen: .antenna))
         XCTAssertEqual(BrandDemoLaunch.parse(["app", "-MeshmoDemo", "true", "-MeshmoDemoScreen", "9"]),

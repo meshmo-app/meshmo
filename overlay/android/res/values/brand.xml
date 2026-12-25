@@ -393,6 +393,33 @@
     <string name="brand_antenna_chat_blocked">Blocked</string>
     <string name="brand_antenna_chat_blocked_bar">You blocked %1$s. You no longer receive their messages.</string>
 
+    <!-- Messages by antenna from people not in my contacts (brand/BrandRequests.kt). -->
+    <string name="brand_requests_title">Requests</string>
+    <string name="brand_requests_subtitle">People who are not in your contacts</string>
+    <plurals name="brand_requests_and_others">
+        <item quantity="one">%1$s and %2$d other person</item>
+        <item quantity="other">%1$s and %2$d other people</item>
+    </plurals>
+    <plurals name="brand_requests_unknown">
+        <item quantity="one">Unknown person</item>
+        <item quantity="other">%1$d unknown people</item>
+    </plurals>
+    <string name="brand_requests_note">They see that their message arrived, not whether you read it.</string>
+    <string name="brand_request_unknown">Unknown person</string>
+    <string name="brand_request_spoke">Spoke in “Farther away”</string>
+    <string name="brand_request_address">Address %1$s</string>
+    <string name="brand_request_new">New request</string>
+    <string name="brand_request_wants">%1$s wants to write to you</string>
+    <string name="brand_request_wants_unknown">An unknown person wants to write to you</string>
+    <string name="brand_request_about">This person spoke in “Farther away” under this nickname. They are not in your contacts.</string>
+    <string name="brand_request_about_unknown">This person is not in your contacts, and Meshmo does not know their nickname.</string>
+    <string name="brand_request_accept">Accept</string>
+    <string name="brand_request_block">Block</string>
+    <string name="brand_request_accepted">Request accepted</string>
+    <string name="brand_request_channel">Antenna requests</string>
+    <string name="brand_request_notification_title">New request</string>
+    <string name="brand_request_notification_text">Someone who is not in your contacts wrote to you by antenna.</string>
+
     <!-- Private groups (brand/BrandGroups.kt), same wording as the iPhone screens. -->
     <string name="brand_group_new">New group</string>
     <string name="brand_group_tag">Group · %1$d</string>

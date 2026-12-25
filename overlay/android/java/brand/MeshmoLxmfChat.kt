@@ -52,7 +52,7 @@ object MeshmoLxmfChat {
             }
         }
         MeshmoLxmf.setReceiver(receiver(scope, storing) { incoming ->
-            val message = messageOf(incoming, nickname(incoming.contact))
+            val message = messageOf(incoming, nickname(incoming.contact) ?: BrandAliases.nameOf(incoming.contact))
             val first = privateChatManager.handleIncomingPrivateMessageDurably(
                 message,
                 state.getSelectedPrivateChatPeerValue() == incoming.contact,
@@ -85,6 +85,9 @@ object MeshmoLxmfChat {
 
     private fun startTransports(app: Context) {
         MeshmoRoutes.attach { MeshmoLxmf.store(app) }
+        MeshmoRequests.attach { MeshmoLxmf.store(app) }
+        // Antenna conversations take their name from it, notifications included.
+        BrandAliases.load(app)
         MeshmoLxmf.loadAntenna(app)
         MeshmoLxmf.startIfConfigured(app)
         MeshmoLxmfExchange.start()

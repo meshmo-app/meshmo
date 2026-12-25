@@ -149,16 +149,23 @@ class ReceivedMessage(unittest.TestCase):
         for sent in (float("nan"), float("inf"), float("-inf"), -1, 0, None, "x", b"\x01", [], 10 ** 400):
             self.assertEqual(ios.received_timestamp(sent, now), now, sent)
 
-    def received(self, message):
+    def received(self, message, identity=SimpleNamespace(get_public_key=lambda: VECTOR_PUBLIC_KEY)):
         events = []
         node = SimpleNamespace(bridge=SimpleNamespace(emit=lambda event, **values: events.append({"event": event, **values})))
-        ios.Node._received(node, message)
+        with mock.patch.object(RNS.Identity, "recall", return_value=identity) as recall:
+            ios.Node._received(node, message)
+        if events:
+            recall.assert_called_once_with(message.source_hash)
         return events
 
     def test_received_event(self):
         events = self.received(self.message(ios.wire_fields(MESSAGE_ID)))
         self.assertEqual(events, [{"event": "received", "source": VECTOR_ADDRESS.hex(), "message_id": MESSAGE_ID,
-                                   "text": "hello", "timestamp": 1_700_000_000.5}])
+                                   "text": "hello", "timestamp": 1_700_000_000.5, "public_key": VECTOR_PUBLIC_KEY.hex()}])
+
+    def test_received_event_without_the_sender_key(self):
+        event, = self.received(self.message({}), identity=None)
+        self.assertEqual(event["public_key"], "")
 
     def test_received_event_is_always_valid_json(self):
         before = time.time()
