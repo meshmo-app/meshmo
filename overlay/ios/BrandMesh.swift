@@ -64,6 +64,7 @@ final class BrandMesh: ObservableObject {
     private var pythonReady = false
     /// Set by the panic wipe: nothing starts again before the next launch.
     private(set) var wiped = false
+    private(set) var canRetryRelay = false
     /// The Keychain or the storage could not be read, as before the first unlock after a
     /// restart of the phone: the next time the app comes forward tries again.
     private var retriesStart = false
@@ -106,6 +107,9 @@ final class BrandMesh: ObservableObject {
         }
         transport.onTraffic = { [weak self] peerID in self?.keep(peerID) }
         #if os(iOS)
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { BrandRelay.shared.cancelRetry() }
+        }
         for name in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { BrandMesh.shared.retryStart() }
@@ -124,7 +128,9 @@ final class BrandMesh: ObservableObject {
     /// Links the chosen antenna, starting the runtime on first use.
     func link(_ antennaID: UUID, name: String) {
         guard !wiped else { return }
+        BrandRelay.shared.cancelRetry()
         antenna.remember(name: name)
+        if canRetryRelay { status = .stopped }
         if status == .stopped { start() }
         searchingSince = Date()
         antenna.connect(antennaID)
@@ -133,6 +139,7 @@ final class BrandMesh: ObservableObject {
 
     /// Forgets the antenna only: conversations, contacts and the identity stay.
     func forgetAntenna() {
+        BrandRelay.shared.cancelRetry()
         antenna.forget()
         BrandPythonRuntime.shared.send(["cmd": "radio", "connected": false])
         objectWillChange.send()
@@ -186,9 +193,18 @@ final class BrandMesh: ObservableObject {
     }
     #endif
 
+    /// Only a failure before Python starts can be retried in this process.
+    func startForRelay() {
+        guard !wiped, status == .stopped || canRetryRelay else { return }
+        if canRetryRelay { status = .stopped }
+        start(keychain: keychain, forRelay: true)
+    }
+
     /// Loads the identity (created on first use), then starts Python and the antenna link.
-    func start(keychain: BrandMeshKeychain = BrandMeshKeychain(), radio: [String: Any] = [:]) {
+    func start(keychain: BrandMeshKeychain = BrandMeshKeychain(), radio: [String: Any] = [:], forRelay: Bool = false) {
         guard status == .stopped, !wiped else { return }
+        if !forRelay { BrandRelay.shared.cancelRetry() }
+        canRetryRelay = false
         self.keychain = keychain
         let identity: Data
         let contacts: [String: BrandMeshContact]
@@ -199,7 +215,9 @@ final class BrandMesh: ObservableObject {
             storage = try Self.storageDirectory()
         } catch {
             status = .failed("Keychain or storage unavailable: \(error)")
-            retriesStart = true
+            // The relay owns its timer. Foreground notifications must not add another attempt.
+            retriesStart = !forRelay
+            canRetryRelay = forRelay
             SecureLogger.error("LXMF not started: \(error)", category: .session)
             return
         }

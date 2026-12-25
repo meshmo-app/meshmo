@@ -356,3 +356,5 @@
 "brand.blocked.block_named" = "Block %1$@";
 "brand.blocked.block_hint" = "You will no longer see their messages, by antenna or in the Farther away room.";
 "brand.blocked.composer" = "You blocked %1$@. You no longer receive their messages.";
+
+"brand.antenna.retry_relay" = "Retry nearby antenna";

@@ -99,6 +99,39 @@ enum BrandRelayRules {
     }
 }
 
+/// Only runtime success or a full reset ends the outage. Expiring an offer cancels its ticket.
+struct BrandRelayAttempts {
+    struct Ticket: Equatable {
+        let peer: PeerID
+        let first: Bool
+        let id = UUID()
+    }
+
+    static let delaySeconds = 10
+    private var attempted = Set<PeerID>()
+    private var current: Ticket?
+
+    mutating func select(_ peer: PeerID, manual: Bool = false) -> Ticket? {
+        guard manual || !attempted.contains(peer) else { return nil }
+        if manual { attempted.insert(peer) }
+        current = Ticket(peer: peer, first: !manual)
+        return current
+    }
+
+    func valid(_ ticket: Ticket, target: PeerID?) -> Bool {
+        current == ticket && ticket.peer == target
+    }
+
+    mutating func failed(_ ticket: Ticket) -> Ticket? {
+        guard current == ticket, ticket.first else { return nil }
+        attempted.insert(ticket.peer)
+        current = Ticket(peer: ticket.peer, first: false)
+        return current
+    }
+
+    mutating func cancel() { current = nil }
+}
+
 /// Antenna sharing over the BitChat Bluetooth mesh (docs/ANTENNA-RELAY.md).
 ///
 /// With its antenna on line and sharing on, a phone offers it to the Meshmo phones it has a
@@ -134,6 +167,8 @@ final class BrandRelay: ObservableObject {
     /// What Python was last told, re-sent when it (re)starts.
     private var lending = false
     private var uplink: PeerID?
+    private var attempts = BrandRelayAttempts()
+    private var retry: Task<Void, Never>?
 
     private init() {
         sharing = UserDefaults.standard.object(forKey: Self.sharingKey) as? Bool ?? true
@@ -214,6 +249,8 @@ final class BrandRelay: ObservableObject {
 
     /// Called by BrandMesh when Python is ready: it knows nothing of the previous state.
     func runtimeReady() {
+        cancelRetry()
+        attempts = BrandRelayAttempts()
         BrandPythonRuntime.shared.send(["cmd": "share", "enabled": lending])
         BrandPythonRuntime.shared.send(["cmd": "uplink", "peer": uplink?.id ?? NSNull()])
     }
@@ -232,6 +269,8 @@ final class BrandRelay: ObservableObject {
 
     /// Panic wipe: forget everything, lend nothing, use nothing.
     func wipe() {
+        cancelRetry()
+        attempts = BrandRelayAttempts()
         offers.removeAll()
         handshakesAsked.removeAll()
         lending = false
@@ -267,6 +306,38 @@ final class BrandRelay: ObservableObject {
         }
     }
 
+    func cancelRetry() {
+        retry?.cancel()
+        retry = nil
+        attempts.cancel()
+    }
+
+    private func target() -> PeerID? {
+        let mesh = BrandMesh.shared
+        guard !mesh.wiped, !mesh.isRadioOnline, let uplink, !isBlocked(uplink),
+              BrandRelayRules.best(Array(offers.values), current: uplink, now: Date())?.peerID == uplink
+        else { return nil }
+        return uplink
+    }
+
+    func retryManually(_ peer: PeerID) {
+        guard target() == peer, BrandMesh.shared.canRetryRelay else { return }
+        cancelRetry()
+        if let ticket = attempts.select(peer, manual: true) { start(ticket) }
+    }
+
+    private func start(_ ticket: BrandRelayAttempts.Ticket) {
+        let mesh = BrandMesh.shared
+        guard attempts.valid(ticket, target: target()), mesh.status == .stopped || mesh.canRetryRelay else { return }
+        mesh.startForRelay()
+        guard mesh.canRetryRelay, let next = attempts.failed(ticket) else { return }
+        retry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(BrandRelayAttempts.delaySeconds)) }
+            catch { return }
+            self?.start(next)
+        }
+    }
+
     /// Picks the antenna phone to use, if any, and tells Python.
     private func choose() {
         let mesh = BrandMesh.shared
@@ -275,11 +346,12 @@ final class BrandRelay: ObservableObject {
         let chosen = best.map { Nearby(peerID: $0.peerID, hops: $0.hops) }
         if chosen != nearby { nearby = chosen }
         guard best?.peerID != uplink else { return }
+        cancelRetry()
         uplink = best?.peerID
-        if best != nil, mesh.status == .stopped {
+        if let peer = uplink, mesh.status == .stopped || mesh.canRetryRelay {
             // Reticulum starts the first time a nearby antenna is found; runtimeReady() then
             // hands it the antenna phone.
-            mesh.start()
+            if target() == peer, let ticket = attempts.select(peer) { start(ticket) }
             return
         }
         BrandPythonRuntime.shared.send(["cmd": "uplink", "peer": uplink?.id ?? NSNull()])

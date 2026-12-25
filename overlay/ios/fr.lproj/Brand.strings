@@ -356,3 +356,5 @@
 "brand.blocked.block_named" = "Bloquer %1$@";
 "brand.blocked.block_hint" = "Tu ne verras plus ses messages, ni par antenne ni dans le salon Plus loin.";
 "brand.blocked.composer" = "Tu as bloqué %1$@. Tu ne reçois plus ses messages.";
+
+"brand.antenna.retry_relay" = "Réessayer avec l’antenne à proximité";

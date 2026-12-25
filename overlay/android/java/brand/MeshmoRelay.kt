@@ -91,6 +91,32 @@ object MeshmoRelayRules {
     }
 }
 
+/** Access under the relay lock. Losing an offer invalidates the ticket, never the outage. */
+internal class RelayAttempts {
+    class Ticket(val peer: String, val first: Boolean)
+    private val attempted = mutableSetOf<String>()
+    private var current: Ticket? = null
+
+    fun select(peer: String, manual: Boolean = false): Ticket? {
+        if (!manual && peer in attempted) return null
+        if (manual) attempted.add(peer)
+        return Ticket(peer, !manual).also { current = it }
+    }
+
+    fun valid(ticket: Ticket, target: String?) = current === ticket && ticket.peer == target
+
+    fun failed(ticket: Ticket): Ticket? {
+        if (current !== ticket || !ticket.first) return null
+        attempted.add(ticket.peer)
+        return Ticket(ticket.peer, false).also { current = it }
+    }
+
+    fun cancel() { current = null }
+    fun reset() { cancel(); attempted.clear() }
+
+    companion object { const val DELAY_MS = 10_000L }
+}
+
 /**
  * Antenna sharing over the BitChat Bluetooth mesh (docs/ANTENNA-RELAY.md).
  *
@@ -139,6 +165,8 @@ object MeshmoRelay {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Any()
+    private val attempts = RelayAttempts()
+    private var retry: Job? = null
     private var poller: Job? = null
     private var radioWatcher: Job? = null
     private var app: Context? = null
@@ -223,7 +251,11 @@ object MeshmoRelay {
 
     /** Called by MeshmoLxmf once Python runs: it knows nothing of the previous state. */
     fun runtimeReady() {
-        val (lend, peer) = synchronized(lock) { lending to uplink }
+        val (lend, peer) = synchronized(lock) {
+            cancelRetryLocked()
+            attempts.reset()
+            lending to uplink
+        }
         MeshmoLxmf.setSharing(lend)
         MeshmoLxmf.setUplink(peer)
     }
@@ -244,6 +276,8 @@ object MeshmoRelay {
     fun wipe() {
         wiped = true
         synchronized(lock) {
+            cancelRetryLocked()
+            attempts.reset()
             offers.clear()
             handshakesAsked.clear()
             lending = false
@@ -285,6 +319,47 @@ object MeshmoRelay {
         }
     }
 
+    private fun cancelRetryLocked() {
+        retry?.cancel()
+        retry = null
+        attempts.cancel()
+    }
+
+    fun cancelRetry() = synchronized(lock) { cancelRetryLocked() }
+
+    fun retryManually(peer: String) = requestStart(peer, manual = true)
+
+    private fun target(): String? {
+        if (wiped || MeshmoLxmf.radio.value == MeshmoLxmf.Radio.ONLINE) return null
+        return MeshmoRelayRules.best(offers.values, uplink, System.currentTimeMillis())
+            ?.peerID?.takeIf { it == uplink && !isBlocked(it) }
+    }
+
+    private fun requestStart(peer: String, manual: Boolean) = synchronized(lock) {
+        val context = app ?: return@synchronized
+        if (target() != peer) return@synchronized
+        if (manual) {
+            if (MeshmoLxmf.engine.value != MeshmoLxmf.Engine.FAILED) return@synchronized
+            cancelRetryLocked()
+        }
+        attempts.select(peer, manual)?.let { enqueue(context, it) }
+    }
+
+    // Recheck on the serial worker, even if a timer has already enqueued the attempt.
+    private fun enqueue(context: Context, ticket: RelayAttempts.Ticket) {
+        MeshmoLxmf.startForRelay(context, allowed = {
+            synchronized(lock) { attempts.valid(ticket, target()) }
+        }, failed = {
+            synchronized(lock) {
+                val next = attempts.failed(ticket) ?: return@synchronized
+                retry = scope.launch {
+                    delay(RelayAttempts.DELAY_MS)
+                    enqueue(context, next)
+                }
+            }
+        })
+    }
+
     /** Picks the antenna phone to use, if any, and tells Python. */
     private fun choose() {
         val ownOnline = MeshmoLxmf.radio.value == MeshmoLxmf.Radio.ONLINE
@@ -292,6 +367,7 @@ object MeshmoRelay {
             val best = if (ownOnline || wiped) null
                 else MeshmoRelayRules.best(offers.values, uplink, System.currentTimeMillis())
             val changed = best?.peerID != uplink
+            if (changed) cancelRetryLocked()
             uplink = best?.peerID
             best to changed
         }
@@ -303,7 +379,7 @@ object MeshmoRelay {
             (MeshmoLxmf.engine.value == MeshmoLxmf.Engine.STOPPED || MeshmoLxmf.engine.value == MeshmoLxmf.Engine.FAILED)) {
             // Reticulum starts the first time a nearby antenna is found; runtimeReady() then
             // hands it the antenna phone.
-            MeshmoLxmf.startForRelay(context)
+            requestStart(best.peerID, manual = false)
             return
         }
         MeshmoLxmf.setUplink(best?.peerID)

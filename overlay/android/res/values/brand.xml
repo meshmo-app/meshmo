@@ -426,4 +426,5 @@
     <string name="brand_group_error_already_member">%1$s is already in the group.</string>
     <string name="brand_group_error_full">The group is full (16 people).</string>
     <string name="brand_group_error_invite">The invitation for %1$s could not be prepared.</string>
+    <string name="brand_antenna_retry_relay">Retry nearby antenna</string>
 </resources>

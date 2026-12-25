@@ -16,6 +16,59 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class MeshmoLxmfExchangeTest {
+    @Test fun oneRetryPerOutage() {
+        for (ready in listOf(8_000L, 11_000L, 86_400_000L)) {
+            val attempts = RelayAttempts()
+            val first = requireNotNull(attempts.select("a"))
+            val retry = requireNotNull(attempts.failed(first))
+            assertNull(attempts.failed(first))
+            assertEquals(10_000L, RelayAttempts.DELAY_MS)
+            repeat(10) { assertNull(attempts.select("a")) }
+            assertTrue(attempts.valid(retry, "a"))
+            if (RelayAttempts.DELAY_MS >= ready) {
+                attempts.reset()
+                assertFalse(attempts.valid(retry, "a"))
+                assertTrue(attempts.select("a")!!.first)
+            } else {
+                assertNull(attempts.failed(retry))
+                repeat(100) {
+                    attempts.cancel()
+                    assertNull(attempts.select("a"))
+                }
+                val manual = requireNotNull(attempts.select("a", manual = true))
+                assertNull(attempts.failed(manual))
+            }
+        }
+    }
+
+    @Test fun manualFirstAndCancelledSelection() {
+        val attempts = RelayAttempts()
+        val manual = requireNotNull(attempts.select("a", manual = true))
+        assertFalse(manual.first)
+        assertNull(attempts.failed(manual))
+        assertNull(attempts.select("a"))
+
+        attempts.reset()
+        val pending = requireNotNull(attempts.select("a"))
+        attempts.cancel()
+        assertFalse(attempts.valid(pending, "a"))
+        assertNull(attempts.failed(pending))
+        assertTrue(attempts.select("a")!!.first)
+    }
+
+    @Test fun staleRelayWorkCannotStart() {
+        val attempts = RelayAttempts()
+        val retry = requireNotNull(attempts.failed(attempts.select("a")!!))
+        assertFalse(attempts.valid(retry, null))
+        assertFalse(attempts.valid(retry, "b"))
+        attempts.select("a", manual = true)
+        assertFalse(attempts.valid(retry, "a"))
+        val other = requireNotNull(attempts.select("b"))
+        attempts.cancel()
+        assertNull(attempts.failed(other))
+        assertFalse(attempts.valid(other, "b"))
+    }
+
     // Reference vector from rns 1.6.2: RNS.Identity.from_bytes(bytes(range(64))).
     private val publicKeyHex =
         "8f40c5adb68f25624ae5b214ea767a6ec94d829d3d7b5e1ad1ba6f3e2138285f" +
