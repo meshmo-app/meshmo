@@ -8,6 +8,7 @@ import com.bitchat.android.mesh.PeerInfo
 import com.bitchat.android.services.ContactDirectory
 import com.bitchat.android.services.MessageRouter
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,7 +21,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.UUID
 
-/** A queued message does not wait out the delay of a lost session when a new one opens (patch 0045). */
+/**
+ * A queued message does not wait out the delay of a lost session when a new one opens (patch 0045),
+ * and one sent on an open session is kept until it is acknowledged (patch 0054).
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.P], manifest = Config.NONE)
 class BrandRouterRetryTest {
@@ -54,9 +58,7 @@ class BrandRouterRetryTest {
 
     private fun sends(count: Int) = verify(mesh, times(count)).sendPrivateMessage("hello", peerID, "peer", "msg-1")
 
-    @Test
-    fun `a new session sends again at once, the same one only when due`() {
-        router.sendPrivate("hello", peerID, "peer", "msg-1")
+    private fun peerReady() {
         whenever(mesh.getPeerInfo(peerID)).thenReturn(
             PeerInfo(
                 id = peerID,
@@ -70,6 +72,17 @@ class BrandRouterRetryTest {
             )
         )
         whenever(mesh.hasEstablishedSession(peerID)).thenReturn(true)
+    }
+
+    private fun peerGone() {
+        whenever(mesh.getPeerInfo(peerID)).thenReturn(null)
+        whenever(mesh.hasEstablishedSession(peerID)).thenReturn(false)
+    }
+
+    @Test
+    fun `a new session sends again at once, the same one only when due`() {
+        router.sendPrivate("hello", peerID, "peer", "msg-1")
+        peerReady()
         router.onSessionEstablished(peerID)
         // The same session, reported twice, sends once.
         router.onSessionEstablished(peerID)
@@ -85,5 +98,46 @@ class BrandRouterRetryTest {
         sends(5)
         router.onSessionEstablished(peerID)
         sends(6)
+    }
+
+    @Test
+    fun `a message sent on an open session goes out again until it is acknowledged`() {
+        peerReady()
+        assertEquals(MessageRouter.RouteResult.MESH, router.sendPrivate("hello", peerID, "peer", "msg-1"))
+        router.tickOutbox()
+        sends(1)
+        now += 5_001
+        router.tickOutbox()
+        sends(2)
+        router.acknowledgeMeshDelivery(peerID, "msg-1")
+        now += 600_000
+        router.tickOutbox()
+        router.onSessionEstablished(peerID)
+        sends(2)
+    }
+
+    @Test
+    fun `an acknowledgment that comes back during the send is not missed`() {
+        peerReady()
+        whenever(mesh.sendPrivateMessage("hello", peerID, "peer", "msg-1")).thenAnswer {
+            router.acknowledgeMeshDelivery(peerID, "msg-1")
+        }
+        router.sendPrivate("hello", peerID, "peer", "msg-1")
+        now += 600_000
+        router.tickOutbox()
+        sends(1)
+    }
+
+    @Test
+    fun `a message lost on a dead link is sent when the peer comes back`() {
+        peerReady()
+        router.sendPrivate("hello", peerID, "peer", "msg-1")
+        peerGone()
+        now += 600_000
+        router.tickOutbox()
+        sends(1)
+        peerReady()
+        router.onSessionEstablished(peerID)
+        sends(2)
     }
 }

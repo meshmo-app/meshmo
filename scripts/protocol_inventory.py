@@ -99,6 +99,10 @@ QUEUED_DM_FILES = {
     ANDROID_PACKAGE + 'mesh/MeshCore.kt',
 }
 
+DIRECT_DM_FILES = {
+    ANDROID_PACKAGE + 'services/MessageRouter.kt',
+}
+
 IOS_KEYCHAIN_FILES = {
     'bitchat/Services/KeychainManager.swift',
 }
@@ -222,6 +226,12 @@ REVIEWS = {
             CHAT_VIEW_MODEL_FILES,
             'Favorites: the nickname saved with a star goes through brand code, which replaces a technical ID '
             'by the name already known. Keys, favorite state, notices and storage format unchanged.',
+        ),
+        (
+            '0054-reviewed-hashes.json',
+            DIRECT_DM_FILES,
+            'Mesh DMs sent on an open session join the queued ones, in memory, until their recipient '
+            'acknowledges them. Same packets, message IDs, routes and retry delays.',
         ),
     ],
     'ios': [

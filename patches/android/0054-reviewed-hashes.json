@@ -1,0 +1,6 @@
+{
+  "app/src/main/java/com/bitchat/android/services/MessageRouter.kt": {
+    "upstream_sha256": "4e6455ee34641abd043a0857de8e9c50153eb9a643a45aedf508feb3355996c5",
+    "patched_sha256": "851d1cb3574584d6d2b2f57ded158ad6b50ee328f6c5010d4264bd993bd06d4d"
+  }
+}
