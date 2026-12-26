@@ -1,12 +1,13 @@
 # Retour dans un groupe, version iPhone
 
-Correctif du 2026-12-25, branche locale `fix/ios-resynchronisation-groupes`, base `39169e5`. Le pendant Android est la branche `fix/resynchronisation-groupes` (`982aaa9`).
+Correctif du 2026-12-26, branche locale `fix/ios-etat-groupe-perdu`, base `39169e5`. Il prolonge `fix/ios-resynchronisation-groupes` (`6bf83a7`). Le pendant Android est la branche `fix/android-etat-groupe-perdu`.
 
 ## Comportement
 
 L'état d'un groupe réunit son nom, sa liste de membres, son numéro de version et sa clé. bitchat iOS ne l'envoie qu'aux membres connectés au moment d'un changement. Une personne absente gardait donc une ancienne clé et ne lisait plus rien à son retour.
 
-- À chaque nouvelle session chiffrée avec un membre, l'iPhone qui a créé le groupe envoie une fois l'état actuel. Il ne le renvoie dans la même session que si le groupe change.
+- À chaque nouvelle session chiffrée avec un membre, l'iPhone qui a créé le groupe envoie l'état actuel. Dans la même session, il le renvoie si le groupe change.
+- Aucun accusé de réception n'existe, et un état peut se perdre alors que la session reste ouverte. Le même état repart donc 2 fois au plus dans la même session, 30 s puis 60 s après l'envoi précédent, quand le téléphone du membre s'annonce. Aucune minuterie ne tourne.
 - L'envoi demande un membre connecté directement, dont l'empreinte et la clé de signature sont celles de la liste, et qui n'est pas bloqué.
 - Après un départ volontaire, seule une invitation plus récente que le départ ramène le groupe. Une mise à jour ne suffit plus.
 - Après une exclusion, tout état plus récent qui contient de nouveau la personne la ramène. Le créateur a dû la réinviter pour qu'il existe.
@@ -27,6 +28,8 @@ Ce correctif rend l'état actuel, pas les messages manqués. Un message chiffré
 - Seule la personne qui a créé le groupe peut remettre un membre à jour, et il faut que les 2 téléphones soient à portée directe.
 - Une personne exclue pendant son absence n'est pas prévenue à son retour. Elle garde l'ancien groupe à l'écran, sans recevoir la nouvelle clé.
 - Le créateur n'est pas prévenu d'un départ. Pour réinviter la personne, il doit d'abord la retirer avec `/group remove @pseudo`, puis l'inviter. Aucun écran ne propose de retirer un membre, et Android n'a pas cette commande.
+- Si les 3 envois d'une même session se perdent, il faut une nouvelle session ou un changement du groupe.
+- Un membre qui utilise l'app bitchat ou un ancien Meshmo peut voir revenir un groupe quitté dans les 90 s qui suivent un envoi. Sans mémoire des départs chez lui, chaque reconnexion a déjà cet effet.
 - Les groupes quittés avant l'installation de cette version ne sont pas mémorisés.
 - Un créateur Android ne remet les membres à jour que si le correctif Android est aussi installé.
 
@@ -57,10 +60,11 @@ Pour chaque essai, noter le résultat, l'heure, les modèles et la liste affich�
 6. **Exclusion pendant une absence.** B absent, A le retire. B revient, A envoie un message. B ne le lit pas.
 7. **Redémarrages.** Refaire les essais 1 et 3 en fermant puis rouvrant l'app de A et de B avant la reconnexion. Refaire l'essai 3 en redémarrant le téléphone de B.
 8. **Reconnexions répétées.** Couper et rallumer le Bluetooth de B 10 fois. Aucun message ni aucune annonce en double, et pas d'échauffement ni de baisse de batterie inhabituelle après 15 minutes côte à côte.
-9. **Blocage.** A bloque B, puis retire et réinvite C. B ne lit plus les nouveaux messages. A débloque B, puis coupe et rallume le Bluetooth de B, qui lit de nouveau. Dans l'autre sens, B bloque A et ne reçoit plus d'état de sa part.
-10. **Android crée le groupe.** A est un Android avec son correctif, B un iPhone. Couper B, A invite une nouvelle personne, B revient et lit les nouveaux messages. Refaire l'essai 3 dans cette configuration, une nouvelle invitation remplaçant le retrait de C.
-11. **iPhone crée, Android absent.** Refaire les essais 1 et 3 avec un Android comme B.
-12. **« Tout effacer ».** Sur A, effacer les données, puis créer un nouveau groupe avec B et refaire l'étape d'absence de l'essai 1. Le retour doit fonctionner sans relancer l'app.
+9. **Session gardée ouverte.** B reste à portée, en limite de zone. A fait 5 changements, espacés de 10 s. Rapprocher B sans couper son Bluetooth et attendre 2 minutes. B voit la même liste que A.
+10. **Blocage.** A bloque B, puis retire et réinvite C. B ne lit plus les nouveaux messages. A débloque B, puis coupe et rallume le Bluetooth de B, qui lit de nouveau. Dans l'autre sens, B bloque A et ne reçoit plus d'état de sa part.
+11. **Android crée le groupe.** A est un Android avec son correctif, B un iPhone. Couper B, A invite une nouvelle personne, B revient et lit les nouveaux messages. Refaire l'essai 3 dans cette configuration, une nouvelle invitation remplaçant le retrait de C.
+12. **iPhone crée, Android absent.** Refaire les essais 1 et 3 avec un Android comme B.
+13. **« Tout effacer ».** Sur A, effacer les données, puis créer un nouveau groupe avec B et refaire l'étape d'absence de l'essai 1. Le retour doit fonctionner sans relancer l'app.
 
 ### Arrêt de la séance
 
@@ -68,8 +72,8 @@ Un seul de ces cas suffit à refuser l'intégration : un groupe quitté qui rev
 
 ## Tests automatiques
 
-- `overlay/ios-tests/BrandGroupSyncTests.swift` contient 23 scénarios. Ils couvrent 30 jours d'absence avec 12 changements, le départ, l'exclusion et la réinvitation, les redémarrages, 20 reconnexions, les états répétés ou dans le désordre, les blocages, « Tout effacer » et un créateur Android.
-- 2 de ces scénarios passent par le vrai service Bluetooth de bitchat et ses vraies sessions chiffrées, sans radio.
+- `overlay/ios-tests/BrandGroupSyncTests.swift` contient 28 scénarios. Ils couvrent 30 jours d'absence avec 12 changements, le départ, l'exclusion et la réinvitation, les redémarrages, 20 reconnexions, les états perdus, répétés ou dans le désordre, les blocages, « Tout effacer » et un créateur Android.
+- 3 de ces scénarios passent par le vrai service Bluetooth de bitchat et ses vraies sessions chiffrées, sans radio.
 - Les octets signés par Android sont relus par le code iPhone, et l'inverse. `tests/group-vectors/main.swift` et `MeshmoGroupProtocolTest.kt` produisent ces octets.
 - `scripts/test-ios.sh` et `scripts/test-android.sh` lancent ces tests avec les autres.
 

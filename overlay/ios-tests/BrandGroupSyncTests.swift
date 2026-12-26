@@ -21,6 +21,7 @@ final class BrandGroupSyncTests: XCTestCase {
 
     private func phone(_ name: String, _ seed: UInt8) -> Phone {
         let phone = Phone(name: name, seed: seed)
+        phone.clock = { [unowned self] in now }
         phones.append(phone)
         return phone
     }
@@ -34,8 +35,8 @@ final class BrandGroupSyncTests: XCTestCase {
     }
 
     private func announce(_ a: Phone, _ b: Phone) {
-        a.coordinator.sync.peersUpdated([b.myPeerID], now: now)
-        b.coordinator.sync.peersUpdated([a.myPeerID], now: now)
+        a.coordinator.sync.peersUpdated([b.myPeerID])
+        b.coordinator.sync.peersUpdated([a.myPeerID])
         settle()
     }
 
@@ -44,8 +45,8 @@ final class BrandGroupSyncTests: XCTestCase {
         b.sessions.insert(a.myPeerID)
         a.drainQueue(to: b.myPeerID)
         b.drainQueue(to: a.myPeerID)
-        a.coordinator.sync.peerAuthenticated(b.myPeerID, now: now)
-        b.coordinator.sync.peerAuthenticated(a.myPeerID, now: now)
+        a.coordinator.sync.peerAuthenticated(b.myPeerID)
+        b.coordinator.sync.peerAuthenticated(a.myPeerID)
         settle()
     }
 
@@ -142,7 +143,8 @@ final class BrandGroupSyncTests: XCTestCase {
         bob.received.removeAll()
         for reconnection in 1...20 {
             part(alice, bob)
-            now += 60
+            // Too soon for the previous session to send again before the new one opens.
+            now += 20
             meet(alice, bob)
             for _ in 0..<5 { announce(alice, bob) }
             XCTAssertEqual(bob.received.count, reconnection)
@@ -225,6 +227,93 @@ final class BrandGroupSyncTests: XCTestCase {
         alice.losesStates = false
         meet(alice, bob)
         assertSameState(alice, bob, group)
+    }
+
+    // MARK: A state lost while the session stays open
+
+    func testAStateLostInTheSessionComesBackWithoutANewOne() throws {
+        let alice = phone("alice", 1), bob = phone("bob", 2), eve = phone("eve", 4)
+        meet(alice, bob)
+        meet(alice, eve)
+        let group = try create(alice, with: [bob])
+        let before = bob.held(group)
+        let broadcasts = alice.broadcasts.count
+        alice.losesStates = true
+        invite(eve, by: alice)
+        announce(alice, bob)
+        now += 29
+        alice.losesStates = false
+        announce(alice, bob)
+        XCTAssertEqual(bob.held(group), before, "Not before 30 s")
+        now += 1
+        announce(alice, bob)
+        assertSameState(alice, bob, group)
+        XCTAssertEqual(bob.systemMessages.count, 1)
+        XCTAssertEqual(alice.broadcasts.count, broadcasts, "No message is sent again")
+    }
+
+    func testAStateLostTwiceComesBackAtTheThirdSending() throws {
+        let alice = phone("alice", 1), bob = phone("bob", 2)
+        meet(alice, bob)
+        alice.losesStates = true
+        let group = try create(alice, with: [bob])
+        now += 30
+        announce(alice, bob)
+        alice.losesStates = false
+        now += 59
+        announce(alice, bob)
+        XCTAssertNil(bob.held(group))
+        now += 1
+        announce(alice, bob)
+        assertSameState(alice, bob, group)
+        XCTAssertTrue(alice.sessionRequests.isEmpty)
+    }
+
+    func testAnnouncesNeverBringMoreThanThreeSendingsPerSessionAndChange() throws {
+        let alice = phone("alice", 1), bob = phone("bob", 2), eve = phone("eve", 4)
+        meet(alice, bob)
+        meet(alice, eve)
+        let group = try create(alice, with: [bob])
+        func announceForAnHour() {
+            for _ in 0..<240 {
+                now += 15
+                announce(alice, bob)
+            }
+        }
+        announceForAnHour()
+        XCTAssertEqual(bob.received.count, 3)
+        invite(eve, by: alice)
+        announceForAnHour()
+        XCTAssertEqual(bob.received.count, 6)
+        openSession(alice, bob)
+        announceForAnHour()
+        XCTAssertEqual(bob.received.count, 9)
+        XCTAssertEqual(bob.systemMessages.count, 1)
+        assertSameState(alice, bob, group)
+        remove(eve, by: alice)
+        now -= day
+        announce(alice, bob)
+        XCTAssertEqual(bob.received.count, 11, "A clock set back does not hold the next sending")
+    }
+
+    func testSendingAgainNeitherReturnsALeftGroupNorReachesExcludedOrBlockedPeople() throws {
+        let alice = phone("alice", 1), bob = phone("bob", 2), carol = phone("carol", 3), eve = phone("eve", 4)
+        for other in [bob, carol, eve] { meet(alice, other) }
+        let group = try create(alice, with: [bob, carol, eve])
+        leave(bob, group)
+        remove(carol, by: alice)
+        alice.blocked = [eve.fingerprint]
+        for other in [carol, eve] { other.received.removeAll() }
+        bob.systemMessages.removeAll()
+        for _ in 0..<10 {
+            now += 60
+            for other in [bob, carol, eve] { announce(alice, other) }
+        }
+        XCTAssertNil(bob.held(group))
+        XCTAssertTrue(bob.systemMessages.isEmpty)
+        XCTAssertNil(carol.held(group))
+        XCTAssertTrue(carol.received.isEmpty)
+        XCTAssertTrue(eve.received.isEmpty)
     }
 
     // MARK: Leaving
@@ -529,6 +618,40 @@ final class BrandGroupSyncTests: XCTestCase {
         XCTAssertTrue(state.verifyCreatorSignature())
     }
 
+    /// The packet of the first state never arrives, and the session stays open on both sides.
+    func testAPacketLostInARealSessionIsMadeUpFor() async throws {
+        let aliceMesh = makeMesh(), bobMesh = makeMesh()
+        let inbox = Inbox()
+        bobMesh.delegate = inbox
+        let radio = LossyRadio()
+        aliceMesh._test_onOutboundPacket = { packet in
+            guard packet.type == MessageType.noiseEncrypted.rawValue, radio.carries else { return }
+            bobMesh._test_handlePacket(packet, fromPeerID: aliceMesh.myPeerID)
+        }
+        let alice = Phone(name: "alice", mesh: aliceMesh)
+        phones.append(alice)
+        alice.clock = { [unowned self] in now }
+        let bob = GroupMember(fingerprint: bobMesh.noiseIdentityFingerprint(), signingKey: bobMesh.noiseSigningPublicKeyData(), nickname: "bob")
+        alice.identities[bobMesh.myPeerID] = (bob.fingerprint, bob.signingKey)
+        let creator = GroupMember(fingerprint: alice.fingerprint, signingKey: alice.mySigningPublicKey(), nickname: "alice")
+        let group = try XCTUnwrap(alice.groupStore.createGroup(named: "Lapins", creator: creator))
+        _ = alice.groupStore.rotateKey(groupID: group.groupID, members: [creator, bob])
+        alice.coordinator.sync.attach(to: aliceMesh)
+
+        try handshake(bobMesh, aliceMesh)
+        try await waitUntil { radio.lost > 0 }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        radio.carries = true
+        for _ in 0..<120 { alice.coordinator.sync.peersUpdated([bobMesh.myPeerID]) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertTrue(inbox.states.isEmpty)
+        now += 30
+        alice.coordinator.sync.peersUpdated([bobMesh.myPeerID])
+        try await waitUntil { inbox.states.count == 1 }
+        let state = try XCTUnwrap(GroupStatePayload.decode(try XCTUnwrap(inbox.states.last)))
+        XCTAssertEqual(state.asGroup, alice.held(group))
+    }
+
     /// The app itself: its main model follows the sessions of the real mesh service, sends a change
     /// at the next peer list, and still does so once a panic wipe has replaced every key.
     func testTheAppFollowsSessionsAndPeerListsEvenAfterAPanicWipe() async throws {
@@ -633,6 +756,24 @@ private struct AndroidVectors {
         + "8c6b8bd451e2563546cc6fd7b58bcba023310171d4f77cbd7b2fc446cf3fcc056485fa1697b3c54c7c226532ca6d77436fc4174c59cf3edf4b08")!
 }
 
+/// Loses every packet until `carries` is set.
+private final class LossyRadio: @unchecked Sendable {
+    private let lock = NSLock()
+    private var open = false
+    private var losses = 0
+    var lost: Int { lock.withLock { losses } }
+
+    var carries: Bool {
+        get {
+            lock.withLock {
+                if !open { losses += 1 }
+                return open
+            }
+        }
+        set { lock.withLock { open = newValue } }
+    }
+}
+
 /// Group states a real service received.
 private final class Inbox: BitchatDelegate {
     private let lock = NSLock()
@@ -682,6 +823,9 @@ private final class Phone: ChatGroupContext {
     var replacedSigningKeys: [PeerID: Data] = [:]
     var blocked: Set<String> = []
     var losesStates = false
+    var clock: () -> Date = Date.init {
+        didSet { coordinator.sync.clock = clock }
+    }
     var cannotSign = false
 
     var outbox: [State] = []
@@ -708,6 +852,7 @@ private final class Phone: ChatGroupContext {
         coordinator = ChatGroupCoordinator(context: self, departures: BrandGroupDepartures(keychain: departuresKeychain))
         coordinator.sync.hasSession = { [unowned self] in sessions.contains($0) }
         coordinator.sync.requestSession = { [unowned self] in sessionRequests.append($0) }
+        coordinator.sync.clock = clock
     }
 
     /// The app is killed and opened again: what is stored stays, sessions and queues go.

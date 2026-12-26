@@ -9,17 +9,29 @@ import Foundation
 /// Only the creator can do it, their signature being the one members accept. The state travels as
 /// the existing key update, inside the Noise session: nothing new on the wire, and an update never
 /// brings back someone who left (BrandGroupDepartures). Messages are never sent again.
+///
+/// Members do not acknowledge a state, and one can be lost while the session stays open. The same
+/// state is therefore sent up to 3 times per session, at the member's announces: no timer runs.
 @MainActor
 final class BrandGroupSync {
     /// A peer whose handshakes fail is asked again at this pace, not at every announce.
     static let sessionRequestInterval: TimeInterval = 30
+    /// Waits before the second and the third sending of a state in the same session.
+    static let resendDelays: [TimeInterval] = [30, 60]
 
     var hasSession: (PeerID) -> Bool = { _ in false }
     var requestSession: (PeerID) -> Void = { _ in }
+    var clock: () -> Date = Date.init
 
     private unowned let context: any ChatGroupContext
-    /// Epoch already sent to each peer in their current session, by group.
-    private var sent: [PeerID: [Data: UInt32]] = [:]
+    private struct Sending {
+        let epoch: UInt32
+        var count: Int
+        var last: Date
+    }
+
+    /// What each peer was sent in their current session, by group.
+    private var sent: [PeerID: [Data: Sending]] = [:]
     private var sessionRequests: [PeerID: Date] = [:]
 
     init(context: any ChatGroupContext) {
@@ -45,18 +57,18 @@ final class BrandGroupSync {
     }
 
     /// A new session: what the previous one carried may have been lost with it.
-    func peerAuthenticated(_ peerID: PeerID, now: Date = Date()) {
+    func peerAuthenticated(_ peerID: PeerID) {
         let peerID = peerID.toShort()
         sent[peerID] = nil
         sessionRequests[peerID] = nil
-        refresh(peerID, now: now)
+        refresh(peerID)
     }
 
     /// After each verified announce, which may arrive after the session and carries the signing
     /// key the roster is checked against.
-    func peersUpdated(_ peerIDs: [PeerID], now: Date = Date()) {
+    func peersUpdated(_ peerIDs: [PeerID]) {
         guard context.groupStore.groups.contains(where: isMine) else { return }
-        for peerID in peerIDs { refresh(peerID.toShort(), now: now) }
+        for peerID in peerIDs { refresh(peerID.toShort()) }
     }
 
     /// The coordinator just sent the state of `group`. Without a session it is only queued, and
@@ -64,7 +76,16 @@ final class BrandGroupSync {
     func stateSent(_ group: BitchatGroup, to peerID: PeerID) {
         let peerID = peerID.toShort()
         guard hasSession(peerID) else { return }
-        sent[peerID, default: [:]][group.groupID] = group.epoch
+        let earlier = sent[peerID]?[group.groupID].flatMap { $0.epoch == group.epoch ? $0.count : nil } ?? 0
+        sent[peerID, default: [:]][group.groupID] = Sending(epoch: group.epoch, count: earlier + 1, last: clock())
+    }
+
+    private func isDue(_ group: BitchatGroup, to peerID: PeerID) -> Bool {
+        guard let sending = sent[peerID]?[group.groupID], sending.epoch == group.epoch else { return true }
+        guard sending.count <= Self.resendDelays.count else { return false }
+        // A clock set back must not hold the state until it catches up.
+        let elapsed = clock().timeIntervalSince(sending.last)
+        return elapsed < 0 || elapsed >= Self.resendDelays[sending.count - 1]
     }
 
     private func isMine(_ group: BitchatGroup) -> Bool {
@@ -72,18 +93,19 @@ final class BrandGroupSync {
             && group.creator?.signingKey == context.mySigningPublicKey()
     }
 
-    private func refresh(_ peerID: PeerID, now: Date) {
+    private func refresh(_ peerID: PeerID) {
         guard context.isPeerConnected(peerID) else { return }
-        let missing = context.groupStore.groups.filter { isMine($0) && sent[peerID]?[$0.groupID] != $0.epoch }
-        guard !missing.isEmpty,
+        let due = context.groupStore.groups.filter { isMine($0) && isDue($0, to: peerID) }
+        guard !due.isEmpty,
               let identity = context.cryptoIdentity(for: peerID),
               identity.fingerprint != context.myNoiseFingerprint(),
               !context.isFingerprintBlocked(identity.fingerprint) else { return }
-        let owed = missing.filter { group in
+        let owed = due.filter { group in
             group.members.contains { $0.fingerprint == identity.fingerprint && $0.signingKey == identity.signingKey }
         }
         guard !owed.isEmpty else { return }
         guard hasSession(peerID) else {
+            let now = clock()
             if let last = sessionRequests[peerID], now.timeIntervalSince(last) < Self.sessionRequestInterval { return }
             sessionRequests[peerID] = now
             requestSession(peerID)
