@@ -239,14 +239,33 @@ class BrandNicknameDraftTest {
         }
     }
 
+    @Test fun aliasesKeepWholeCharacters() {
+        assertEquals(family.repeat(24), BrandAliasRules.clean(family.repeat(25)))
+        assertEquals("a".repeat(23) + "🌱", BrandAliasRules.clean("a".repeat(23) + "🌱x"))
+        assertEquals("Léa", BrandAliasRules.clean("  Léa "))
+        assertEquals("", BrandAliasRules.clean(" "))
+    }
+
+    @Test fun namesCutByTheRoomOrCodedOtherwiseDoNotPassForAContact() {
+        val address = "fae3".repeat(8)
+        fun shown(name: String, known: String) = MeshmoRoomRules.displayName(name, address, "Marius", listOf(known))
+        for (known in listOf("Alexandrine de La Tourné", "é".repeat(20), family + "x")) {
+            val cut = MeshmoRoomRules.truncateNickname(known)
+            assertEquals("${MeshmoRoomRules.cleanNickname(cut)} (fae3)", shown(cut, known))
+        }
+        assertEquals("Le\u0301a (fae3)", shown("Le\u0301a", "Léa"))
+        assertEquals("Le\u0301o", shown("Le\u0301o", "Léa"))
+    }
+
     @Test fun transmittedPrefixesMatchPreview() {
         val six = "📡".repeat(6)
         val sixteen = "📡".repeat(16)
         for ((name, room, roster) in listOf(
             Triple(six, six, six), Triple(six + "x", six, six + "x"),
             Triple(sixteen, six, sixteen), Triple(sixteen + "x", six, sixteen),
-            Triple(family + "x", "…", family + "x"),
-            Triple("a" + "\u0301".repeat(32), "…", "…"),
+            Triple(family + "x", "👨‍👩‍👧", family + "x"),
+            Triple("🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F", "🏴", "🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F"),
+            Triple("a" + "\u0301".repeat(40), "a" + "\u0301".repeat(11), "a" + "\u0301".repeat(31)),
             Triple("x" + family.repeat(3), "x", "x" + family.repeat(2))
         )) {
             val draft = BrandNicknameDraft(name)

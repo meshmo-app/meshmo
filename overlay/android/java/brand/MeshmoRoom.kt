@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.Normalizer
 import java.util.Date
 import java.util.UUID
 
@@ -97,8 +98,7 @@ object MeshmoRoomRules {
         val clean = cleanNickname(nickname)
         val short = address.take(SHORT_ADDRESS)
         val own = ownNickname?.let(::cleanNickname)
-        val mimics = (listOfNotNull(own) + knownNames.map(::cleanNickname))
-            .any { it.isNotEmpty() && it.equals(clean, ignoreCase = true) }
+        val mimics = (listOfNotNull(ownNickname) + knownNames).any { sameName(clean, it) }
         return when {
             clean.isEmpty() -> short
             mimics -> "$clean ($short)"
@@ -107,6 +107,13 @@ object MeshmoRoomRules {
             else -> clean
         }
     }
+
+    /** Whether [shown] reads as [name], whole or cut as the room cuts it, however its accents are coded. */
+    private fun sameName(shown: String, name: String): Boolean =
+        listOf(name, truncateNickname(name)).map(::cleanNickname)
+            .any { it.isNotEmpty() && composed(it).equals(composed(shown), ignoreCase = true) }
+
+    private fun composed(text: String) = Normalizer.normalize(text, Normalizer.Form.NFC)
 
     /**
      * Id of a room message in the app's timeline. The prefix keeps it apart from Bluetooth

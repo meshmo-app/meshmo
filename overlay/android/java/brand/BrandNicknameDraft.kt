@@ -36,6 +36,13 @@ internal object NicknameWire {
         return count
     }
 
+    /** The first [limit] characters of [text], as a person counts them. */
+    fun take(text: String, limit: Int): String {
+        val iterator = boundaries(text)
+        repeat(limit) { if (iterator.next() == BreakIterator.DONE) return text }
+        return text.substring(0, iterator.current())
+    }
+
     fun room(text: String) = prefix(text, ROOM_BYTES)
     fun roster(text: String) = prefix(text, ROSTER_BYTES)
 
@@ -53,7 +60,28 @@ internal object NicknameWire {
             remaining -= bytes.size
             end = next
         }
-        // A nonempty name must never turn into an anonymous or broken wire value.
-        return if (end == 0) "…" else text.substring(0, end)
+        return if (end == 0) codePoints(text, limit) else text.substring(0, end)
+    }
+
+    /**
+     * The first character alone exceeds the field, such as a family of 4: keep its first code
+     * points, without the joiner or the tags that would announce the missing rest.
+     */
+    private fun codePoints(text: String, limit: Int): String {
+        val out = StringBuilder()
+        var remaining = limit
+        for (codePoint in text.codePoints()) {
+            val part = String(Character.toChars(codePoint))
+            val bytes = part.toByteArray()
+            if (bytes.size > remaining || bytes.decodeToString() != part) break
+            remaining -= bytes.size
+            out.append(part)
+        }
+        while (out.isNotEmpty()) {
+            val last = out.codePointBefore(out.length)
+            if (last != 0x200D && last !in 0xE0020..0xE007F) break
+            out.setLength(out.length - Character.charCount(last))
+        }
+        return out.toString()
     }
 }

@@ -545,7 +545,7 @@ fun BrandGroupSheet(viewModel: ChatViewModel, conversationID: String, onDismiss:
         SettingsCard {
             members.forEachIndexed { index, member ->
                 PersonLine(
-                    name = member.name,
+                    name = member.name.ifEmpty { stringResource(R.string.brand_request_unknown) },
                     subtitle = if (member.isCreator) stringResource(R.string.brand_group_creator) else null,
                     enabled = true,
                 )

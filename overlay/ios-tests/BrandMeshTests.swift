@@ -1145,11 +1145,12 @@ final class BrandNicknameDraftTests: XCTestCase {
     func testTransmittedPrefixesMatchPreview() throws {
         let six = String(repeating: "📡", count: 6)
         let sixteen = String(repeating: "📡", count: 16)
+        let england = "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"
         for (name, room, roster) in [
             (six, six, six), (six + "x", six, six + "x"),
             (sixteen, six, sixteen), (sixteen + "x", six, sixteen),
-            (family + "x", "…", family + "x"),
-            ("a" + String(repeating: "\u{301}", count: 32), "…", "…"),
+            (family + "x", "👨‍👩‍👧", family + "x"),
+            (england, "🏴", england),
             ("x" + String(repeating: family, count: 3), "x", "x" + family + family)
         ] {
             let draft = BrandNicknameDraft(name)
@@ -1157,9 +1158,37 @@ final class BrandNicknameDraftTests: XCTestCase {
             XCTAssertEqual(draft.roster, roster)
             XCTAssertEqual(BrandRoomCodec.nicknameBytes(name), Data(room.utf8))
             let member = GroupMember(fingerprint: String(repeating: "00", count: 32),
-                                     signingKey: Data(repeating: 0, count: 32), nickname: BrandNicknameWire.roster(name))
+                                     signingKey: Data(repeating: 0, count: 32), nickname: name)
             let bytes = try XCTUnwrap(GroupRosterCoding.encode([member]))
             XCTAssertEqual(Data(bytes.dropFirst(66)), Data(roster.utf8))
         }
+    }
+
+    /// 81 bytes in a single character: the invitation and every later state carry the same name.
+    @MainActor
+    func testANameNoGroupCanCarryStillShowsSomething() throws {
+        let name = "a" + String(repeating: "\u{301}", count: 40)
+        XCTAssertEqual(name.count, 1)
+        XCTAssertEqual(name.utf8.count, 81)
+        XCTAssertEqual(BrandNicknameWire.room(name), "a" + String(repeating: "\u{301}", count: 11))
+        let member = GroupMember(fingerprint: String(repeating: "00", count: 32),
+                                 signingKey: Data(repeating: 0, count: 32), nickname: name)
+        let received = try XCTUnwrap(GroupRosterCoding.decode(try XCTUnwrap(GroupRosterCoding.encode([member]))))
+        XCTAssertEqual(received.map(\.nickname), [""])
+        let group = BitchatGroup(groupID: Data(repeating: 1, count: 16), name: "Lapins", epoch: 1,
+                                 members: received, creatorFingerprint: member.fingerprint)
+        XCTAssertEqual(BrandGroups.members(of: group).map(\.name), [String(localized: "brand.request.unknown", table: "Brand")])
+    }
+
+    @MainActor
+    func testNamesCutByTheRoomOrCodedOtherwiseDoNotPassForAContact() {
+        func shown(_ name: String, _ known: String) -> String {
+            BrandRoom.displayName(name, address: "fae3fae3", ownNickname: "Marius", contactNames: [known])
+        }
+        for known in ["Alexandrine de La Tourné", String(repeating: "é", count: 20), family + "x"] {
+            XCTAssertTrue(shown(BrandNicknameWire.room(known), known).hasSuffix(" (fae3)"), known)
+        }
+        XCTAssertEqual(shown("Le\u{301}a", "Léa"), "Léa (fae3)")
+        XCTAssertEqual(shown("Léo", "Léa"), "Léo")
     }
 }

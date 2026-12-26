@@ -31,6 +31,8 @@ enum BrandNicknameWire {
     static let rosterBytes = 64
 
     static func room(_ text: String) -> String { prefix(text, limit: roomBytes) }
+    /// What groups carry, as GroupProtocol cuts it; it leaves the name empty when the first character
+    /// alone exceeds the field, which no real character does.
     static func roster(_ text: String) -> String { prefix(text, limit: rosterBytes) }
 
     private static func prefix(_ text: String, limit: Int) -> String {
@@ -44,7 +46,17 @@ enum BrandNicknameWire {
             remaining -= size
             end = next
         }
-        // A single extended grapheme can exceed even the entire field.
-        return end == text.startIndex ? "…" : String(text[..<end])
+        guard end == text.startIndex else { return String(text[..<end]) }
+        // The first character alone exceeds the field, such as a family of 4: keep its first
+        // code points, without the joiner or the tags that would announce the missing rest.
+        var kept = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            let size = String(scalar).utf8.count
+            guard size <= remaining else { break }
+            remaining -= size
+            kept.append(scalar)
+        }
+        while let last = kept.last, last.value == 0x200D || (0xE0020...0xE007F).contains(last.value) { kept.removeLast() }
+        return String(kept)
     }
 }

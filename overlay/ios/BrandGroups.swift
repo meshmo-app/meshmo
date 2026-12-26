@@ -369,14 +369,21 @@ enum BrandGroups {
         let isCreator: Bool
     }
 
+    /// Members of `group`, creator first. A roster can carry an empty name.
+    static func members(of group: BitchatGroup) -> [Member] {
+        group.members
+            .map {
+                Member(name: $0.nickname.isEmpty ? String(localized: "brand.request.unknown", table: "Brand") : $0.nickname,
+                       isCreator: $0.fingerprint == group.creatorFingerprint)
+            }
+            .sorted { $0.isCreator && !$1.isCreator }
+    }
+
     /// Members of a group, creator first, and whether this phone created it.
     static func state(of group: PeerID) -> (members: [Member], iAmCreator: Bool) {
         guard let chat = BrandMesh.shared.chatViewModel,
               let found = chat.groupStore.groups.first(where: { $0.peerID == group }) else { return ([], false) }
-        let members = found.members
-            .map { Member(name: $0.nickname, isCreator: $0.fingerprint == found.creatorFingerprint) }
-            .sorted { $0.isCreator && !$1.isCreator }
-        return (members, found.creatorFingerprint == chat.meshService.noiseIdentityFingerprint())
+        return (members(of: found), found.creatorFingerprint == chat.meshService.noiseIdentityFingerprint())
     }
 
     /// Invites into the open group; the text is bitchat's own answer.
