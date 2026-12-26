@@ -1,4 +1,5 @@
 import BitFoundation
+import Combine
 import CoreBluetooth
 import Foundation
 import Security
@@ -173,6 +174,29 @@ final class BrandReliabilityTests: XCTestCase {
         let saved = database.loadAll()
         XCTAssertEqual(saved.map(\.conversationID), [met.id])
         XCTAssertEqual(saved.first?.payloads.count, 2)
+    }
+
+    func testIconCountsUnreadConversationsNotMessages() {
+        func chat(_ id: String, unread: Bool, at time: TimeInterval = 1) -> RecentChatRow {
+            RecentChatRow(peerID: PeerID(str: id), displayName: id, hasUnread: unread, lastActivity: Date(timeIntervalSince1970: time))
+        }
+        func group(unread: Bool) -> GroupChatRow {
+            GroupChatRow(peerID: PeerID(str: "group"), name: "Lapins", memberCount: 3, isCreator: false, hasUnread: unread)
+        }
+        let chats = CurrentValueSubject<[RecentChatRow], Never>([chat("a", unread: true), chat("b", unread: false)])
+        let groups = CurrentValueSubject<[GroupChatRow], Never>([group(unread: true)])
+        var shown: [Int] = []
+        let badge = BrandBadge { shown.append($0) }
+        badge.follow(chats: chats, groups: groups)
+        XCTAssertEqual(shown, [2])
+
+        chats.send([chat("a", unread: true, at: 2), chat("b", unread: false)])
+        XCTAssertEqual(shown, [2], "A second message in an unread conversation changes nothing")
+        chats.send([chat("a", unread: false), chat("b", unread: false)])
+        groups.send([group(unread: false)])
+        XCTAssertEqual(shown, [2, 1, 0])
+        badge.clear()
+        XCTAssertEqual(shown.last, 0)
     }
 
     func testHistoryReadBeforeAWipeIsNotRestored() throws {

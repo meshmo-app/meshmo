@@ -244,6 +244,7 @@ Phase 3 (conversations), 2026-10-31 :
 - Bouton « + » (2026-11-03) : sur iPhone, il ouvre un menu Photo et Appareil photo au lieu de cacher l'appareil derrière un appui long (patch `0026`). bitchat iPhone n'envoie pas de fichiers. Sur Android, un « + » rond à gauche du champ ouvre une feuille Photo, Appareil photo, Fichier (`BrandAttach.kt`, patch `0024`) ; l'icône appareil photo quitte le champ. Créer un groupe n'a pas de bouton : bitchat Android ne gère pas encore les groupes (demande ouverte bitchat-android #751), et un groupe créé sur iPhone y serait invisible.
 
 - Mode sombre « graphite » (2026-11-03, maquette G approuvée après deux autres séries) : fond gris neutre `#1C1E1D`, cartes et bulles des autres `#2A2D2B`, bandeau forêt inchangé avec son bord clair, titres, bouton « Écrire » et mes bulles en abricot, interrupteurs et liens en menthe `#8AC6A7`, danger `#FF8A80`. Android : thème sombre de `BrandTheme.kt`, réglages et sélecteur de salons. iPhone : le blocage en clair est remplacé par un réglage Apparence (Système, Clair, Sombre) dans les réglages (patch `0027`, `BrandAppearanceModifier`), et nos écrans lisent des couleurs par rôle qui s'adaptent seules (`BrandColor`). L'écran de bienvenue reste en clair.
+- Pastille sur l’icône iPhone (2026-12-27, à la demande de Marius) : elle compte les conversations marquées non lues sur l’accueil, groupes compris, et non les messages (patch `0052`, `BrandBadge.swift`). Pas de réglage à nous : iOS et Android permettent déjà de la couper pour chaque app.
 
 ## 6. Décisions à prendre
 
