@@ -112,6 +112,8 @@ class MeshmoGroupCoordinator(
     companion object {
         private const val PENDING_LIFETIME_MS = 30_000L
         private const val MAX_PENDING = 64
+        /** Waits before the second and the third sending of a state in the same session. */
+        private val RESEND_DELAYS_MS = listOf(30_000L, 60_000L)
         const val MAX_GROUP_NAME_LENGTH = 40
         const val MAX_MESSAGE_LENGTH = 60_000
 
@@ -179,8 +181,8 @@ class MeshmoGroupCoordinator(
             ?: return MeshmoGroupResult.ROTATE_FAILED
 
         pending.remove(group.groupIDHex to fingerprint)
-        offered[fingerprint]?.epochs?.remove(group.groupIDHex)
-        offered.values.removeAll { it.epochs.isEmpty() }
+        offered[fingerprint]?.states?.remove(group.groupIDHex)
+        offered.values.removeAll { it.states.isEmpty() }
         requestedAt.remove(fingerprint)
         distribute(payload, rotated, excluding = null)
         notifyRemoved(member, rotated)
@@ -195,10 +197,10 @@ class MeshmoGroupCoordinator(
         store.leaveGroup(group.groupID)
         pending.keys.removeAll { it.first == group.groupIDHex }
         for (member in group.members) {
-            offered[member.fingerprint]?.epochs?.remove(group.groupIDHex)
+            offered[member.fingerprint]?.states?.remove(group.groupIDHex)
             requestedAt.remove(member.fingerprint)
         }
-        offered.values.removeAll { it.epochs.isEmpty() }
+        offered.values.removeAll { it.states.isEmpty() }
         return MeshmoGroupResult.OK
     }
 
@@ -313,9 +315,12 @@ class MeshmoGroupCoordinator(
     private fun signedState(group: MeshmoGroup, key: ByteArray): ByteArray? =
         MeshmoGroupState.makeSigned(group, key, link::sign)?.encode()
 
-    // No acknowledgement exists. Remember successful handoffs only for the current session.
+    private class Offer(val epoch: Long, val count: Int, val atMs: Long)
+
+    // No acknowledgement exists, and a state can be lost while the session stays open. The same
+    // state goes up to 3 times per session, at the member's announcements: no timer runs.
     private class Offers(val session: AuthenticatedNoiseSession) {
-        val epochs = mutableMapOf<String, Long>()
+        val states = mutableMapOf<String, Offer>()
     }
 
     private val offered = mutableMapOf<String, Offers>()
@@ -346,7 +351,7 @@ class MeshmoGroupCoordinator(
         if (MeshmoGroupBytes.hex(MeshmoGroupBytes.sha256(session.remoteStaticKey)) != fingerprint) return
         val sent = offered[fingerprint]?.takeIf { it.session == session }
         for (group in shared) {
-            if (sent?.epochs?.get(group.groupIDHex) == group.epoch) continue
+            if (!isDue(sent?.states?.get(group.groupIDHex), group.epoch)) continue
             // The original invitation takes precedence even if this callback wins the race with the poll.
             val queued = pending[group.groupIDHex to fingerprint]
             if (queued != null && queued.epoch == group.epoch && queued.expiresAt >= nowMs()) continue
@@ -354,6 +359,13 @@ class MeshmoGroupCoordinator(
             val payload = signedState(group, key) ?: continue
             offer(group, MeshmoGroupState.NOISE_KEY_UPDATE, payload, peerID, fingerprint, session)
         }
+    }
+
+    private fun isDue(last: Offer?, epoch: Long): Boolean {
+        if (last == null || last.epoch != epoch) return true
+        val wait = RESEND_DELAYS_MS.getOrNull(last.count - 1) ?: return false
+        // A clock set back must not hold the state until it catches up.
+        return nowMs() - last.atMs !in 0L until wait
     }
 
     private fun requestSession(peerID: String, fingerprint: String) {
@@ -409,7 +421,8 @@ class MeshmoGroupCoordinator(
         if (!job.removal) {
             val sent = offered[fingerprint]?.takeIf { it.session == session }
                 ?: Offers(session).also { offered[fingerprint] = it }
-            sent.epochs[group.groupIDHex] = group.epoch
+            val earlier = sent.states[group.groupIDHex]?.takeIf { it.epoch == group.epoch }?.count ?: 0
+            sent.states[group.groupIDHex] = Offer(group.epoch, earlier + 1, nowMs())
         }
         return true
     }

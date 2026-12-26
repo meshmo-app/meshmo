@@ -211,6 +211,88 @@ class MeshmoGroupsTest {
     }
 
     @Test
+    fun `a state lost while the session stays open is sent again after 30 then 60 seconds`() {
+        val id = groupOfThree()
+        val next = alice.states.size
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, carol.fingerprint))
+        fun toBob() = alice.states.drop(next).filter { it.peerID == bob.peerID }
+        repeat(120) { alice.coordinator.peerAvailable(bob.peerID) }
+        assertEquals(1, toBob().size)
+        now += 29_999L
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertEquals(1, toBob().size)
+        now += 1L
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertEquals(2, toBob().size)
+        now += 59_999L
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertEquals(2, toBob().size)
+        now += 1L
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertEquals(3, toBob().size)
+
+        // Only the third one arrives.
+        val notices = bob.joined.size
+        assertEquals(3L, bob.group(id)?.epoch)
+        alice.deliverStates(alice.states.lastIndex)
+        assertEquals(alice.group(id)?.epoch, bob.group(id)?.epoch)
+        assertEquals(notices, bob.joined.size)
+        assertTrue(alice.broadcasts.isEmpty())
+        assertEquals(0, alice.requests)
+    }
+
+    @Test
+    fun `announcements never bring more than three sendings per session and change`() {
+        val id = groupOfThree()
+        val start = alice.states.size
+        fun announceForAnHour() = repeat(240) {
+            now += 15_000L
+            alice.coordinator.peerAvailable(bob.peerID)
+        }
+        announceForAnHour()
+        assertEquals(start + 2, alice.states.size)
+        alice.token++
+        announceForAnHour()
+        assertEquals(start + 5, alice.states.size)
+        connect(alice, eve)
+        val beforeChange = alice.states.size
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, eve.peerID))
+        announceForAnHour()
+        assertEquals(3, alice.states.drop(beforeChange).count { it.peerID == bob.peerID })
+
+        alice.token++
+        val beforeClock = alice.states.size
+        alice.coordinator.peerAvailable(bob.peerID)
+        now -= 24L * 60 * 60 * 1000
+        alice.coordinator.peerAvailable(bob.peerID)
+        assertEquals("A clock set back does not hold the next sending", beforeClock + 2, alice.states.size)
+    }
+
+    @Test
+    fun `sending again neither returns a left group nor reaches excluded or blocked people`() {
+        val id = groupOfThree()
+        assertEquals(MeshmoGroupResult.OK, bob.coordinator.leave(id))
+        val left = alice.states.size
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, carol.fingerprint))
+        connect(alice, eve)
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, eve.peerID))
+        alice.deliverStates(left)
+        alice.blocked.add(eve.fingerprint)
+        val start = alice.states.size
+        repeat(10) {
+            now += 60_000L
+            for (peer in listOf(bob, carol, eve)) alice.coordinator.peerAvailable(peer.peerID)
+        }
+        val again = alice.states.drop(start)
+        assertEquals(2, again.size)
+        assertTrue(again.all { it.peerID == bob.peerID && it.type == MeshmoGroupState.NOISE_KEY_UPDATE })
+        alice.deliverStates(start)
+        assertNull(bob.group(id))
+        assertTrue(bob.store.hasLeft(id))
+        assertNull(carol.group(id))
+    }
+
+    @Test
     fun `queued invitation and reconnect deliver one invitation in either order`() {
         connect(alice, bob)
         for (callbackFirst in listOf(true, false)) {
