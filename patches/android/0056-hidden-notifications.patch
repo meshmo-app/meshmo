@@ -1,0 +1,16 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/NotificationManager.kt b/app/src/main/java/com/bitchat/android/ui/NotificationManager.kt
+index 4be96b3..2d8ca44 100644
+--- a/app/src/main/java/com/bitchat/android/ui/NotificationManager.kt
++++ b/app/src/main/java/com/bitchat/android/ui/NotificationManager.kt
+@@ -893,7 +893,10 @@ class NotificationManager(
+             return
+         }
+         try {
+-            notificationManager.notify(notificationID, notification)
++            notificationManager.notify(
++                notificationID,
++                com.bitchat.android.brand.BrandNotificationPrivacy.shown(context, notification, GEOHASH_CHANNEL_ID)
++            )
+         } catch (error: SecurityException) {
+             Log.w(TAG, "Notification permission was revoked: ${error.message}")
+         }

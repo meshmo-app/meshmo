@@ -171,6 +171,9 @@
     <string name="brand_settings_messages">Messages</string>
     <string name="brand_settings_live_voice">Live voice</string>
     <string name="brand_settings_live_voice_hint">Your voice goes out while you speak, like a walkie-talkie. A voice message is always sent when you let go.</string>
+    <string name="brand_settings_hide_previews">Hide notification content</string>
+    <string name="brand_settings_hide_previews_hint">The lock screen says a message arrived without showing the text, who sent it or the room.</string>
+    <string name="brand_notification_room_hidden">New message in a room</string>
     <string name="brand_settings_network">Network</string>
     <string name="brand_settings_tor">Go through Tor</string>
     <string name="brand_settings_tor_hint">Hides your IP address from Internet relays. Recommended.</string>
