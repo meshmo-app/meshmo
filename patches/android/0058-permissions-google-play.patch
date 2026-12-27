@@ -1,0 +1,243 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -12,12 +12,14 @@
+     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
++    <!-- Meshmo: scan results are never used to locate the phone, so Android 12+ scans without location -->
++    <uses-permission
++        android:name="android.permission.BLUETOOTH_SCAN"
++        android:usesPermissionFlags="neverForLocation" />
+     
+-    <!-- Location permission required for BLE scanning -->
++    <!-- Approximate location for the rooms by area; BLE scanning needs the precise one up to Android 11 -->
+     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
++    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+     
+     <!-- Notification permissions -->
+     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+@@ -40,10 +42,6 @@
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+     <!-- Connected device foreground service type for BLE operations (API 34+) -->
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+-    <!-- Data sync foreground service type (required when declaring dataSync) -->
+-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+-    <!-- Location foreground service type required for BLE scanning in background -->
+-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+     
+     <!-- Microphone for voice notes -->
+@@ -53,9 +51,6 @@
+ 
+     <!-- Storage permissions for file sharing -->
+     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+ 
+     <!-- Haptic feedback permission -->
+     <uses-permission android:name="android.permission.VIBRATE" />
+@@ -133,7 +128,7 @@
+         <service
+             android:name=".service.MeshForegroundService"
+             android:exported="false"
+-            android:foregroundServiceType="connectedDevice|dataSync|location"
++            android:foregroundServiceType="connectedDevice"
+             tools:ignore="DataExtractionRules">
+         </service>
+ 
+@@ -160,12 +155,5 @@
+             android:label="@string/app_name"
+             android:theme="@style/Theme.BitchatAndroid"
+             android:launchMode="singleTop" />
+-
+-        <!-- Declare the foreground service type for WorkManager's foreground
+-             service so the APK download worker can run as dataSync work -->
+-        <service
+-            android:name="androidx.work.impl.foreground.SystemForegroundService"
+-            android:foregroundServiceType="dataSync"
+-            tools:node="merge" />
+     </application>
+ </manifest>
+diff --git a/app/src/main/java/com/bitchat/android/mesh/BluetoothPermissionManager.kt b/app/src/main/java/com/bitchat/android/mesh/BluetoothPermissionManager.kt
+--- a/app/src/main/java/com/bitchat/android/mesh/BluetoothPermissionManager.kt
++++ b/app/src/main/java/com/bitchat/android/mesh/BluetoothPermissionManager.kt
+@@ -25,14 +25,12 @@ class BluetoothPermissionManager(private val context: Context) {
+         } else {
+             permissions.addAll(listOf(
+                 Manifest.permission.BLUETOOTH,
+-                Manifest.permission.BLUETOOTH_ADMIN
++                Manifest.permission.BLUETOOTH_ADMIN,
++                // Meshmo: from Android 12, BLUETOOTH_SCAN is declared neverForLocation.
++                Manifest.permission.ACCESS_COARSE_LOCATION,
++                Manifest.permission.ACCESS_FINE_LOCATION
+             ))
+         }
+-        
+-        permissions.addAll(listOf(
+-            Manifest.permission.ACCESS_COARSE_LOCATION,
+-            Manifest.permission.ACCESS_FINE_LOCATION
+-        ))
+ 
+         return permissions.all { 
+             ActivityCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED 
+diff --git a/app/src/main/java/com/bitchat/android/onboarding/LocationStatusManager.kt b/app/src/main/java/com/bitchat/android/onboarding/LocationStatusManager.kt
+--- a/app/src/main/java/com/bitchat/android/onboarding/LocationStatusManager.kt
++++ b/app/src/main/java/com/bitchat/android/onboarding/LocationStatusManager.kt
+@@ -28,6 +28,10 @@ class LocationStatusManager(
+         private const val TAG = "LocationStatusManager"
+     }
+ 
++    // Meshmo: from Android 12, Bluetooth scans without location (BLUETOOTH_SCAN is declared
++    // neverForLocation), so switching location off neither blocks the start nor interrupts the app.
++    private val neededForBluetooth = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
++
+     private var locationSettingsLauncher: ActivityResultLauncher<Intent>? = null
+     private var locationManager: LocationManager? = null
+     private var locationStateReceiver: BroadcastReceiver? = null
+@@ -72,6 +76,7 @@ class LocationStatusManager(
+      * Setup broadcast receiver to listen for location settings changes
+      */
+     private fun setupLocationStateReceiver() {
++        if (!neededForBluetooth) return
+         locationStateReceiver = object : BroadcastReceiver() {
+             override fun onReceive(context: Context, intent: Intent) {
+                 if (intent.action == LocationManager.MODE_CHANGED_ACTION || 
+@@ -125,6 +130,7 @@ class LocationStatusManager(
+         Log.d(TAG, "Checking location services status")
+         
+         return when {
++            !neededForBluetooth -> LocationStatus.ENABLED
+             locationManager == null -> {
+                 Log.e(TAG, "LocationManager not available on this device")
+                 LocationStatus.NOT_AVAILABLE
+diff --git a/app/src/main/java/com/bitchat/android/onboarding/PermissionManager.kt b/app/src/main/java/com/bitchat/android/onboarding/PermissionManager.kt
+--- a/app/src/main/java/com/bitchat/android/onboarding/PermissionManager.kt
++++ b/app/src/main/java/com/bitchat/android/onboarding/PermissionManager.kt
+@@ -101,11 +101,13 @@ class PermissionManager(private val context: Context) {
+             ))
+         }
+ 
+-        // Location permissions (required for Bluetooth LE scanning)
+-        permissions.addAll(listOf(
+-            Manifest.permission.ACCESS_COARSE_LOCATION,
+-            Manifest.permission.ACCESS_FINE_LOCATION
+-        ))
++        // Location permissions (required for Bluetooth LE scanning up to Android 11)
++        if (needsLocationForBluetooth()) {
++            permissions.addAll(listOf(
++                Manifest.permission.ACCESS_COARSE_LOCATION,
++                Manifest.permission.ACCESS_FINE_LOCATION
++            ))
++        }
+ 
+         // Wi‑Fi Aware: Android 13+ requires NEARBY_WIFI_DEVICES runtime permission
+         if (shouldRequireWifiAwarePermission()) {
+@@ -117,13 +119,11 @@ class PermissionManager(private val context: Context) {
+         return permissions
+     }
+ 
+-    /**
+-     * Background location permission is required on Android 10+ for background BLE scanning.
+-     * Must be requested after foreground location permissions are granted.
+-     */
+-    fun needsBackgroundLocationPermission(): Boolean {
+-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+-    }
++    /** Meshmo: from Android 12, BLUETOOTH_SCAN is declared neverForLocation. */
++    private fun needsLocationForBluetooth(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
++
++    /** Meshmo: ACCESS_BACKGROUND_LOCATION is not declared, so it is never requested. */
++    fun needsBackgroundLocationPermission(): Boolean = false
+ 
+     fun getBackgroundLocationPermission(): String? {
+         return if (needsBackgroundLocationPermission()) {
+@@ -262,21 +262,23 @@ class PermissionManager(private val context: Context) {
+             )
+         )
+ 
+-        // Location category
+-        val locationPermissions = listOf(
+-            Manifest.permission.ACCESS_COARSE_LOCATION,
+-            Manifest.permission.ACCESS_FINE_LOCATION
+-        )
++        // Location category (up to Android 11)
++        if (needsLocationForBluetooth()) {
++            val locationPermissions = listOf(
++                Manifest.permission.ACCESS_COARSE_LOCATION,
++                Manifest.permission.ACCESS_FINE_LOCATION
++            )
+ 
+-        categories.add(
+-            PermissionCategory(
+-                type = PermissionType.PRECISE_LOCATION,
+-                description = "Required by Android to discover nearby bitchat users via Bluetooth",
+-                permissions = locationPermissions,
+-                isGranted = locationPermissions.all { isPermissionGranted(it) },
+-                systemDescription = "bitchat needs this to scan for nearby devices"
++            categories.add(
++                PermissionCategory(
++                    type = PermissionType.PRECISE_LOCATION,
++                    description = "Required by Android to discover nearby bitchat users via Bluetooth",
++                    permissions = locationPermissions,
++                    isGranted = locationPermissions.all { isPermissionGranted(it) },
++                    systemDescription = "bitchat needs this to scan for nearby devices"
++                )
+             )
+-        )
++        }
+ 
+         // Wi‑Fi Aware category (Android 13+)
+         if (shouldRequireWifiAwarePermission()) {
+diff --git a/app/src/main/java/com/bitchat/android/service/MeshForegroundService.kt b/app/src/main/java/com/bitchat/android/service/MeshForegroundService.kt
+--- a/app/src/main/java/com/bitchat/android/service/MeshForegroundService.kt
++++ b/app/src/main/java/com/bitchat/android/service/MeshForegroundService.kt
+@@ -351,30 +351,9 @@ class MeshForegroundService : Service() {
+         }
+     }
+ 
+-    private fun hasLocationPermission(): Boolean {
+-        val fine = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+-        val coarse = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+-        return fine || coarse
+-    }
+-
+     private fun startForegroundCompat(notification: Notification): Boolean = try {
+         if (Build.VERSION.SDK_INT >= 34) {
+-            val type = if (hasLocationPermission()) {
+-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+-            } else {
+-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+-            }
+-            try {
+-                startForeground(NOTIFICATION_ID, notification, type)
+-            } catch (e: SecurityException) {
+-                // Fallback for cases where "While In Use" permission exists but background start is restricted
+-                if (type and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION != 0) {
+-                    Log.i("MeshForegroundService", "Location foreground type unavailable; trying connected device")
+-                    startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+-                } else {
+-                    throw e
+-                }
+-            }
++            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+         } else {
+             startForeground(NOTIFICATION_ID, notification)
+         }
+diff --git a/app/src/test/kotlin/com/bitchat/android/onboarding/SystemStateManagerContractTest.kt b/app/src/test/kotlin/com/bitchat/android/onboarding/SystemStateManagerContractTest.kt
+--- a/app/src/test/kotlin/com/bitchat/android/onboarding/SystemStateManagerContractTest.kt
++++ b/app/src/test/kotlin/com/bitchat/android/onboarding/SystemStateManagerContractTest.kt
+@@ -37,7 +37,9 @@ class SystemStateManagerContractTest {
+         controller.destroy()
+     }
+ 
++    // Meshmo: Bluetooth needs location up to Android 11 only.
+     @Test
++    @Config(sdk = [30], application = Application::class)
+     fun `location disabled and enabled states are observable and receiver is cleaned up`() {
+         val app = ApplicationProvider.getApplicationContext<Application>()
+         val controller = Robolectric.buildActivity(ComponentActivity::class.java).create()

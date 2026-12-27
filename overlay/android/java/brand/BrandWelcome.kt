@@ -132,7 +132,10 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
                 else -> {
                     StepContent(
                         title = stringResource(R.string.brand_bluetooth_title),
-                        body = stringResource(R.string.brand_bluetooth_body),
+                        body = stringResource(
+                            if (BrandPermissions.bluetoothNeedsLocation()) R.string.brand_bluetooth_body
+                            else R.string.brand_bluetooth_body_no_location
+                        ),
                         art = { StepImage(R.drawable.passmot_illustration_main_accueillir) },
                     )
                     Text(

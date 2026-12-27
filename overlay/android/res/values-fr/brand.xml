@@ -11,6 +11,7 @@
     <string name="brand_name_random">Un pseudo au hasard</string>
     <string name="brand_bluetooth_title">Pour parler autour de toi, il faut le Bluetooth.</string>
     <string name="brand_bluetooth_body">Android va te demander quelques autorisations : trouver les appareils proches, la position (Android l’exige pour le Bluetooth, Meshmo ne l’envoie nulle part) et les notifications.</string>
+    <string name="brand_bluetooth_body_no_location">Android va te demander quelques autorisations : trouver les appareils proches et afficher les notifications.</string>
     <string name="brand_bluetooth_details">Le salon public est visible par toutes les personnes à portée. Les messages privés sont chiffrés de bout en bout. Certaines fonctions avancées passent par Internet.</string>
     <string name="brand_bluetooth_action">Activer</string>
     <string name="brand_home_title">Meshmo</string>

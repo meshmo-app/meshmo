@@ -5,6 +5,7 @@ import fnmatch
 import json
 from pathlib import Path
 import plistlib
+import re
 import subprocess
 import xml.etree.ElementTree as ET
 
@@ -83,6 +84,12 @@ ALLOWED = {
         ANDROID_TESTS + 'brand/BrandColorChoiceTest.kt',
         # The name of a favorite starred out of range (0051): one hook in ChatViewModel, reviewed by hash.
         ANDROID_TESTS + 'brand/BrandContactNamesTest.kt',
+        # Permissions Google Play restricts (0058): Bluetooth without location from Android 12.
+        ANDROID_PACKAGE + 'mesh/BluetoothPermissionManager.kt',
+        ANDROID_PACKAGE + 'onboarding/PermissionManager.kt',
+        ANDROID_PACKAGE + 'onboarding/LocationStatusManager.kt',
+        ANDROID_TESTS + 'onboarding/SystemStateManagerContractTest.kt',
+        ANDROID_TESTS + 'brand/BrandPermissionsTest.kt',
         ANDROID_PACKAGE + 'onboarding/BluetoothCheckScreen.kt',
         ANDROID_PACKAGE + 'onboarding/LocationCheckScreen.kt',
         ANDROID_PACKAGE + 'onboarding/InitializingScreen.kt',
@@ -203,6 +210,16 @@ ALLOWED = {
     ],
 }
 
+# Upstream permissions left out for Google Play (0058, docs/STORES.md).
+ANDROID_REMOVED_PERMISSIONS = [
+    'ACCESS_BACKGROUND_LOCATION',
+    'FOREGROUND_SERVICE_DATA_SYNC',
+    'FOREGROUND_SERVICE_LOCATION',
+    'READ_MEDIA_AUDIO',
+    'READ_MEDIA_IMAGES',
+    'READ_MEDIA_VIDEO',
+]
+
 # Python sources Chaquopy may embed: the Meshmo peer and the placeholder modules it imports.
 ANDROID_PYTHON_SOURCES = [
     'jnius/__init__.py',
@@ -255,7 +272,13 @@ def verify_android(dest, cfg):
     assert 'android:protectionLevel="signature"' in manifest
     assert 'android:scheme="bitchat"' not in manifest
     assert '${applicationId}.fileprovider' in manifest
-    # MainActivity and all startup/permission coordinators remain byte-for-byte upstream.
+    for name in ANDROID_REMOVED_PERMISSIONS:
+        assert f'android.permission.{name}"' not in manifest, f'Permission restricted by Google Play: {name}'
+    # Bluetooth without location from Android 12, precise location up to Android 11 only.
+    assert re.search(r'permission\.BLUETOOTH_SCAN"\s+android:usesPermissionFlags="neverForLocation"', manifest)
+    assert re.search(r'permission\.ACCESS_FINE_LOCATION"\s+android:maxSdkVersion="30"', manifest)
+    assert 'android:foregroundServiceType="connectedDevice"' in manifest
+    # MainActivity remains byte-for-byte upstream.
     assert git(dest, 'diff', 'HEAD', '--', ANDROID_PACKAGE + 'MainActivity.kt') == ''
 
     constants = ANDROID_PACKAGE + 'util/AppConstants.kt'

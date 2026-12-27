@@ -1,6 +1,5 @@
 package com.bitchat.android.brand
 
-import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -167,9 +166,7 @@ fun BrandRoomsSheet(
     val turnOnLocation = {
         locationManager.enableLocationServices()
         if (locationManager.syncPermissionState() != LocationChannelManager.PermissionState.AUTHORIZED) {
-            permissionLauncher.launch(
-                arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
-            )
+            permissionLauncher.launch(BrandPermissions.forRooms())
         }
     }
 

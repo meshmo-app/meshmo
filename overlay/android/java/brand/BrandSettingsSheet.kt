@@ -1,6 +1,5 @@
 package com.bitchat.android.brand
 
-import android.Manifest
 import android.content.ClipData
 import android.content.Intent
 import android.widget.Toast
@@ -331,7 +330,7 @@ private fun LocationSetting(dark: Boolean) {
                 BrandLocationChoice.set(context, declined = false)
                 locationManager.enableLocationServices()
                 if (locationManager.syncPermissionState() != LocationChannelManager.PermissionState.AUTHORIZED) {
-                    permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                    permission.launch(BrandPermissions.forRooms())
                 }
             } else {
                 locationManager.disableLocationServices()
@@ -445,12 +444,14 @@ private fun ShareAppSection() {
 
     if (shareable == null) return
     SettingsSection(stringResource(R.string.brand_settings_passmot)) {
-        SettingsLink(
-            title = stringResource(R.string.brand_settings_share_wifi),
-            hint = stringResource(R.string.brand_settings_share_wifi_hint),
-            onClick = { apkViewModel.onEvent(ApkUiEvent.HotspotShareClicked) },
-        )
-        SettingsDivider()
+        if (BrandPermissions.canShareOverWifi()) {
+            SettingsLink(
+                title = stringResource(R.string.brand_settings_share_wifi),
+                hint = stringResource(R.string.brand_settings_share_wifi_hint),
+                onClick = { apkViewModel.onEvent(ApkUiEvent.HotspotShareClicked) },
+            )
+            SettingsDivider()
+        }
         SettingsLink(
             title = stringResource(R.string.brand_settings_share_other),
             hint = stringResource(R.string.brand_settings_share_other_hint),

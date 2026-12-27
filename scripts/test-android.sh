@@ -44,4 +44,7 @@ cd "$SOURCE"
   --tests 'com.bitchat.android.brand.BrandDemoScriptTest' \
   --tests 'com.bitchat.android.brand.BrandNotificationsTest' \
   --tests 'com.bitchat.android.brand.BrandRouterRetryTest' \
-  --tests 'com.bitchat.android.brand.BrandAwayFavoriteTest'
+  --tests 'com.bitchat.android.brand.BrandAwayFavoriteTest' \
+  --tests 'com.bitchat.android.brand.BrandPermissionsTest' \
+  --tests 'com.bitchat.android.onboarding.*' \
+  --tests 'com.bitchat.android.service.MeshForegroundServiceStartupTest'
