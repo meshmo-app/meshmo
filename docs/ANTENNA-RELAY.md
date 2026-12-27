@@ -6,7 +6,8 @@ and the public room "Plus loin".
 
 Code: `overlay/ios-python/brand_relay.py` (copied as `overlay/android/python/meshmo_relay.py`),
 `overlay/ios/BrandRelay.swift`, patch `patches/ios/0037-antenna-sharing.patch`.
-Tests: `tests/test_brand_relay.py`, `tests/relay_three_peers.py`, `BrandRelayTests`.
+Tests: `tests/test_brand_relay.py`, `tests/relay_three_peers.py` (`--both`: neither person has an
+antenna), `BrandRelayTests`.
 
 ## Wire format v1
 
@@ -45,8 +46,8 @@ own challenge and response. Older Meshmo versions drop it as an unknown kind.
   the TTL left). Offers older than 35 seconds or more than 3 hops away are ignored.
 - Without its own antenna on line, uses the closest antenna phone, keeping the one in use
   while it is as close as the others.
-- Starts Reticulum the first time an antenna phone is found: its LXMF identity is created
-  then, as with an antenna of its own. When it moves to another antenna phone, it announces
+- Starts Reticulum the first time an antenna phone is found. Its LXMF identity exists since the
+  first launch of the app (LXMF-ADDRESS-EXCHANGE.md). When it moves to another antenna phone, it announces
   its address again.
 - Its packets travel as kind `0x02`; it accepts kind `0x03` only from the phone it uses.
 

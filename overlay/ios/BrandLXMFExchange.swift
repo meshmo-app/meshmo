@@ -296,8 +296,8 @@ final class BrandLXMFExchange: @unchecked Sendable {
         plaintext.first == BrandLXMFAddressCodec.type
     }
 
-    /// Checks every 2 seconds for a peer with an established session to send our address to, and starts
-    /// antenna sharing.
+    /// Checks every 2 seconds for a peer with an established session to send our address to and
+    /// for a received address to store, and starts antenna sharing.
     func start(mesh: BLEService) {
         // Antenna sharing (BrandRelay.swift) rides the same Noise sessions.
         DispatchQueue.main.async {
@@ -308,7 +308,12 @@ final class BrandLXMFExchange: @unchecked Sendable {
             guard timer == nil else { return }
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.schedule(deadline: .now() + 2, repeating: 2)
-            timer.setEventHandler { [weak self] in self?.offerToAll() }
+            timer.setEventHandler { [weak self] in
+                self?.offerToAll()
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { BrandMesh.shared.keepHeard() }
+                }
+            }
             timer.resume()
             self.timer = timer
         }

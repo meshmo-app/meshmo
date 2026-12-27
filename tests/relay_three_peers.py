@@ -9,8 +9,12 @@ The radio is a TCP link between far and relay; Bluetooth is a framed socket betw
 neighbor, carried by brand_relay as the apps carry it in Noise sessions. Passes when a
 private message goes both ways (delivery proofs included) and the public room both ways.
 
+With --both, far has no antenna either: far-relay, another Meshmo near it, lends its own.
+
+    far  ..Bluetooth..  far-relay  ..radio..  relay  ..Bluetooth..  neighbor
+
 Needs rns 1.6.2 and lxmf 1.3.2:
-    <venv>/bin/python tests/relay_three_peers.py
+    <venv>/bin/python tests/relay_three_peers.py [--both]
 """
 import os
 from pathlib import Path
@@ -25,7 +29,8 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "overlay/ios-python"))
 
-RADIO_PORT, BLUETOOTH_PORT = 47101, 47102
+RADIO_PORT = 47101
+BLUETOOTH_PORTS = {"relay": 47102, "far-relay": 47103}
 ROOM_ASPECTS = ("meshmo", "room", "v1")
 # Low stamp costs keep the test short; the apps use 23.5.
 STAMPS = "[stamps]\ndestination_value = 4\ndestination_cost = 4\n"
@@ -64,7 +69,16 @@ def read_frames(sock, on_frame):
             buffer = buffer[2 + size:]
 
 
-def peer(role, work):
+def radio(listens):
+    """The radio link: one side listens, the other connects."""
+    if listens:
+        return ("  [[radio]]\n    type = TCPServerInterface\n    enabled = yes\n"
+                f"    listen_ip = 127.0.0.1\n    listen_port = {RADIO_PORT}\n")
+    return ("  [[radio]]\n    type = TCPClientInterface\n    enabled = yes\n"
+            f"    target_host = 127.0.0.1\n    target_port = {RADIO_PORT}\n")
+
+
+def peer(role, work, both):
     import LXMF
     import RNS
     import brand_relay
@@ -87,10 +101,20 @@ def peer(role, work):
         lxm.register_failed_callback(lambda _: log(role, "failed", text))
         return lxm
 
+    def borrow_antenna(reticulum, owner):
+        connection = socket.create_connection(("127.0.0.1", BLUETOOTH_PORTS[owner]))
+        lock = threading.Lock()
+        uplink = brand_relay.UplinkInterface(lambda peer_id, data: send_frame(connection, lock, data))
+        reticulum._add_interface(uplink)
+        uplink.attach(owner)
+        threading.Thread(target=read_frames, args=(connection, lambda data: uplink.receive(owner, data)),
+                         daemon=True).start()
+
     if role == "far":
-        directory = write_config(work + "/far", "  [[radio]]\n    type = TCPServerInterface\n    enabled = yes\n"
-                                 f"    listen_ip = 127.0.0.1\n    listen_port = {RADIO_PORT}\n")
-        RNS.Reticulum(configdir=directory)
+        directory = write_config(work + "/far", "" if both else radio(listens=True))
+        reticulum = RNS.Reticulum(configdir=directory)
+        if both:
+            borrow_antenna(reticulum, "far-relay")
         router, local = lxmf(directory)
         Path(work, "far.address").write_text(local.hash.hex())
 
@@ -105,13 +129,12 @@ def peer(role, work):
             time.sleep(8)
             RNS.Packet(room_out, b"room from far").send()
 
-    elif role == "relay":
-        directory = write_config(work + "/relay", "  [[radio]]\n    type = TCPClientInterface\n    enabled = yes\n"
-                                 f"    target_host = 127.0.0.1\n    target_port = {RADIO_PORT}\n")
+    elif role in BLUETOOTH_PORTS:
+        directory = write_config(work + "/" + role, radio(listens=role == "far-relay"))
         RNS.Reticulum(configdir=directory)
         server = socket.socket()
         server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        server.bind(("127.0.0.1", BLUETOOTH_PORT))
+        server.bind(("127.0.0.1", BLUETOOTH_PORTS[role]))
         server.listen(1)
         connection, _ = server.accept()
         lock = threading.Lock()
@@ -123,13 +146,7 @@ def peer(role, work):
     elif role == "neighbor":
         directory = write_config(work + "/neighbor", "")
         reticulum = RNS.Reticulum(configdir=directory)
-        connection = socket.create_connection(("127.0.0.1", BLUETOOTH_PORT))
-        lock = threading.Lock()
-        uplink = brand_relay.UplinkInterface(lambda peer_id, data: send_frame(connection, lock, data))
-        reticulum._add_interface(uplink)
-        uplink.attach("relay")
-        threading.Thread(target=read_frames, args=(connection, lambda data: uplink.receive("relay", data)),
-                         daemon=True).start()
+        borrow_antenna(reticulum, "relay")
         router, local = lxmf(directory)
         router.register_delivery_callback(lambda lxm: log(role, "received", lxm.content_as_string()))
         room_out = room(lambda data, packet: log(role, "room", data.decode()))
@@ -146,14 +163,14 @@ def peer(role, work):
         time.sleep(RUN_FOR)
 
 
-def main():
+def main(both):
     with tempfile.TemporaryDirectory(prefix="meshmo-relay-") as work:
         logs = {}
         processes = []
         try:
-            for role in ("far", "relay", "neighbor"):
+            for role in ("far-relay", "far", "relay", "neighbor") if both else ("far", "relay", "neighbor"):
                 logs[role] = Path(work, role + ".log")
-                processes.append(subprocess.Popen([sys.executable, __file__, role, work],
+                processes.append(subprocess.Popen([sys.executable, __file__, role, work, str(int(both))],
                                                   stdout=logs[role].open("w"), stderr=subprocess.STDOUT))
                 time.sleep(3)
             time.sleep(60)
@@ -166,6 +183,8 @@ def main():
         "relay": ["[relay] transport False"],
         "neighbor": ["[neighbor] delivered ping", "[neighbor] received pong", "[neighbor] room room from far"],
     }
+    if both:
+        expected["far-relay"] = ["[far-relay] transport False"]
     missing = [line for role, lines in expected.items() for line in lines if line not in text[role]]
     for role in expected:
         print(f"== {role}\n" + "\n".join(line for line in text[role].splitlines() if line.startswith("[")))
@@ -176,7 +195,7 @@ def main():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3:
-        peer(sys.argv[1], sys.argv[2])
+    if len(sys.argv) == 4:
+        peer(sys.argv[1], sys.argv[2], sys.argv[3] == "1")
     else:
-        main()
+        main("--both" in sys.argv[1:])

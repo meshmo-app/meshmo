@@ -77,12 +77,13 @@ final class BrandMesh: ObservableObject {
     nonisolated private static let ownLock = NSLock()
     nonisolated(unsafe) private static var own: (address: BrandLXMFAddress, identity: Data)?
 
-    /// Our address and public key once the runtime runs, for the address exchange.
+    /// Our address and public key from the launch on, for the address exchange: neither needs
+    /// Python nor an antenna.
     nonisolated static var ownAddress: BrandLXMFAddress? {
         ownLock.withLock { own?.address }
     }
 
-    /// Our private identity once the runtime runs, to sign the address exchange.
+    /// Our private identity, to sign the address exchange.
     nonisolated static var ownIdentity: Data? {
         ownLock.withLock { own?.identity }
     }
@@ -122,7 +123,10 @@ final class BrandMesh: ObservableObject {
         for name in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated {
-                    if !demo { BrandMesh.shared.loadNames() }
+                    if !demo {
+                        BrandMesh.shared.loadNames()
+                        BrandMesh.shared.prepareAddress()
+                    }
                     BrandMesh.shared.retryStart()
                 }
             }
@@ -303,11 +307,30 @@ final class BrandMesh: ObservableObject {
         return key
     }
 
-    /// Starts once an antenna has been chosen: without one, LXMF has nothing to carry.
+    /// Our address, so that two Meshmo exchange theirs over Bluetooth before either has an
+    /// antenna. When the Keychain cannot be read, the next time the app comes forward tries again.
+    private func prepareAddress() {
+        guard Self.ownIdentity == nil, !wiped else { return }
+        do {
+            try Self.setOwn(keychain.loadOrCreateIdentity())
+        } catch {
+            SecureLogger.error("LXMF address not ready: \(error)", category: .session)
+        }
+    }
+
+    private static func setOwn(_ identity: Data) throws {
+        let publicKey = try BrandRNSIdentity.publicKey(identity)
+        let address = BrandLXMFAddress(destinationHash: BrandLXMFAddressCodec.deliveryHash(publicKey), publicKey: publicKey)
+        ownLock.withLock { own = (address, identity) }
+    }
+
+    /// Prepares our address, and starts the runtime once an antenna has been chosen: without
+    /// one, LXMF has nothing to carry.
     func startIfConfigured() {
         #if DEBUG
         if BrandDemoLaunch.isEnabled { return }
         #endif
+        prepareAddress()
         if antenna.rememberedAntenna != nil { start() }
     }
 
@@ -340,6 +363,7 @@ final class BrandMesh: ObservableObject {
         let storage: URL
         do {
             identity = try keychain.loadOrCreateIdentity()
+            try Self.setOwn(identity)
             contacts = try keychain.contacts()
             storage = try Self.storageDirectory()
         } catch {
@@ -410,8 +434,8 @@ final class BrandMesh: ObservableObject {
     #endif
 
     /// An address received through the exchange, signed for this session. Kept in memory,
-    /// and in the Keychain only for a favorite, a contact with a private conversation, or
-    /// once a message goes over the antenna (`keep`).
+    /// and in the Keychain only for a contact worth keeping (`isKept`, and `keepHeard` when
+    /// that comes later), or once a message goes over the antenna (`keep`).
     func accept(_ exchange: BrandLXMFExchanger.Received) -> Bool {
         let contact = exchange.remoteStaticKey.hexEncodedString()
         let entry = BrandMeshContact(address: exchange.address.hex, publicKey: exchange.address.publicKey.hexEncodedString())
@@ -458,7 +482,16 @@ final class BrandMesh: ObservableObject {
         return true
     }
 
-    /// Stores a contact heard through the exchange once a conversation goes over the antenna.
+    /// Stores the addresses heard before their contact was worth keeping (`isKept`):
+    /// the exchange comes first, and the address must outlive the app for the day of an antenna.
+    func keepHeard() {
+        guard !wiped else { return }
+        for peerID in heard.keys.compactMap(BrandLXMFTransport.peerID(contact:)) where isKept(peerID) {
+            keep(peerID)
+        }
+    }
+
+    /// Stores a contact heard through the exchange, when there is room.
     private func keep(_ peerID: PeerID) {
         let matches = { (contact: String) in
             BrandLXMFTransport.peerID(contact: contact).map { $0 == peerID || $0.toShort() == peerID.toShort() } ?? false
@@ -492,10 +525,13 @@ final class BrandMesh: ObservableObject {
         publishNames(stored)
     }
 
-    /// Favorites and contacts with a private conversation keep their exchanged address.
+    /// Favorites, contacts verified by scan and contacts with a private conversation keep their
+    /// exchanged address.
     private func isKept(_ peerID: PeerID) -> Bool {
         if let key = peerID.noiseKey, FavoritesPersistenceService.shared.isFavorite(key) { return true }
-        guard let chats = chatViewModel?.privateChats else { return false }
+        guard let chatViewModel else { return false }
+        if let key = peerID.noiseKey, chatViewModel.verifiedFingerprints.contains(key.sha256Fingerprint()) { return true }
+        let chats = chatViewModel.privateChats
         return chats[peerID]?.isEmpty == false || chats[peerID.toShort()]?.isEmpty == false
     }
 
@@ -563,11 +599,6 @@ final class BrandMesh: ObservableObject {
         switch event["event"] as? String {
         case "ready":
             if let address = event["address"] as? String {
-                if let hash = Data(hexString: address),
-                   let key = (event["public_key"] as? String).flatMap({ Data(hexString: $0) }),
-                   let identity = BrandRoom.shared.identity {
-                    Self.ownLock.withLock { Self.own = (BrandLXMFAddress(destinationHash: hash, publicKey: key), identity) }
-                }
                 status = event["prepared"] as? Bool == true ? .running(address: address) : .preparing(address: address)
             }
             pythonReady = true

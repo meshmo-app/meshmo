@@ -106,8 +106,8 @@ object MeshmoLxmf {
     @Volatile private var wipeGeneration = 0
     /** LXMF addresses whose private messages are dropped. */
     private val blockedAddresses = BlockList("LXMF") { it.blockedAddresses() }
-    /** This phone's address and Reticulum public key while running, for the address exchange. */
-    @Volatile private var ownAddress: MeshmoLxmfAddress? = null
+    /** This phone's identity from the launch on: the address exchange needs neither Python nor an antenna. */
+    @Volatile private var own: MeshmoLxmfIdentity? = null
     private val pending = ConcurrentHashMap<String, String>()
     /** Public keys blocked in the public antenna room. */
     private val roomBlocked = BlockList("room") { it.blockedRoomAuthors().keys.toSet() }
@@ -178,8 +178,34 @@ object MeshmoLxmf {
         return Options(debugTcpPort = debugPort, rnodeDevice = store(context).rnodeDevice())
     }
 
-    /** Starts only when a radio (or, in debug builds, the TCP interface) is configured. */
+    /**
+     * This phone's identity, stored on first use. Throws when it cannot be stored, or when a
+     * panic wipe ran meanwhile: no identity is stored after it.
+     */
+    private fun loadIdentity(app: Context): MeshmoLxmfIdentity {
+        val generation = wipeGeneration
+        val keys = store(app)
+        val stored = keys.identityKey()
+        // Without a stored identity, any storage left behind belongs to no one.
+        if (stored == null) storageDir(app).deleteRecursively()
+        val identity = MeshmoLxmfIdentity(stored ?: MeshmoLxmfIdentity.newKey())
+        synchronized(wipeLock) {
+            check(generation == wipeGeneration && (stored != null || keys.saveIdentityKey(identity.privateKey))) {
+                "LXMF identity not stored"
+            }
+            own = identity
+        }
+        return identity
+    }
+
+    /**
+     * Prepares this phone's address, so that two Meshmo exchange theirs over Bluetooth before
+     * either has an antenna. The transport itself starts only when a radio (or, in debug
+     * builds, the TCP interface) is configured.
+     */
     fun startIfConfigured(context: Context) = worker.execute {
+        runCatching { loadIdentity(context.applicationContext) }
+            .onFailure { Log.e(TAG, "LXMF address not ready", it) }
         runCatching { configuredOptions(context) }
             .onSuccess {
                 if (it.enabled) {
@@ -251,10 +277,7 @@ object MeshmoLxmf {
             links(app)
             // Read once here, off the main thread; received messages are checked against it.
             blockedAddresses.get(keys)
-            val key = keys.identityKey()
-            val dir = storageDir(app)
-            // Without a stored identity, any storage left behind belongs to no one.
-            if (key == null && dir.exists()) dir.deleteRecursively()
+            val key = loadIdentity(app).privateKey
             if (!Python.isStarted()) Python.start(AndroidPlatform(app))
             radioLink = options.rnodeDevice?.let { MeshmoRNodeLink(app, it) }
             val json = JSONObject()
@@ -263,18 +286,7 @@ object MeshmoLxmf {
             if (BuildConfig.DEBUG && options.debugTcpPort != null) json.put("debug_tcp_port", options.debugTcpPort)
             if (radioLink != null) json.put("rnode", JSONObject(MeshmoRadioProfile.asConfig()))
             val module = Python.getInstance().getModule("meshmo_lxmf")
-            instance = module.callAttr("Peer", dir.path, key, json.toString(), Callback(app), radioLink)
-            if (key == null) {
-                val created = instance.callAttr("identity_key").toJava(ByteArray::class.java)
-                // A panic wipe may have run meanwhile: no identity is stored after it.
-                val saved = synchronized(wipeLock) { generation == wipeGeneration && keys.saveIdentityKey(created) }
-                if (!saved) {
-                    abandonStart(instance, radioLink)
-                    _engine.value = Engine.ENDED
-                    Log.e(TAG, "Could not store the LXMF identity")
-                    return
-                }
-            }
+            instance = module.callAttr("Peer", storageDir(app).path, key, json.toString(), Callback(app), radioLink)
             val running = synchronized(wipeLock) {
                 (generation == wipeGeneration).also { if (it) peer = instance }
             }
@@ -287,11 +299,7 @@ object MeshmoLxmf {
             debugTcp = BuildConfig.DEBUG && options.debugTcpPort != null
             link = radioLink
             linkWatcher = radioLink?.let { l -> scope.launch { l.state.collect { updateRadio() } } }
-            val address = requireNotNull(instance.get("address")).toString()
-            val publicKey = instance.callAttr("public_key").toJava(ByteArray::class.java)
-            ownAddress = MeshmoLxmfAddress(MeshmoLxmfAddressCodec.unhex(address), publicKey)
-                .takeIf { it.hex == address && MeshmoLxmfAddressCodec.matches(it) }
-            _address.value = address
+            _address.value = requireNotNull(instance.get("address")).toString()
             // Linked addresses: Reticulum may have lost their keys with the process, or never had
             // them when the exchange came before it started. Without the key, a message from the
             // address is dropped although its sender saw it delivered.
@@ -319,7 +327,6 @@ object MeshmoLxmf {
         if (radioLink != null && link === radioLink) link = null
         linkWatcher?.cancel()
         linkWatcher = null
-        ownAddress = null
         _address.value = null
         radioInterface = false
         debugTcp = false
@@ -455,20 +462,18 @@ object MeshmoLxmf {
         updateRadio()
     }
 
-    /** This phone's address to send in the exchange, or null while the transport is down. */
-    fun exchangeAddress(): MeshmoLxmfAddress? = ownAddress.takeIf { _engine.value == Engine.RUNNING }
+    /** This phone's address to send in the exchange, or null until its identity is read. */
+    fun exchangeAddress(): MeshmoLxmfAddress? = own?.address
 
-    /**
-     * Our exchange v2 for the Noise session between [ownNoiseKey] and [remoteNoiseKey], signed
-     * by Reticulum. Null while the transport is down.
-     */
-    fun exchangePayload(ownNoiseKey: ByteArray, remoteNoiseKey: ByteArray): ByteArray? {
-        if (exchangeAddress() == null) return null
-        val running = peer ?: return null
-        return runCatching { running.callAttr("exchange_payload", ownNoiseKey, remoteNoiseKey)?.toJava(ByteArray::class.java) }
+    /** Our signed exchange v2 for the Noise session between [ownNoiseKey] and [remoteNoiseKey]. */
+    fun exchangePayload(ownNoiseKey: ByteArray, remoteNoiseKey: ByteArray): ByteArray? =
+        runCatching { own?.exchangePayload(ownNoiseKey, remoteNoiseKey) }
             .onFailure { Log.w(TAG, "LXMF exchange not signed", it) }
             .getOrNull()
-            ?.takeIf { it.size == MeshmoLxmfAddressCodec.SIZE }
+
+    /** Stores the addresses received before their contact became a favorite or had a conversation. */
+    internal fun persistKeptLinks() = worker.execute {
+        runCatching { links?.persistKept(MeshmoLxmfRetention::kept) }.onFailure { Log.w(TAG, "Links not stored", it) }
     }
 
     /**
@@ -520,7 +525,7 @@ object MeshmoLxmf {
         else -> false
     }
 
-    /** The QR form of this phone's address, or null while the transport is down. */
+    /** The QR form of this phone's address, or null until its identity is read. */
     fun ownQr(): String? = exchangeAddress()?.let(MeshmoLxmfAddressCodec::qr)
 
     /**
@@ -531,7 +536,7 @@ object MeshmoLxmf {
      * caller then moves it. Blocking: call off the main thread.
      */
     fun acceptScanned(context: Context, address: MeshmoLxmfAddress, joinRequest: Boolean = true): Scan {
-        if (!MeshmoLxmfAddressCodec.matches(address) || address.hex == _address.value) return Scan.Refused
+        if (!MeshmoLxmfAddressCodec.matches(address) || address == exchangeAddress()) return Scan.Refused
         val keys = store(context)
         val book = links(context)
         val conversation = MeshmoLxmfLinkRules.LXMF_CONTACT_PREFIX + address.hex
@@ -738,7 +743,7 @@ object MeshmoLxmf {
         pending.clear()
         if (running != null) _engine.value = Engine.ENDED
         _address.value = null
-        ownAddress = null
+        own = null
         _stampReady.value = false
         pythonRadio = "none"
         reportedStats = RadioStats()
@@ -758,7 +763,10 @@ object MeshmoLxmf {
      */
     suspend fun forgetAll(context: Context): Boolean = withContext(Dispatchers.IO) {
         val app = context.applicationContext
-        synchronized(wipeLock) { wipeGeneration += 1 }
+        synchronized(wipeLock) {
+            wipeGeneration += 1
+            own = null
+        }
         synchronized(buffered) { buffered.clear() }
         MeshmoLxmfExchange.forget()
         MeshmoRelay.wipe()
@@ -801,12 +809,13 @@ object MeshmoLxmf {
     /**
      * After a panic wipe, when Reticulum ran in this process: its jobs thread cannot be
      * stopped and would keep the old identity in memory, so the process ends the way the
-     * app's own Quit does (AppShutdownCoordinator). When Python never started the app goes on,
-     * and antenna sharing with it.
+     * app's own Quit does (AppShutdownCoordinator). When Python never started the app goes on
+     * with a new identity, and antenna sharing with it.
      */
     fun endProcessAfterWipe(context: Context) {
         val app = context.applicationContext as? Application ?: return
         if (!Python.isStarted()) {
+            startIfConfigured(app)
             MeshmoRelay.start(app)
             return
         }

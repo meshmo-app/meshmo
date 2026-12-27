@@ -111,7 +111,7 @@ def run(role, port, nonce, timeout):
     say(role, f"address ready after {time.monotonic() - started:.0f} s")
 
     if role == "A":
-        payload = peer.exchange_payload(NOISE_A, NOISE_B)
+        payload = meshmo_lxmf.sign_exchange(peer.identity, NOISE_A, NOISE_B)
         exchange_file(nonce).write_bytes(payload)
         say(role, f"exchange v2 written ({len(payload)} bytes)")
         ping = f"room-ping-{nonce}"

@@ -108,6 +108,12 @@ class MeshmoLxmfLinks(
         return true
     }
 
+    /** [persist] for every link in memory whose contact is in [kept], read only when there is one. */
+    fun persistKept(kept: () -> Set<String>) {
+        val waiting = synchronized(this) { memory.keys.toSet() }
+        if (waiting.isNotEmpty()) (waiting intersect kept()).forEach(::persist)
+    }
+
     /** Links a scanned address to its own LXMF-only conversation. */
     @Synchronized
     fun bindScanned(address: String): Boolean =

@@ -118,7 +118,8 @@ def exchange_signed_data(sender_noise_key, recipient_noise_key, destination_hash
 
 
 def sign_exchange(identity, sender_noise_key, recipient_noise_key):
-    """The 146-byte exchange v2 that identity sends over the Noise session between both keys."""
+    """The 146-byte exchange v2 that identity sends over the Noise session between both keys.
+    The app signs in Kotlin (MeshmoLxmfIdentity); the tests hold both to the same bytes."""
     destination_hash = RNS.Destination.hash(identity, "lxmf", "delivery")
     signature = identity.sign(exchange_signed_data(sender_noise_key, recipient_noise_key, destination_hash))
     return (bytes([EXCHANGE_TYPE, EXCHANGE_VERSION]) + destination_hash
@@ -282,14 +283,6 @@ class Peer:
         self._stats = None
         threading.Thread(target=self._run, daemon=True, name="MeshmoLxmfStatus").start()
 
-    def identity_key(self):
-        """Private key bytes, to be stored by Kotlin when the identity is new."""
-        return self.identity.get_private_key()
-
-    def public_key(self):
-        """X25519 and Ed25519 public keys (64 bytes), sent in the address exchange."""
-        return self.identity.get_public_key()
-
     def accept_exchange(self, destination_hash, public_key):
         """Address (hex) of a key read from a QR code or a room message, now reachable
         without announce, or None. Exchanges received over Noise go through
@@ -297,12 +290,6 @@ class Peer:
         if self.stopped.is_set():
             return None
         return remember_exchange(destination_hash, public_key)
-
-    def exchange_payload(self, own_noise_key, remote_noise_key):
-        """Our signed exchange v2 for the Noise session between both static keys."""
-        if self.stopped.is_set():
-            return None
-        return sign_exchange(self.identity, own_noise_key, remote_noise_key)
 
     def accept_signed_exchange(self, payload, sender_noise_key, own_noise_key):
         """Address (hex) of a valid exchange v2 received over Noise, now reachable, or None."""
