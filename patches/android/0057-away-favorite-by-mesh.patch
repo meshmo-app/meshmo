@@ -1,0 +1,150 @@
+diff --git a/app/src/main/java/com/bitchat/android/nostr/NostrBackgroundEventProcessor.kt b/app/src/main/java/com/bitchat/android/nostr/NostrBackgroundEventProcessor.kt
+--- a/app/src/main/java/com/bitchat/android/nostr/NostrBackgroundEventProcessor.kt
++++ b/app/src/main/java/com/bitchat/android/nostr/NostrBackgroundEventProcessor.kt
+@@ -123,6 +123,13 @@
+         // The headless state may not yet contain a just-sent UI message. Update the process store
+         // unconditionally so a delivery/read receipt can never be lost during Activity handoff.
+         AppStateStore.updatePrivateMessageStatus(messageId, status)
++        // Meshmo: the person has it, so the copy kept for the mesh is no longer needed.
++        val from = when (status) {
++            is DeliveryStatus.Delivered -> status.to
++            is DeliveryStatus.Read -> status.by
++            else -> return
++        }
++        com.bitchat.android.services.MessageRouter.tryGetInstance()?.acknowledgeNostrDelivery(from, messageId)
+     }
+ 
+     private fun refreshBlockLists() {
+diff --git a/app/src/main/java/com/bitchat/android/services/MessageRouter.kt b/app/src/main/java/com/bitchat/android/services/MessageRouter.kt
+--- a/app/src/main/java/com/bitchat/android/services/MessageRouter.kt
++++ b/app/src/main/java/com/bitchat/android/services/MessageRouter.kt
+@@ -40,7 +40,9 @@
+         val enqueuedAtMs: Long,
+         var lastMeshTarget: String? = null,
+         var nextSendAtMs: Long = 0,
+-        var retryDelayMs: Long = 5_000L
++        var retryDelayMs: Long = 5_000L,
++        // Meshmo: a copy already waits for the Internet, or left by it. Only the mesh sends it again.
++        var handedToNostr: Boolean = false
+     )
+ 
+     private data class ConversationRetry(
+@@ -153,7 +155,13 @@
+             return RouteResult.MESH
+         } else if (canSendViaNostr(nostrTarget)) {
+             Log.d(TAG, "Routing PM via Nostr to ${conversationID.take(32)}… msg_id=${messageID.take(8)}…")
++            // Meshmo: without Internet that copy goes nowhere. Keep one for the mesh too, until it is
++            // acknowledged; receivers recognize the message ID when both arrive.
++            enqueue(conversationID, QueuedMessage(
++                content, recipientNickname, messageID, clock(), handedToNostr = true
++            ))
+             nostr.sendPrivateMessage(content, nostrTarget, recipientNickname, messageID)
++            if (hasMesh) meshTarget?.let { kickHandshake(conversationID, it, immediate = true) }
+             return RouteResult.NOSTR
+         } else {
+             Log.d(TAG, "Queued PM for ${conversationID} (no mesh, no Nostr mapping) msg_id=${messageID.take(8)}…")
+@@ -215,9 +223,8 @@
+         val conversationID = ContactDirectory.canonicalConversationId(peerID)
+         val queued = outbox[conversationID] ?: outbox[peerID] ?: return
+         if (queued.isEmpty()) return
+-        val iterator = queued.iterator()
+-        while (iterator.hasNext()) {
+-            val entry = iterator.next()
++        // Meshmo: a copy, since a send can be acknowledged before it returns.
++        for (entry in queued.toList()) {
+             val now = clock()
+             if (now < entry.nextSendAtMs) continue
+             val resolution = ContactDirectory.resolve(conversationID)
+@@ -230,9 +237,9 @@
+                 entry.nextSendAtMs = now + entry.retryDelayMs
+                 entry.retryDelayMs = (entry.retryDelayMs * 2).coerceAtMost(300_000L)
+                 mesh.sendPrivateMessage(entry.content, meshTarget, entry.nickname, entry.messageID)
+-            } else if (canSendViaNostr(nostrTarget)) {
++            } else if (!entry.handedToNostr && canSendViaNostr(nostrTarget)) {
++                entry.handedToNostr = true
+                 nostr.sendPrivateMessage(entry.content, nostrTarget, entry.nickname, entry.messageID)
+-                iterator.remove()
+             }
+         }
+         if (queued.isEmpty()) {
+@@ -254,6 +261,17 @@
+         }
+     }
+ 
++    /** Meshmo: a receipt came over Nostr from the person of [conversationID]. */
++    @Synchronized
++    fun acknowledgeNostrDelivery(conversationID: String, messageID: String) {
++        val queue = outbox[conversationID] ?: return
++        queue.removeAll { it.handedToNostr && it.messageID == messageID }
++        if (queue.isEmpty()) {
++            outbox.remove(conversationID, queue)
++            retryState.remove(conversationID)
++        }
++    }
++
+     // Flush everything (rarely used)
+     fun flushAllOutbox() {
+         outbox.keys.toList().forEach { flushOutboxFor(it) }
+@@ -266,7 +284,7 @@
+         while (queue.size > OUTBOX_MAX_PER_PEER) {
+             val evicted = queue.removeAt(0)
+             Log.w(TAG, "Outbox full for ${conversationID.take(16)}…; evicting oldest msg_id=${evicted.messageID.take(8)}…")
+-            notifyExpired(evicted.messageID)
++            if (!evicted.handedToNostr) notifyExpired(evicted.messageID)
+         }
+         outboxWakeup.trySend(Unit)
+     }
+@@ -294,6 +312,7 @@
+             handshakeAttempts = attempts + 1,
+             nextHandshakeAttemptAtMs = now + backoff
+         )
++        outboxWakeup.trySend(Unit)
+         Log.d(TAG, "Handshake attempt ${attempts + 1} for ${conversationID.take(16)}…, next retry in ${backoff}ms")
+     }
+ 
+@@ -308,13 +327,24 @@
+                     outboxWakeup.receive()
+                     continue
+                 }
+-                withTimeoutOrNull(OUTBOX_TICK_MS) { outboxWakeup.receive() }
++                withTimeoutOrNull(tickDelayMs()) { outboxWakeup.receive() }
+                 if (outbox.isEmpty()) continue
+                 try { tickOutbox() } catch (e: Exception) {
+                     Log.w(TAG, "Outbox scheduler tick failed: ${e.message}")
+                 }
+             }
+         }
++    }
++
++    /**
++     * Meshmo: when the queue only waits for people to come near, their arrival flushes it by itself.
++     * The scheduler then only has old messages to remove, and lets the phone rest.
++     */
++    @Synchronized
++    internal fun tickDelayMs(): Long {
++        val waiting = retryState.isEmpty() &&
++            outbox.values.all { queue -> queue.all { it.handedToNostr && it.lastMeshTarget == null } }
++        return if (waiting) 60_000L else OUTBOX_TICK_MS
+     }
+ 
+     /**
+@@ -349,8 +379,8 @@
+                 return@forEach
+             }
+             if (canSendViaNostr(resolution.noiseKeyHex ?: conversationID)) {
++                // Meshmo: the messages stay queued for the mesh, so the handshake below still matters.
+                 flushOutboxFor(conversationID)
+-                return@forEach
+             }
+             // Peer visible but no session: retry the handshake with backoff.
+             if (meshTarget != null && isConnected(mesh, meshTarget)) {
+@@ -367,7 +397,8 @@
+             if (nowMs - entry.enqueuedAtMs > OUTBOX_MESSAGE_TTL_MS) {
+                 Log.w(TAG, "Expiring queued PM for ${conversationID.take(16)}… msg_id=${entry.messageID.take(8)}…")
+                 iterator.remove()
+-                notifyExpired(entry.messageID)
++                // Meshmo: the copy left with Nostr can still arrive, so this one ends without a failure.
++                if (!entry.handedToNostr) notifyExpired(entry.messageID)
+             }
+         }
+         if (queued.isEmpty()) {
