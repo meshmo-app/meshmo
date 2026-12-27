@@ -118,7 +118,7 @@
     <string name="brand_rooms_sheet_mesh_subtitle">Mesh network, over Bluetooth · ~10–50 m · %1$d people</string>
     <string name="brand_rooms_sheet_people">%1$s · %2$d people</string>
     <string name="brand_rooms_sheet_area_title">%1$s · %2$s</string>
-    <string name="brand_rooms_sheet_location_explainer">To talk with your neighborhood or your city, Meshmo needs your approximate position, never the exact one. Messages then go over the Internet.</string>
+    <string name="brand_rooms_sheet_location_explainer">To talk with your neighborhood or your city, Meshmo needs your location. Others only see the area you choose. Messages then go over the Internet.</string>
     <string name="brand_rooms_sheet_open_settings">Allow location in Settings</string>
     <string name="brand_rooms_sheet_enable_location">Turn on location</string>
     <string name="brand_rooms_sheet_favorite">Add to favorites</string>
