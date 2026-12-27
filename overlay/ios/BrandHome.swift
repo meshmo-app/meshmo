@@ -328,8 +328,54 @@ struct BrandHomeView: View {
         }
     }
 
-    /// One conversation on plain paper; a thin line separates it from the next.
-    /// A private group among the conversations: bitchat's groups have no swipe actions here.
+    private func rowDate(_ row: Row) -> some View {
+        Text(row.date, style: Calendar.current.isDateInToday(row.date) ? .time : .date)
+            .font(.brand(size: 12, weight: row.unread ? .semibold : .regular))
+            .foregroundColor(row.unread ? BrandColor.rust : BrandColor.faint)
+    }
+
+    private func conversationContent(_ row: Row) -> some View {
+        HStack(spacing: 14) {
+            BrandNoteView(name: row.name, size: 48)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(verbatim: row.name)
+                        .font(.brand(size: 16, weight: row.unread ? .heavy : .semibold))
+                        .foregroundColor(BrandColor.text)
+                        .lineLimit(1)
+                    if row.isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.brand(size: 11))
+                            .foregroundColor(BrandColor.rust)
+                            .accessibilityLabel(Text("brand.info.symbol.pinned", tableName: "Brand"))
+                    }
+                }
+                Text(verbatim: row.preview)
+                    .font(.brand(size: 15))
+                    .foregroundColor(BrandColor.muted)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 6) {
+                rowDate(row)
+                if row.unread {
+                    BrandUnreadDot()
+                } else if row.byAntenna {
+                    // Same mark as the "Plus loin" room row.
+                    Text("brand.antenna.title", tableName: "Brand")
+                        .font(.brand(size: 11, weight: .bold))
+                        .foregroundColor(BrandColor.rust)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .frame(minHeight: 72)
+        .contentShape(Rectangle())
+        .brandChatActions(peerID: row.peerID, hasUnread: row.unread)
+    }
+
+    /// Group rows have no swipe actions.
     private func groupRow(_ row: Row, size: Int, showDivider: Bool) -> some View {
         Button { onOpenChat(row.peerID) } label: {
             HStack(spacing: 14) {
@@ -347,9 +393,7 @@ struct BrandHomeView: View {
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 6) {
                     if row.date != .distantPast {
-                        Text(row.date, style: Calendar.current.isDateInToday(row.date) ? .time : .date)
-                            .font(.brand(size: 12, weight: row.unread ? .semibold : .regular))
-                            .foregroundColor(row.unread ? BrandColor.rust : BrandColor.faint)
+                        rowDate(row)
                     }
                     if row.unread {
                         BrandUnreadDot()
@@ -407,46 +451,7 @@ struct BrandHomeView: View {
             background: BrandColor.page,
             onTap: { onOpenChat(row.peerID) }
         ) {
-            HStack(spacing: 14) {
-                BrandNoteView(name: row.name, size: 48)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(verbatim: row.name)
-                            .font(.brand(size: 16, weight: row.unread ? .heavy : .semibold))
-                            .foregroundColor(BrandColor.text)
-                            .lineLimit(1)
-                        if row.isPinned {
-                            Image(systemName: "pin.fill")
-                                .font(.brand(size: 11))
-                                .foregroundColor(BrandColor.rust)
-                                .accessibilityLabel(Text("brand.info.symbol.pinned", tableName: "Brand"))
-                        }
-                    }
-                    Text(verbatim: row.preview)
-                        .font(.brand(size: 15))
-                        .foregroundColor(BrandColor.muted)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                VStack(alignment: .trailing, spacing: 6) {
-                    Text(row.date, style: Calendar.current.isDateInToday(row.date) ? .time : .date)
-                        .font(.brand(size: 12, weight: row.unread ? .semibold : .regular))
-                        .foregroundColor(row.unread ? BrandColor.rust : BrandColor.faint)
-                    if row.unread {
-                        BrandUnreadDot()
-                    } else if row.byAntenna {
-                        // Same mark as the "Plus loin" room row.
-                        Text("brand.antenna.title", tableName: "Brand")
-                            .font(.brand(size: 11, weight: .bold))
-                            .foregroundColor(BrandColor.rust)
-                    }
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .frame(minHeight: 72)
-            .contentShape(Rectangle())
-            .brandChatActions(peerID: row.peerID, hasUnread: row.unread)
+            conversationContent(row)
         }
         .overlay(alignment: .bottom) {
             if showDivider { divider }
