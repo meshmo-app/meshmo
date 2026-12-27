@@ -172,8 +172,23 @@ private fun AntennaIntro(dark: Boolean, onFind: () -> Unit) {
     // Ordering and the community map need scripts, which the guide page keeps off: browser.
     val open: (String) -> Unit = { url -> runCatching { uriHandler.openUri(url) } }
     AntennaNearbyStatus(nearby)
+    RelayRetryButton()
     OwnAntennaCard(dark, onOrder = { open(antennaOrderUrl()) }, onFind = onFind)
     AntennaMapCard(dark, onOpen = { open(ANTENNA_MAP_URL) })
+}
+
+@Composable
+private fun RelayRetryButton(showRestart: Boolean = false) {
+    val nearby by MeshmoRelay.nearby.collectAsStateWithLifecycle()
+    val engine by MeshmoLxmf.engine.collectAsStateWithLifecycle()
+    val target = nearby
+    if (target != null && engine == MeshmoLxmf.Engine.FAILED) {
+        AntennaLinkButton(stringResource(R.string.brand_antenna_retry_relay), Modifier.fillMaxWidth()) {
+            MeshmoRelay.retryManually(target.peerID)
+        }
+    } else if (showRestart) {
+        SettingsNote(stringResource(R.string.brand_antenna_restart), color = SettingsDanger)
+    }
 }
 
 /** Whether a nearby Meshmo lends us its antenna (MeshmoRelay). */
@@ -709,7 +724,7 @@ private fun AntennaAddressSection(ready: Boolean, running: Boolean, dark: Boolea
                         modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).clearAndSetSemantics { },
                     )
                 }
-                else -> SettingsNote(stringResource(R.string.brand_antenna_restart), color = SettingsDanger)
+                else -> RelayRetryButton(showRestart = true)
             }
         }
         SettingsDivider()

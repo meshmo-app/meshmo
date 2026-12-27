@@ -1093,6 +1093,63 @@ final class BrandRoomTests: XCTestCase {
 /// Antenna sharing over Bluetooth (docs/ANTENNA-RELAY.md): wire format and the choice of the
 /// nearby antenna. The Reticulum side runs in tests/relay_three_peers.py.
 final class BrandRelayTests: XCTestCase {
+    func testOneRetryPerOutage() throws {
+        let a = PeerID(str: "aaaaaaaaaaaaaaaa")
+        for ready in [8, 11, 86400] {
+            var attempts = BrandRelayAttempts()
+            let first = try XCTUnwrap(attempts.select(a))
+            let retry = try XCTUnwrap(attempts.failed(first))
+            XCTAssertNil(attempts.failed(first))
+            XCTAssertEqual(BrandRelayAttempts.delaySeconds, 10)
+            for _ in 0..<10 { XCTAssertNil(attempts.select(a)) }
+            XCTAssertTrue(attempts.valid(retry, target: a))
+            if BrandRelayAttempts.delaySeconds >= ready {
+                attempts = BrandRelayAttempts()
+                XCTAssertFalse(attempts.valid(retry, target: a))
+                XCTAssertNotNil(attempts.select(a))
+            } else {
+                XCTAssertNil(attempts.failed(retry))
+                for _ in 0..<100 {
+                    attempts.cancel()
+                    XCTAssertNil(attempts.select(a))
+                }
+                let manual = try XCTUnwrap(attempts.select(a, manual: true))
+                XCTAssertNil(attempts.failed(manual))
+            }
+        }
+    }
+
+    func testManualFirstAndCancelledSelection() throws {
+        let a = PeerID(str: "aaaaaaaaaaaaaaaa")
+        var attempts = BrandRelayAttempts()
+        let manual = try XCTUnwrap(attempts.select(a, manual: true))
+        XCTAssertFalse(manual.first)
+        XCTAssertNil(attempts.failed(manual))
+        XCTAssertNil(attempts.select(a))
+
+        attempts = BrandRelayAttempts()
+        let pending = try XCTUnwrap(attempts.select(a))
+        attempts.cancel()
+        XCTAssertFalse(attempts.valid(pending, target: a))
+        XCTAssertNil(attempts.failed(pending))
+        XCTAssertNotNil(attempts.select(a))
+    }
+
+    func testRelayCancellation() throws {
+        let a = PeerID(str: "aaaaaaaaaaaaaaaa"), b = PeerID(str: "bbbbbbbbbbbbbbbb")
+        var attempts = BrandRelayAttempts()
+        let first = try XCTUnwrap(attempts.select(a))
+        let retry = try XCTUnwrap(attempts.failed(first))
+        XCTAssertFalse(attempts.valid(retry, target: nil))
+        XCTAssertFalse(attempts.valid(retry, target: b))
+        XCTAssertNotNil(attempts.select(a, manual: true))
+        XCTAssertFalse(attempts.valid(retry, target: a))
+        let other = try XCTUnwrap(attempts.select(b))
+        attempts.cancel()
+        XCTAssertNil(attempts.failed(other))
+        XCTAssertFalse(attempts.valid(other, target: b))
+    }
+
     private let packet = Data(repeating: 0x42, count: 40)
 
     func testWireFormatMatchesAndroid() throws {

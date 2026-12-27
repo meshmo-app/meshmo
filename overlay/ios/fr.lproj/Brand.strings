@@ -392,3 +392,4 @@
 "brand.name.roster" = "Liste des membres → « %@ »";
 "brand.name.continue" = "Continuer";
 "brand.name.empty" = "Saisis un pseudo.";
+"brand.antenna.retry_relay" = "Réessayer avec l’antenne à proximité";

@@ -181,15 +181,31 @@ object MeshmoLxmf {
     /** Starts only when a radio (or, in debug builds, the TCP interface) is configured. */
     fun startIfConfigured(context: Context) = worker.execute {
         runCatching { configuredOptions(context) }
-            .onSuccess { if (it.enabled) startOnWorker(context, it) }
+            .onSuccess {
+                if (it.enabled) {
+                    MeshmoRelay.cancelRetry()
+                    startOnWorker(context, it)
+                }
+            }
             .onFailure { Log.e(TAG, "Cannot read LXMF settings", it) }
     }
 
     /** Starts without a radio of ours, the first time a nearby Meshmo lends its antenna. */
-    fun startForRelay(context: Context) = worker.execute {
-        runCatching { configuredOptions(context) }
-            .onSuccess { startOnWorker(context, it.copy(relay = true)) }
-            .onFailure { Log.e(TAG, "Cannot read LXMF settings", it) }
+    fun startForRelay(context: Context, allowed: () -> Boolean, failed: () -> Unit) = worker.execute {
+        if (!allowed() || !canStart()) return@execute
+        val options = try {
+            configuredOptions(context)
+        } catch (error: Exception) {
+            Log.e(TAG, "Cannot read LXMF settings", error)
+            if (allowed() && canStart() && !Python.isStarted()) {
+                _engine.value = Engine.FAILED
+                failed()
+            }
+            return@execute
+        }
+        if (!allowed()) return@execute
+        startOnWorker(context, options.copy(relay = true))
+        if (_engine.value == Engine.FAILED) failed()
     }
 
     /** Antenna sharing (MeshmoRelay): lend our antenna, or stop. */
@@ -221,8 +237,10 @@ object MeshmoLxmf {
         }
     }
 
+    private fun canStart() = _engine.value == Engine.STOPPED || _engine.value == Engine.FAILED
+
     private fun buildOnWorker(context: Context, options: Options) {
-        if (_engine.value != Engine.STOPPED && _engine.value != Engine.FAILED) return
+        if (!canStart()) return
         _engine.value = Engine.STARTING
         val app = context.applicationContext
         val generation = wipeGeneration
@@ -376,6 +394,7 @@ object MeshmoLxmf {
      * choice could not be stored.
      */
     fun linkAntenna(context: Context, bluetoothAddress: String, name: String?, done: (Boolean) -> Unit = {}) {
+        MeshmoRelay.cancelRetry()
         val app = context.applicationContext
         worker.execute {
             val stored = runCatching { setRNodeDevice(app, bluetoothAddress, name) }.getOrDefault(false)
@@ -391,6 +410,7 @@ object MeshmoLxmf {
      * LXMF identity stay; private messages go through BitChat alone until a radio is linked.
      */
     fun forgetAntenna(context: Context, done: (Boolean) -> Unit = {}) {
+        MeshmoRelay.cancelRetry()
         val app = context.applicationContext
         worker.execute {
             val cleared = runCatching { setRNodeDevice(app, null) }.getOrDefault(false)

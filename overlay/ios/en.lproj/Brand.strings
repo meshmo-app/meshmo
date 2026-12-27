@@ -392,3 +392,4 @@
 "brand.name.roster" = "Group member list → “%@”";
 "brand.name.continue" = "Continue";
 "brand.name.empty" = "Enter a name.";
+"brand.antenna.retry_relay" = "Retry nearby antenna";

@@ -102,6 +102,7 @@ object MeshmoLxmfChat {
     fun detach(vm: ChatViewModel) {
         if (owner !== vm) return
         owner = null
+        MeshmoRelay.cancelRetry()
         MeshmoRelay.isBlocked = MeshmoRelay.savedBlockList(vm.getApplication<Application>())
         MeshmoRoomChat.detach(vm)
         if (BrandDemo.active) return

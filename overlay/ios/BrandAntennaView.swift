@@ -69,12 +69,18 @@ struct BrandAntennaView: View {
 
 private struct BrandAntennaIntro: View {
     let onFind: () -> Void
+    @ObservedObject private var relayMesh = BrandMesh.shared
     @ObservedObject private var relay = BrandRelay.shared
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             status
+            if let nearby = relay.nearby, relayMesh.canRetryRelay {
+                Button { relay.retryManually(nearby.peerID) } label: {
+                    Text("brand.antenna.retry_relay", tableName: "Brand")
+                }
+            }
             ownAntenna
             map
         }
@@ -439,8 +445,14 @@ private struct BrandAntennaLinked: View {
                 }
                 if case .failed = mesh.status {
                     BrandSettingsDivider()
-                    BrandSettingsNote("brand.antenna.restart", color: BrandSettingsStyle.danger)
-                        .padding(14)
+                    if let nearby = relay.nearby, mesh.canRetryRelay {
+                        Button { relay.retryManually(nearby.peerID) } label: {
+                            Text("brand.antenna.retry_relay", tableName: "Brand")
+                        }.padding(14)
+                    } else {
+                        BrandSettingsNote("brand.antenna.restart", color: BrandSettingsStyle.danger)
+                            .padding(14)
+                    }
                 }
             }
 
