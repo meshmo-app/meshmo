@@ -124,6 +124,11 @@ IOS_IDENTITY_FILES = {
     'bitchat/Identity/SecureIdentityStateManager.swift',
 }
 
+# Who may change a private group, outside the protocol prefixes but pinned by hash all the same.
+IOS_GROUP_FILES = {
+    'bitchat/ViewModels/ChatGroupCoordinator.swift',
+}
+
 # In series order: the manifest in patches/<platform>/, the files it must list, what the reviewed edit does.
 REVIEWS = {
     'android': [
@@ -265,6 +270,15 @@ REVIEWS = {
             'The LXMF transport is given the Nostr transport, so that a message for a contact known by antenna '
             'also goes over the Internet and read receipts go there. Order of the transports, Bluetooth, Noise, '
             'Nostr and storage code unchanged.',
+        ),
+        (
+            '0051-reviewed-hashes.json',
+            IOS_GROUP_FILES,
+            'Private groups: states sent are reported to brand code, which sends the current one again at the '
+            "creator's next session with a member; a group I left or was excluded from comes back only when the "
+            'creator puts me back; no group key goes to a blocked person or is accepted from one; a rotation that '
+            'cannot be signed is undone. Checks on the sender, the signature, the creator and the epoch, wire '
+            'formats and group storage unchanged.',
         ),
     ],
 }

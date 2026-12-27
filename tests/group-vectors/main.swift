@@ -90,3 +90,13 @@ rotated.members = Array(members.prefix(2))
 let notice = GroupStatePayload.makeSigned(group: rotated, key: Data(count: 32)) { try? creatorKey.signature(for: $0) }!
 line("removal_signature", notice.signature)
 line("removal_payload", notice.encode()!)
+
+// The state a creator sends to a member back after 12 changes (epochs 4 to 15): same group, two
+// members, another key.
+var returned = rotated
+returned.epoch = 15
+let returnedKey = Data((0..<32).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ 5) })
+let update = GroupStatePayload.makeSigned(group: returned, key: returnedKey) { try? creatorKey.signature(for: $0) }!
+precondition(GroupStatePayload.decode(update.encode()!)!.verifyCreatorSignature())
+line("returned_key", returnedKey)
+line("returned_payload", update.encode()!)

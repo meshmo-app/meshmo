@@ -1,0 +1,6 @@
+{
+  "bitchat/ViewModels/ChatGroupCoordinator.swift": {
+    "upstream_sha256": "12da25e696d8774e9f8b71764d55612a2278d332d8b66238ea1254801a72a4b3",
+    "patched_sha256": "3431ad5a6fe5d7e31db9323ac72c756859975293250f116b1ac2dce3d1c3a1a8"
+  }
+}

@@ -166,6 +166,9 @@ ALLOWED = {
         'bitchatTests/BrandBlockedTests.swift',
         # Message requests by antenna: brand code only.
         'bitchatTests/BrandRequestsTests.swift',
+        # Group state given back at the next session, groups left (0051): reviewed by hash.
+        'bitchat/ViewModels/ChatGroupCoordinator.swift',
+        'bitchatTests/BrandGroupSyncTests.swift',
         # Debug-only demo mode for store screenshots (0034): AppRuntime/BitchatApp hooks already listed.
         'bitchatTests/BrandDemoTests.swift',
         # Hard-coded colors moved to the palette (0025).
