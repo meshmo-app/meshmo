@@ -73,7 +73,7 @@ final class BrandMesh: ObservableObject {
     /// The Keychain or the storage could not be read, as before the first unlock after a
     /// restart of the phone: the next time the app comes forward tries again.
     private var retriesStart = false
-    private static let ownLock = NSLock()
+    nonisolated private static let ownLock = NSLock()
     nonisolated(unsafe) private static var own: (address: BrandLXMFAddress, identity: Data)?
 
     /// Our address and public key once the runtime runs, for the address exchange.

@@ -3,6 +3,17 @@ import Foundation
 
 /// Display rules of the antenna screens, identical to Android's MeshmoAntennaRules.
 enum BrandAntennaRules {
+    enum AddressState { case preparing, ready }
+
+    /// The restart notice replaces the progress bar after a startup failure.
+    static func addressState(_ status: BrandMesh.Status) -> AddressState? {
+        switch status {
+        case .stopped, .starting, .preparing: return .preparing
+        case .running: return .ready
+        case .failed: return nil
+        }
+    }
+
     private static let namePrefix = "RNode"
     /// At or above this signal strength the radio is within arm's reach.
     static let nearRSSI = -65
