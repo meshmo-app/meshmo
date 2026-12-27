@@ -77,6 +77,8 @@ ALLOWED = {
         # Messages to a favorite away, without Internet (0057), reviewed by hash.
         ANDROID_PACKAGE + 'nostr/NostrBackgroundEventProcessor.kt',
         ANDROID_TESTS + 'brand/BrandAwayFavoriteTest.kt',
+        # Rules to accept and reports (0059): brand code, hooks in ChatScreen and MeshPeerListSheet.
+        ANDROID_TESTS + 'brand/BrandReportTest.kt',
         # Replies typed in the notifications of groups and antenna messages (0048).
         ANDROID_PACKAGE + 'service/ConversationNotificationReceiver.kt',
         ANDROID_TESTS + 'brand/BrandNotificationsTest.kt',

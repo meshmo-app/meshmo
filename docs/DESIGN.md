@@ -185,7 +185,7 @@ Reporté : couleurs codées en dur (phase 3, avec la refonte de la messagerie), 
 
 Phase 2 faite le 2026-10-30 :
 
-- Android : accueil en 3 étapes (bienvenue, choix du nom, Bluetooth) dans `overlay/android/java/brand/BrandWelcome.kt`. Le patch `0004` fait déléguer l'écran de permissions upstream à cet accueil, avec le même `onContinue` : machine d'états et demandes de permissions inchangées. Le nom choisi passe par `ChatViewModel.setNickname`.
+- Android : accueil en 4 étapes (bienvenue, règles à accepter, choix du nom, Bluetooth) dans `overlay/android/java/brand/BrandWelcome.kt`. Le patch `0004` fait déléguer l'écran de permissions upstream à cet accueil, avec le même `onContinue` : machine d'états et demandes de permissions inchangées. Le nom choisi passe par `ChatViewModel.setNickname`.
 - iOS : accueil plein écran au premier lancement (bienvenue, choix du nom) dans `overlay/ios/BrandOnboardingView.swift`, présenté une fois par le patch `0003`. Le nom passe par `AppChromeModel`.
 - Textes FR des écrans de vérification Android (position en arrière-plan, Bluetooth, localisation, batterie).
 

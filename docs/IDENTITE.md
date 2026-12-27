@@ -21,7 +21,7 @@ La palette est forêt `#174B3C`, abricot `#F3A46B` et ivoire `#F6F3EC`. Les écr
 | Données | Bac à sable distinct, aucune migration depuis bitchat |
 | Signature | Clé debug locale pour les APK de test. Le bundle Google Play (`scripts/build-android.sh release`) est signé avec la clé d'envoi, gardée hors du dépôt |
 
-`MainActivity` et les coordinateurs de permissions restent identiques à upstream. L'écran d'explication des permissions délègue à l'accueil Meshmo en 3 étapes (patch `0004`), qui appelle le même `onContinue`. L'enchaînement et les demandes de permission restent ceux d'upstream.
+`MainActivity` et les coordinateurs de permissions restent identiques à upstream. L'écran d'explication des permissions délègue à l'accueil Meshmo en 4 étapes (patch `0004`), qui appelle le même `onContinue`. L'enchaînement et les demandes de permission restent ceux d'upstream.
 
 ### Téléchargement d'APK
 

@@ -153,12 +153,12 @@ Vérifiées le 2026-12-25 : [contenus des utilisateurs](https://support.google.
 
 | Exigence | Dans Meshmo | État |
 |---|---|---|
-| Accepter les conditions avant de pouvoir écrire | Les conditions ne sont que dans les réglages. L'écran d'accueil du premier lancement n'en parle pas | Manque |
-| Signaler un contenu ou une personne dans l'app | « Aide et signalement » ouvre le site | Faible : Google demande un signalement intégré à l'app |
+| Accepter les conditions avant de pouvoir écrire | Écran des 3 règles avec « J'accepte », au premier lancement, puis une seule fois pour les personnes qui ont déjà l'app (Android) | Bon |
+| Signaler un contenu ou une personne dans l'app | Appui long sur un message, « Signaler », motif, aperçu, puis envoi depuis l'appli d'e-mail de la personne (Android). Salons, conversations privées et groupes | Bon, à confirmer par l'examen de Google : l'envoi passe par l'e-mail |
 | Bloquer une personne | Oui, partout | Bon |
 | Règles publiées contre l'exploitation sexuelle des enfants, contact nommé, signalement sans quitter l'app | Une ligne dans les conditions | Obligatoire pour les catégories Réseaux sociaux et Rencontres, et pour les messageries dont le but est l'anonymat ou la rencontre au hasard. La catégorie Communication n'est pas citée. Meshmo n'a pas de compte, donc Google peut poser la question : à préparer |
 
-Maquette à valider avant tout code : dossier local `meshmo-maquettes/conditions-signalement/` (hors dépôt). Un écran de règles avant de pouvoir écrire, et « Signaler » à côté de « Bloquer », qui prépare l'e-mail à envoyer.
+Sur iPhone, l'écran des règles et « Signaler » restent à faire.
 
 ## Notes pour les testeurs d'Apple (App Review Information, en anglais)
 

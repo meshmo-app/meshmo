@@ -1,0 +1,62 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+--- a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+@@ -65,6 +65,9 @@
+  */
+ @Composable
+ fun ChatScreen(viewModel: ChatViewModel) {
++    // Passmot: the rules come first, once (brand/BrandTerms.kt).
++    if (com.bitchat.android.brand.brandTermsGate()) return
++
+     val colorScheme = MaterialTheme.colorScheme
+     val messages by viewModel.messages.collectAsStateWithLifecycle()
+     val connectedPeers by viewModel.connectedPeers.collectAsStateWithLifecycle()
+@@ -973,8 +976,8 @@
+         )
+     }
+     
+-    // User action sheet. Passmot: the antenna room has its own (brand/BrandFarRoom.kt).
+-    if (showUserSheet && !com.bitchat.android.brand.brandFarRoomUserSheet(selectedMessageForSheet, viewModel, onUserSheetDismiss)) {
++    // User action sheet. Passmot: a message has Meshmo's own, with "Report" (brand/BrandMessageMenu.kt).
++    if (showUserSheet && !com.bitchat.android.brand.brandRoomMessageSheet(selectedMessageForSheet, viewModel, onUserSheetDismiss)) {
+         ChatUserSheet(
+             isPresented = showUserSheet,
+             onDismiss = onUserSheetDismiss,
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -1775,6 +1775,7 @@
+     val brandAntennaChat = com.bitchat.android.brand.rememberBrandAntennaChat(peerID)
+     // Passmot: the private group this conversation belongs to, null for any other (brand/BrandGroups.kt).
+     val brandGroup = com.bitchat.android.brand.rememberBrandGroup(peerID)
++    var brandSelected by remember(peerID) { mutableStateOf<com.bitchat.android.model.BitchatMessage?>(null) }
+     val sessionState = resolveConversationSessionState(
+         conversationID = peerID,
+         activeMeshPeerID = activeMeshPeerID,
+@@ -1876,7 +1877,7 @@
+                         forceScrollToBottom = forceScrollToBottom,
+                         onScrolledUpChanged = { isUp -> isScrolledUp = isUp },
+                         onNicknameClick = { /* handle mention */ },
+-                        onMessageLongPress = { message -> brandAntennaChat?.select(message) },
++                        onMessageLongPress = { message -> brandSelected = message },
+                         onCancelTransfer = { msg -> viewModel.cancelMediaSend(msg.id) },
+                         onImageClick = { _, _, _ -> /* handle image click */ }
+                     )
+@@ -2017,7 +2018,15 @@
+                 }
+             }
+         }
+-        // Passmot: copy or block on a long-pressed antenna message (brand/BrandAntennaChatBlock.kt).
+-        com.bitchat.android.brand.BrandAntennaMessageSheet(brandAntennaChat, viewModel, titleText)
++        // Passmot: copy, report or block on a long-pressed message (brand/BrandMessageMenu.kt).
++        com.bitchat.android.brand.BrandPrivateMessageSheet(
++            message = brandSelected,
++            viewModel = viewModel,
++            peerID = peerID,
++            title = titleText,
++            antenna = brandAntennaChat,
++            group = brandGroup,
++            onDismiss = { brandSelected = null }
++        )
+     }
+ }

@@ -100,7 +100,6 @@ import com.bitchat.android.ui.ChatViewModel
 import com.bitchat.android.ui.LanguagePreferenceManager
 import com.bitchat.android.ui.theme.ThemePreference
 import com.bitchat.android.ui.theme.ThemePreferenceManager
-import java.util.Locale
 
 // The colors and building blocks marked internal are shared with the antenna screens.
 // The colors of the chosen set, under the names the settings screens use.
@@ -704,25 +703,23 @@ internal fun SettingsToggle(
 @Composable
 private fun HelpSection() {
     val uriHandler = LocalUriHandler.current
-    val french = Locale.getDefault().language == "fr"
-    val site = "https://meshmo.app"
     SettingsSection(stringResource(R.string.brand_settings_help_section)) {
         SettingsLink(
             title = stringResource(R.string.brand_settings_help),
             hint = stringResource(R.string.brand_settings_help_hint),
-            onClick = { runCatching { uriHandler.openUri(site + if (french) "/aide/" else "/en/help/") } },
+            onClick = { runCatching { uriHandler.openUri(BrandSite.help) } },
         )
         SettingsDivider()
         SettingsLink(
             title = stringResource(R.string.brand_settings_contact),
             hint = stringResource(R.string.brand_settings_contact_hint),
-            onClick = { runCatching { uriHandler.openUri("mailto:contact@meshmo.app") } },
+            onClick = { runCatching { uriHandler.openUri("mailto:${BrandReportRules.ADDRESS}") } },
         )
         SettingsDivider()
         SettingsLink(
             title = stringResource(R.string.brand_settings_terms),
             hint = stringResource(R.string.brand_settings_terms_hint),
-            onClick = { runCatching { uriHandler.openUri(site + if (french) "/conditions/" else "/en/terms/") } },
+            onClick = { runCatching { uriHandler.openUri(BrandSite.terms) } },
         )
     }
 }
