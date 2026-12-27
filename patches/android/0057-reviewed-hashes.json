@@ -1,0 +1,10 @@
+{
+  "app/src/main/java/com/bitchat/android/nostr/NostrBackgroundEventProcessor.kt": {
+    "upstream_sha256": "e888dcfabd7c5f818d318113d4757777a237168f100f5ae3d8f4312fd8b4e86a",
+    "patched_sha256": "b476687338a7b67bfb456927101fcc6cfaaa0616d66959d987ac5d21250d30d3"
+  },
+  "app/src/main/java/com/bitchat/android/services/MessageRouter.kt": {
+    "upstream_sha256": "851d1cb3574584d6d2b2f57ded158ad6b50ee328f6c5010d4264bd993bd06d4d",
+    "patched_sha256": "aa2a748e430a00884ad798d8a06167446747b30e0edf8f26d68616199b503f94"
+  }
+}

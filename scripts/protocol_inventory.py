@@ -103,6 +103,11 @@ DIRECT_DM_FILES = {
     ANDROID_PACKAGE + 'services/MessageRouter.kt',
 }
 
+AWAY_DM_FILES = {
+    ANDROID_PACKAGE + 'services/MessageRouter.kt',
+    ANDROID_PACKAGE + 'nostr/NostrBackgroundEventProcessor.kt',
+}
+
 IOS_KEYCHAIN_FILES = {
     'bitchat/Services/KeychainManager.swift',
 }
@@ -243,6 +248,13 @@ REVIEWS = {
             DIRECT_DM_FILES,
             'Mesh DMs sent on an open session join the queued ones, in memory, until their recipient '
             'acknowledges them. Same packets, message IDs, routes and retry delays.',
+        ),
+        (
+            '0057-reviewed-hashes.json',
+            AWAY_DM_FILES,
+            'DMs handed to Nostr also stay queued for the mesh, in memory, until their recipient acknowledges '
+            'them by either way or 24 hours pass. Nostr gets each message once. Nostr events, mesh packets, '
+            'message IDs, encryption and storage unchanged.',
         ),
     ],
     'ios': [
