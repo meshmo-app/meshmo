@@ -311,6 +311,32 @@ final class BrandReliabilityTests: XCTestCase {
         XCTAssertEqual(favorites.getFavoriteStatus(for: named)?.peerNickname, "Sami")
     }
 
+    /// Someone away is written to under their full key, and comes back under their short ID.
+    @MainActor
+    func testMessageToAnAwayFavoriteLeavesByBluetoothWhenTheyComeNear() async {
+        let key = Data(repeating: 0x2C, count: 32)
+        let fullID = PeerID(hexData: key)
+        let shortID = PeerID(publicKey: key)
+        let favorites = FavoritesPersistenceService.shared
+        favorites.addFavorite(peerNoisePublicKey: key, peerNickname: "Léa")
+        defer { favorites.removeFavorite(peerNoisePublicKey: key) }
+        let transport = MockTransport()
+        let viewModel = makeViewModel(transport: transport)
+        viewModel.messageRouter.sendPrivate("hello", to: fullID, recipientNickname: "Léa", messageID: "away-1")
+        XCTAssertTrue(transport.sentPrivateMessages.isEmpty)
+
+        // Bluetooth knows a peer by both IDs.
+        transport.connectedPeers = [fullID, shortID]
+        viewModel.didConnectToPeer(shortID)
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(transport.sentPrivateMessages.map(\.messageID), ["away-1"])
+
+        viewModel.messageRouter.markDelivered("away-1", from: [fullID, shortID])
+        viewModel.didConnectToPeer(shortID)
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(transport.sentPrivateMessages.count, 1)
+    }
+
     func testPlaceholderNamesAreNotSaved() {
         let peerID = PeerID(str: "feed000000000001")
         for name in ["", " ", "Unknown", "unknown", "anon", "anon#12ab", "anonfeed", "peerfeed"] {
@@ -321,13 +347,13 @@ final class BrandReliabilityTests: XCTestCase {
         }
     }
 
-    private func makeViewModel() -> ChatViewModel {
+    private func makeViewModel(transport: MockTransport = MockTransport()) -> ChatViewModel {
         let keychain = MockKeychain()
         return ChatViewModel(
             keychain: keychain,
             idBridge: NostrIdentityBridge(keychain: MockKeychainHelper()),
             identityManager: MockIdentityManager(keychain),
-            transport: MockTransport()
+            transport: transport
         )
     }
 
