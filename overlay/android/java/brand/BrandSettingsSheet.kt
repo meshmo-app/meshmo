@@ -178,6 +178,7 @@ private fun MainSettings(
     val spamFilterEnabled by SpamFilterPreferences.enabled.collectAsState()
     var backgroundEnabled by remember { mutableStateOf(MeshServicePreferences.isBackgroundEnabled(true)) }
     var liveVoiceEnabled by remember { mutableStateOf(LiveVoicePreferences.isEnabled(context)) }
+    var notificationsHidden by remember { mutableStateOf(BrandNotificationPrivacy.isHidden(context)) }
     val tor = rememberBrandTorSwitch()
     val torStatus by remember { ArtiTorManager.getInstance() }.statusFlow.collectAsState()
 
@@ -215,6 +216,16 @@ private fun MainSettings(
             onCheckedChange = {
                 liveVoiceEnabled = it
                 LiveVoicePreferences.setEnabled(context, it)
+            },
+        )
+        SettingsDivider()
+        SettingsToggle(
+            title = stringResource(R.string.brand_settings_hide_previews),
+            hint = stringResource(R.string.brand_settings_hide_previews_hint),
+            checked = notificationsHidden,
+            onCheckedChange = {
+                notificationsHidden = it
+                BrandNotificationPrivacy.setHidden(context, it)
             },
         )
         SettingsDivider()

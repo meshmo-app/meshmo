@@ -171,6 +171,9 @@
     <string name="brand_settings_messages">Messages</string>
     <string name="brand_settings_live_voice">Voix en direct</string>
     <string name="brand_settings_live_voice_hint">Ta voix part pendant que tu parles, comme un talkie-walkie. Un message vocal part toujours quand tu relâches.</string>
+    <string name="brand_settings_hide_previews">Masquer le contenu des notifications</string>
+    <string name="brand_settings_hide_previews_hint">L’écran verrouillé dit qu’un message est arrivé, sans montrer le texte, qui l’envoie ni le salon.</string>
+    <string name="brand_notification_room_hidden">Nouveau message dans un salon</string>
     <string name="brand_settings_network">Réseau</string>
     <string name="brand_settings_tor">Passer par Tor</string>
     <string name="brand_settings_tor_hint">Cache ton adresse IP aux relais Internet. Recommandé.</string>
