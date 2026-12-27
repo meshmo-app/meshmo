@@ -1,0 +1,17 @@
+diff --git a/app/src/main/java/com/bitchat/android/services/MessageRouter.kt b/app/src/main/java/com/bitchat/android/services/MessageRouter.kt
+--- a/app/src/main/java/com/bitchat/android/services/MessageRouter.kt
++++ b/app/src/main/java/com/bitchat/android/services/MessageRouter.kt
+@@ -142,6 +142,13 @@
+         val hasMesh = meshTarget?.let { isConnected(mesh, it) } == true
+         if (meshTarget != null && isReady(mesh, meshTarget)) {
+             Log.d(TAG, "Routing PM via mesh to ${meshTarget} msg_id=${messageID.take(8)}…")
++            // Meshmo: the link can drop this without an error. Queue it first, so that
++            // it goes out again until this peer acknowledges it.
++            val now = clock()
++            enqueue(conversationID, QueuedMessage(
++                content, recipientNickname, messageID, now,
++                lastMeshTarget = meshTarget, nextSendAtMs = now + 5_000L
++            ))
+             mesh.sendPrivateMessage(content, meshTarget, recipientNickname, messageID)
+             return RouteResult.MESH
+         } else if (canSendViaNostr(nostrTarget)) {

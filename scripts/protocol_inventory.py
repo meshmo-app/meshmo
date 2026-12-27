@@ -99,6 +99,10 @@ QUEUED_DM_FILES = {
     ANDROID_PACKAGE + 'mesh/MeshCore.kt',
 }
 
+DIRECT_DM_FILES = {
+    ANDROID_PACKAGE + 'services/MessageRouter.kt',
+}
+
 IOS_KEYCHAIN_FILES = {
     'bitchat/Services/KeychainManager.swift',
 }
@@ -233,6 +237,12 @@ REVIEWS = {
             {ANDROID_PACKAGE + 'mesh/BluetoothMeshService.kt'},
             'Private groups: notify brand code after a verified announcement or completed key exchange. '
             'Session handling, packet formats and the announcement result stay unchanged.',
+        ),
+        (
+            '0054-reviewed-hashes.json',
+            DIRECT_DM_FILES,
+            'Mesh DMs sent on an open session join the queued ones, in memory, until their recipient '
+            'acknowledges them. Same packets, message IDs, routes and retry delays.',
         ),
     ],
     'ios': [
