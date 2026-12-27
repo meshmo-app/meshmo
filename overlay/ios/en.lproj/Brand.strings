@@ -102,7 +102,7 @@
 "brand.rooms.sheet.mesh_subtitle" = "Mesh network, over Bluetooth · ~10–50 m · %lld people";
 "brand.rooms.sheet.people" = "%@ · %lld people";
 "brand.rooms.sheet.area_title" = "%@ · %@";
-"brand.rooms.sheet.location_explainer" = "To talk with your neighborhood or your city, Meshmo needs your approximate position, never the exact one. Messages then go over the Internet.";
+"brand.rooms.sheet.location_explainer" = "To talk with your neighborhood or your city, Meshmo needs your position. Others only see the area you choose. Messages then go over the Internet.";
 "brand.rooms.sheet.open_settings" = "Allow location in Settings";
 "brand.rooms.sheet.favorite" = "Add to favorites";
 "brand.rooms.sheet.unfavorite" = "Remove from favorites";
