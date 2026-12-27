@@ -124,6 +124,7 @@ final class BrandPrivateArchive: ObservableObject {
         database.destroy()
         BrandPinnedChats.shared.clear()
         BrandGroupDepartures.shared.forget()
+        BrandBadge.shared.clear()
     }
 
     private func handle(_ change: ConversationChange) {

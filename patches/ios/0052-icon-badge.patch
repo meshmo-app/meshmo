@@ -1,0 +1,16 @@
+diff --git a/bitchat/App/AppRuntime.swift b/bitchat/App/AppRuntime.swift
+index e8a012d..fe21383 100644
+--- a/bitchat/App/AppRuntime.swift
++++ b/bitchat/App/AppRuntime.swift
+@@ -144,7 +144,10 @@ final class AppRuntime: ObservableObject {
+         }
+         #endif
+         // Passmot: encrypted private history, as on Android (Brand/BrandPrivateArchive.swift).
+-        BrandPrivateArchive.shared.onRestored = { [weak chatViewModel] in chatViewModel?.brandRepairFavoriteNames() }
++        BrandPrivateArchive.shared.onRestored = { [weak chatViewModel, peerListModel] in
++            chatViewModel?.brandRepairFavoriteNames()
++            BrandBadge.shared.follow(peerListModel)
++        }
+         BrandPrivateArchive.shared.attach(to: conversations) { [chatViewModel, peerIdentityStore] peerID in
+             if let noiseKey = chatViewModel.unifiedPeerService.getPeer(by: peerID)?.noisePublicKey {
+                 return PeerID(hexData: noiseKey)
