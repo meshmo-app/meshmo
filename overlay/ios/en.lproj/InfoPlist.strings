@@ -2,6 +2,6 @@
 "NSBluetoothAlwaysUsageDescription" = "Meshmo uses Bluetooth to exchange messages with phones around you, even without the Internet.";
 "NSBluetoothPeripheralUsageDescription" = "Meshmo uses Bluetooth so phones around you can find you and write to you.";
 "NSCameraUsageDescription" = "Meshmo uses the camera to take a photo to send, or to scan someone’s code and verify them.";
-"NSLocationWhenInUseUsageDescription" = "Meshmo uses your location to find rooms for your neighborhood, city or region. Your exact position is never sent.";
+"NSLocationWhenInUseUsageDescription" = "Meshmo uses your location to find rooms for your neighborhood, city or region. Others only see the area you choose.";
 "NSMicrophoneUsageDescription" = "Meshmo uses the microphone when you record a voice message or talk live.";
 "NSPhotoLibraryUsageDescription" = "Meshmo lets you pick photos to send.";

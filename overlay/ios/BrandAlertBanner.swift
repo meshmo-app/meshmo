@@ -8,7 +8,13 @@ struct BrandAlertBanner: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showingDetails = false
 
+    // The sheet hangs on the outside so it stays open, and closes for good, across a text size change.
     var body: some View {
+        banner.sheet(isPresented: $showingDetails) { details }
+    }
+
+    @ViewBuilder
+    private var banner: some View {
         if typeSize.isAccessibilitySize {
             Button { showingDetails = true } label: {
                 band {
@@ -21,7 +27,6 @@ struct BrandAlertBanner: View {
             .buttonStyle(.plain)
             .accessibilityLabel(Text(title, tableName: "Brand") + Text(". ") + Text(detail, tableName: "Brand"))
             .accessibilityHint(Text("brand.alert.details", tableName: "Brand"))
-            .sheet(isPresented: $showingDetails) { details }
         } else if let destination {
             Button { destination.open() } label: { standard }
                 .buttonStyle(.plain)
@@ -87,18 +92,38 @@ struct BrandAlertBanner: View {
                         showingDetails = false
                         destination.open()
                     } label: {
-                        Text(issue == .bluetoothDenied ? "brand.home.settings" : "brand.alert.enable",
-                             tableName: "Brand")
+                        capsuleLabel(issue == .bluetoothDenied ? "brand.home.settings" : "brand.alert.enable")
+                            .foregroundColor(BrandColor.onAccent)
+                            .background(Capsule().fill(Self.buttonColor))
                     }
+                    .buttonStyle(.plain)
                 }
                 Button { showingDetails = false } label: {
-                    Text("brand.settings.close", tableName: "Brand")
+                    capsuleLabel("brand.settings.close")
+                        .foregroundColor(Self.buttonColor)
+                        .overlay(Capsule().strokeBorder(Self.buttonColor, lineWidth: 2))
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
             }
             .font(.body)
+            .foregroundColor(BrandColor.text)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
         }
+        .background(BrandColor.page.ignoresSafeArea())
+    }
+
+    private static let buttonColor = Color.brandAdaptive(light: BrandColor.forest, dark: BrandColor.apricot)
+
+    private func capsuleLabel(_ key: LocalizedStringKey) -> some View {
+        Text(key, tableName: "Brand")
+            .fontWeight(.semibold)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
     }
 
     private var summary: LocalizedStringKey {

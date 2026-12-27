@@ -74,7 +74,7 @@
     "geohash_people.tooltip.blocked": "bloqué dans les salons par zone",
     "Images are only available in mesh chats.": "Les images ne sont disponibles que dans le salon autour de toi et les conversations à portée.",
     "location_channels.action.request_permissions": "obtenir ma position et mes salons par zone",
-    "location_channels.description": "discute avec les personnes d’une même zone. la zone choisie est publique et peut révéler un secteur approximatif ; ta position exacte n’est jamais partagée. avec Tor activé (par défaut), les relais voient l’adresse de Tor au lieu de la tienne.",
+    "location_channels.description": "discute avec les personnes d’une même zone. la zone choisie est publique et peut révéler un secteur approximatif ; les autres ne voient jamais ta position exacte. avec Tor activé (par défaut), les relais voient l’adresse de Tor au lieu de la tienne.",
     "location_channels.error.invalid_geohash": "code de zone invalide",
     "location_channels.mesh_label": "autour de moi",
     "notices.source.mesh": "à portée",
@@ -137,6 +137,7 @@
     "bridge_people.accessibility.row_hint": "Dans ta zone, connecté par le pont Internet"
   },
   "en": {
+    "location_channels.description": "Chat with people in the same area. The selected area is public and may reveal roughly where you are; others never see your exact position. With Tor on (the default), relays see Tor's address instead of your IP address.",
     "notification.nearby.title": "👥 People nearby!",
     "content.empty.mesh_intro": "You’re in the room around you: your messages reach phones within Bluetooth range.",
     "content.empty.switch_hint": "Tap ← at the top to go back home.",
