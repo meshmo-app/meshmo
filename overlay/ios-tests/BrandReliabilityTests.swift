@@ -265,6 +265,40 @@ final class BrandReliabilityTests: XCTestCase {
         }
     }
 
+    func testKnownNamesSkipBothHistories() {
+        let peer = PeerID(hexData: Data(repeating: 0x51, count: 32))
+        var reads = 0
+        func history(_ id: PeerID) -> [BitchatMessage] {
+            reads += 1
+            return []
+        }
+        XCTAssertEqual(BrandContactName.known(saved: " Léa ", announced: "Marc", messages: history, peerID: peer), "Léa")
+        XCTAssertEqual(BrandContactName.known(saved: "Unknown", announced: "Marc", messages: history, peerID: peer), "Marc")
+        XCTAssertEqual(reads, 0)
+    }
+
+    func testFavoriteNameUsesLastValidSenderAcrossUnsortedHistories() {
+        let peer = PeerID(hexData: Data(repeating: 0x53, count: 32))
+        let short = peer.toShort()
+        let other = PeerID(str: "beef000000000002")
+        func entry(_ name: String, _ time: TimeInterval, _ sender: PeerID?) -> BitchatMessage {
+            BitchatMessage(id: name, sender: name, content: "…", timestamp: Date(timeIntervalSince1970: time),
+                           isRelay: false, isPrivate: true, senderPeerID: sender)
+        }
+        let invalid = [entry("system", 9, peer), entry("Moi", 8, other), entry("Unknown", 7, peer), entry("Noé", 6, nil)]
+        var full = [entry("Léa", 4, peer)] + invalid
+        var recent = [entry("Lina", 4, short), entry("Inès", 4, short), entry("Marc", 1, short)]
+        func name() -> String? {
+            BrandContactName.known(saved: nil, announced: nil, messages: { $0 == peer ? full : recent }, peerID: peer)
+        }
+        XCTAssertEqual(name(), "Inès")
+        full.insert(entry("Sami", 5, short), at: 0)
+        XCTAssertEqual(name(), "Sami")
+        full = invalid
+        recent = []
+        XCTAssertNil(name())
+    }
+
     func testStarringSomeoneOutOfRangeKeepsTheirName() {
         let viewModel = makeViewModel()
         let favorites = FavoritesPersistenceService.shared
