@@ -307,11 +307,11 @@ Règles relues le 2026-12-25 : [test obligatoire](https://support.google.com/go
 - Le test fermé se limite à des pays. C'est le pays du compte Google qui compte, pas l'endroit où la personne se trouve.
 - Après les 14 jours, la demande d'accès à la production pose des questions sur le recrutement, l'usage, les retours reçus et les corrections faites. Réponse en 7 jours en général.
 
-Taille de page de 16 Ko ([règle](https://developer.android.com/guide/practices/page-sizes)), obligatoire pour les apps qui ciblent Android 15 et plus, avec blocage des mises à jour à partir du 2027-02-01. Contrôle du bundle du 2026-12-14, fait le 2026-12-25 :
+Taille de page de 16 Ko ([règle](https://developer.android.com/guide/practices/page-sizes)), obligatoire pour les apps qui ciblent Android 15 et plus, avec blocage des mises à jour à partir du 2027-02-01. Contrôle du 2026-12-27, sur un APK de test :
 
-- les 52 bibliothèques natives directement visibles dans le bundle sont alignées ;
-- 1 bibliothèque rangée dans les archives Python ne l'est pas : `cryptography` 42.0.8 (`_rust.so`, alignée sur 4 Ko), utilisée par l'antenne. Google ne dit pas s'il contrôle ces archives, mais l'antenne risque de ne pas démarrer sur un téléphone à pages de 16 Ko (non essayé) ;
-- le dépôt de Chaquopy n'a pas d'autre version pour Python 3.11. Il a une reconstruction (42.0.8-1, du 2026-07-07) pour Python 3.13, dont l'alignement est à contrôler avant de changer de version. Risque bitchat faible, c'est notre code d'antenne.
+- les 136 bibliothèques natives de l'APK arm64 sont alignées sur 16 Ko, y compris celles rangées dans les archives Python. Celle de `cryptography` ne l'était pas avec Python 3.11, l'antenne utilise maintenant Python 3.13 ;
+- l'antenne n'a pas encore tourné sur un système à pages de 16 Ko ;
+- le bundle du 2026-12-14 date d'avant ce changement : en construire un nouveau avant l'envoi.
 
 Invitation et calendrier : dossier local `meshmo-store/test-google/` (hors dépôt).
 
