@@ -92,18 +92,38 @@ struct BrandAlertBanner: View {
                         showingDetails = false
                         destination.open()
                     } label: {
-                        Text(issue == .bluetoothDenied ? "brand.home.settings" : "brand.alert.enable",
-                             tableName: "Brand")
+                        capsuleLabel(issue == .bluetoothDenied ? "brand.home.settings" : "brand.alert.enable")
+                            .foregroundColor(BrandColor.onAccent)
+                            .background(Capsule().fill(Self.buttonColor))
                     }
+                    .buttonStyle(.plain)
                 }
                 Button { showingDetails = false } label: {
-                    Text("brand.settings.close", tableName: "Brand")
+                    capsuleLabel("brand.settings.close")
+                        .foregroundColor(Self.buttonColor)
+                        .overlay(Capsule().strokeBorder(Self.buttonColor, lineWidth: 2))
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
             }
             .font(.body)
+            .foregroundColor(BrandColor.text)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
         }
+        .background(BrandColor.page.ignoresSafeArea())
+    }
+
+    private static let buttonColor = Color.brandAdaptive(light: BrandColor.forest, dark: BrandColor.apricot)
+
+    private func capsuleLabel(_ key: LocalizedStringKey) -> some View {
+        Text(key, tableName: "Brand")
+            .fontWeight(.semibold)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
     }
 
     private var summary: LocalizedStringKey {
