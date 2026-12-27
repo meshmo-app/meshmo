@@ -207,6 +207,7 @@ ALLOWED = {
 ANDROID_PYTHON_SOURCES = [
     'jnius/__init__.py',
     'meshmo_lxmf.py',
+    'meshmo_mailbox.py',
     'meshmo_relay.py',
     'meshmo_rnode.py',
     'meshmo_room.py',

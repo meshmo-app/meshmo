@@ -29,7 +29,8 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
 
     /// The transport after this one in the router (Nostr).
     var internet: Transport?
-    /// Called on the main queue when a path to a contact appears, to flush its outbox.
+    /// Called on the main queue when a path to a contact appears, and each time the contact is
+    /// heard again, to flush its outbox.
     var onReachable: (@MainActor (PeerID) -> Void)?
     /// Called on the main queue when a private message goes to or comes from a contact.
     var onTraffic: (@MainActor (PeerID) -> Void)?
@@ -125,6 +126,11 @@ final class BrandLXMFTransport: Transport, @unchecked Sendable {
             guard delivered else { return }
             let status = DeliveryStatus.delivered(to: nickname(peerID) ?? Self.fallbackName(peerID), at: Date())
             eventDelegate?.didReceiveTransportEvent(.messageDeliveryStatusUpdated(messageID: messageID, status: status))
+        case "stored":
+            // A propagation node keeps it for the recipient, who has not received it yet: it stays
+            // "on its way", and the router sends it again once the recipient is heard.
+            guard let messageID = event["message_id"] as? String else { return }
+            lock.withLock { _ = pending.removeValue(forKey: messageID) }
         default:
             break
         }

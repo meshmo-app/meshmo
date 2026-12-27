@@ -143,6 +143,12 @@ object MeshmoLxmf {
 
     /** (contact, message id, delivered). */
     @Volatile var onDelivery: ((String, String, Boolean) -> Unit)? = null
+    /** Message id: a propagation node keeps it for its recipient, who has not received it yet. */
+    @Volatile var onStored: ((String) -> Unit)? = null
+    /** A linked contact was heard over the antenna network. */
+    @Volatile var onReachable: ((String) -> Unit)? = null
+    /** Our messages can reach the air again. */
+    @Volatile var onOnline: (() -> Unit)? = null
     /** Returns false when the message could not be taken; it is then kept for the next receiver. */
     @Volatile private var receiver: ((Incoming) -> Boolean)? = null
     /** Messages of the public antenna room, already verified and not from a blocked author. */
@@ -347,7 +353,9 @@ object MeshmoLxmf {
                 if (_searchingSince.value == null) _searchingSince.value = SystemClock.elapsedRealtime()
             else -> _searchingSince.value = null
         }
+        val wasOnline = _roomOnline.value
         _roomOnline.value = _engine.value == Engine.RUNNING && (radio == Radio.ONLINE || debugTcp || uplinkActive)
+        if (_roomOnline.value && !wasOnline) onOnline?.invoke()
         publishStats()
     }
 
@@ -606,6 +614,9 @@ object MeshmoLxmf {
         return lxmfOnly
     }
 
+    /** True while LXMF works on the message [id]. */
+    fun isPending(id: String): Boolean = pending.containsKey(id)
+
     /** Tells [onDelivery] how the message [id] ended, once: later reports for it are ignored. */
     private fun reportDelivery(id: String, delivered: Boolean) {
         val contact = pending.remove(id) ?: return
@@ -835,6 +846,16 @@ object MeshmoLxmf {
         @Keep fun pending(id: String): Boolean = MeshmoLxmf.pending.containsKey(id)
 
         @Keep fun delivery(id: String, delivered: Boolean) = reportDelivery(id, delivered)
+
+        /** The recipient did not answer and a propagation node keeps the message (meshmo_mailbox.py). */
+        @Keep fun stored(id: String) {
+            if (MeshmoLxmf.pending.remove(id) != null) onStored?.invoke(id)
+        }
+
+        /** The person behind [address] was just heard. */
+        @Keep fun reachable(address: String) {
+            links?.contact(address)?.let { onReachable?.invoke(it) }
+        }
 
         /** [publicKey]: the sender's, as 128 hex digits. */
         @Keep fun received(source: String, id: String, text: String, time: Long, publicKey: String) {

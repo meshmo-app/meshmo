@@ -181,6 +181,32 @@ final class BrandMeshTests: XCTestCase {
         XCTAssertFalse(sink.delivered(id), "One answer per message")
     }
 
+    func testAStoredMessageStaysOnItsWayAndIsSentAgainOnceTheContactIsHeard() {
+        let routes = BrandRoutes()
+        let (transport, sink) = makeTransport(routes: routes)
+        let id = UUID().uuidString
+        let send = { transport.sendPrivateMessage("bonjour", to: self.contact, recipientNickname: "Alice", messageID: id) }
+        transport.handle(["event": "path", "address": address, "known": true, "routed": true])
+        send()
+        // antennaQueued is recorded on the next turn of the main queue.
+        let queued = expectation(description: "queued")
+        DispatchQueue.main.async { queued.fulfill() }
+        wait(for: [queued], timeout: 5)
+        transport.handle(["event": "stored", "message_id": id])
+        XCTAssertFalse(sink.delivered(id))
+        XCTAssertEqual(routes.records[id]?.antenna, .pending)
+
+        commands.removeAll()
+        var heard: [PeerID] = []
+        transport.onReachable = { heard.append($0); send() }
+        transport.handle(["event": "path", "address": address, "known": true, "routed": true])
+        XCTAssertEqual(heard, [contact])
+        XCTAssertEqual(commands.count, 1)
+        transport.handle(["event": "delivery", "message_id": id, "delivered": true])
+        XCTAssertTrue(sink.delivered(id))
+        XCTAssertEqual(routes.records[id]?.antenna, .delivered)
+    }
+
     func testPathRecoveryWhileDeliveryIsPendingDoesNotDuplicateSend() {
         let (transport, sink) = makeTransport()
         let id = UUID().uuidString

@@ -242,6 +242,38 @@ class BridgeEvents(unittest.TestCase):
                 node._check_paths({VECTOR_ADDRESS.hex()})
         self.assertEqual([(event["known"], event["routed"]) for event in self.named("path")], [(True, False), (True, True)])
 
+    def test_a_contact_heard_again_is_reported_each_time(self):
+        node = ios.Node.__new__(ios.Node)
+        node.bridge, node.wiped, node.lock = self.bridge, False, threading.Lock()
+        node.watched, node.known_paths = {VECTOR_ADDRESS.hex()}, {}
+        with mock.patch.object(RNS.Transport, "interfaces", [SimpleNamespace(online=True)]), \
+                mock.patch.object(RNS.Identity, "recall", return_value=object()), \
+                mock.patch.object(RNS.Transport, "has_path", return_value=True):
+            node._check_paths({VECTOR_ADDRESS.hex()})
+            node._check_paths({VECTOR_ADDRESS.hex()})
+            node._check_paths({VECTOR_ADDRESS.hex(), "9" * 32}, heard=True)
+        self.assertEqual([event["address"] for event in self.named("path")], [VECTOR_ADDRESS.hex()] * 2)
+
+    def test_what_becomes_of_a_message_nobody_answered(self):
+        node = ios.Node.__new__(ios.Node)
+        node.bridge, node.local = self.bridge, object()
+
+        def deposit(answer):
+            def left(destination, source, text, fields, message_id, result):
+                if answer is None:
+                    return False
+                result(answer)
+                return True
+            return left
+        for answer in (True, False, None):
+            node.mailbox = SimpleNamespace(deposit=deposit(answer))
+            node._deposit(object(), "hello", MESSAGE_ID, {})
+        node.mailbox = SimpleNamespace(deposit=mock.Mock(side_effect=OSError("no node")))
+        node._deposit(object(), "hello", MESSAGE_ID, {})
+        self.assertEqual(self.named("stored"), [{"event": "stored", "message_id": MESSAGE_ID}])
+        self.assertEqual(self.named("delivery"),
+                         [{"event": "delivery", "message_id": MESSAGE_ID, "delivered": False}] * 3)
+
     def test_room_send_that_fails_answers_not_sent(self):
         def refuse(data):
             raise RuntimeError("no transport")
@@ -303,7 +335,7 @@ class Maintenance(unittest.TestCase):
     def test_loop_goes_on_after_a_failed_announce(self):
         events = []
         node = SimpleNamespace(wiped=False, last_announce=float("-inf"), announces=0, checks=0,
-                               relay=SimpleNamespace(prune=lambda: None),
+                               relay=SimpleNamespace(prune=lambda: None), mailbox=SimpleNamespace(tick=lambda: None),
                                bridge=SimpleNamespace(emit=lambda event, **values: events.append((event, values))))
 
         def announce():

@@ -5,8 +5,12 @@ Reticulum packets inside BitChat Noise sessions; this module hands them to Retic
 
 On the antenna side, each neighbor is attached as a Reticulum local client, the way a
 program attaches to a shared instance. Reticulum then forwards that neighbor's packets to the
-radio and the answers back, while transport stays off: the antenna does not start repeating
-the announces it hears on the radio.
+radio and the answers back.
+
+While the antenna is lent, the phone is also a Reticulum transport node: it repeats the
+announces and the packets it hears on the radio, so that messages cross several antennas in a
+row. Reticulum keeps announces to a small share of the airtime, and the antenna enforces the
+legal limit itself. A phone that lends nothing repeats nothing.
 
 On the neighbor side, the antenna phone is one ordinary interface, moved to another antenna
 phone when the first one goes out of range.
@@ -27,6 +31,14 @@ NEIGHBOR_TIMEOUT = 180
 # message is about 6 packets (link, proofs, data), a room message 1.
 RATE_WINDOW = 60
 RATE_MAX = 40
+
+
+def set_transport(enabled):
+    """Turns Reticulum's own relaying on or off while it runs. Reticulum reads this setting
+    from its configuration at start only, but asks for it again at each packet."""
+    RNS.Reticulum._Reticulum__transport_enabled = enabled
+    RNS.Transport.unused_path_linger = (RNS.Transport.UNUSED_PATH_LINGER if enabled
+                                        else RNS.Transport.UNUSED_PATH_LINGER_LEAF)
 
 
 class _SharedAntenna(Interface):
@@ -97,7 +109,8 @@ class NeighborInterface(Interface):
 
 
 class Relay:
-    """The antenna side: lends the antenna to the neighbors that send packets."""
+    """The antenna side: lends the antenna to the neighbors that send packets, and relays
+    between the antennas in radio range."""
 
     def __init__(self, send):
         self.send = send
@@ -108,6 +121,7 @@ class Relay:
 
     def set_enabled(self, enabled):
         self.enabled = bool(enabled)
+        set_transport(self.enabled)
         if not self.enabled:
             self.detach_all()
 

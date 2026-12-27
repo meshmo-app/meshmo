@@ -5,6 +5,7 @@ Needs rns 1.6.2 and lxmf 1.3.2 (no network, no Reticulum instance):
 """
 from pathlib import Path
 import sys
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -36,6 +37,7 @@ class Maintenance(unittest.TestCase):
     def setUp(self):
         peer = self.peer = lxmf.Peer.__new__(lxmf.Peer)
         peer.relay = mock.Mock()
+        peer.mailbox = mock.Mock()
         peer.callback = mock.Mock()
         peer.announce = mock.Mock()
         peer.announce_interval = 10
@@ -52,10 +54,16 @@ class Maintenance(unittest.TestCase):
         self.assertEqual(self.peer.stopped.wait.call_count, 3)
         self.assertEqual(self.peer.announce.call_count, 2)
         self.assertEqual(self.peer.relay.prune.call_count, 2)
+        self.assertEqual(self.peer.mailbox.tick.call_count, 2)
         log.assert_called_once()
 
     def test_prune_failure_respects_schedule_and_keeps_announcing(self):
         self.peer.relay.prune.side_effect = [OSError("interrupted"), None]
+        self.run_ticks()
+        self.peer.callback.status.assert_called_once_with(True, "online")
+
+    def test_a_failed_visit_to_the_mailbox_does_not_stop_updates(self):
+        self.peer.mailbox.tick.side_effect = [OSError("no link"), None]
         self.run_ticks()
         self.peer.callback.status.assert_called_once_with(True, "online")
 
@@ -220,6 +228,7 @@ class OutboundFlow(unittest.TestCase):
         self.peer.stamp_ready = mock.Mock(return_value=True)
         self.peer.local = object()
         self.peer.router = mock.Mock()
+        self.peer.mailbox = mock.Mock()
         self.peer.last_announce = 100
         self.now = 100
         self.clock = self.replace(lxmf, "time")
@@ -292,6 +301,47 @@ class OutboundFlow(unittest.TestCase):
                 self.assertIs(self.message.call_args.kwargs["desired_method"], expected)
                 self.peer.router.handle_outbound.assert_called_once_with(self.message.return_value)
                 self.peer.callback.delivery.assert_not_called()
+
+    def deposit(self, answer):
+        """What Kotlin hears about a message the recipient did not answer."""
+        def left(*message):
+            if answer is not None:
+                message[-1](answer)
+            return answer is not None
+        self.peer.mailbox.deposit.side_effect = left
+        self.peer.callback.reset_mock()
+        self.peer._deposit(object(), "bonjour", self.message_id)
+        return self.peer.callback
+
+    def test_a_message_nobody_answered_goes_to_the_mailbox(self):
+        self.recall.return_value = object()
+        self.transport.has_path.return_value = False
+        done = threading.Event()
+        self.peer.mailbox.deposit.side_effect = lambda *message: done.set() or True
+        self.send()
+        self.message.return_value.register_failed_callback.call_args.args[0](None)
+        self.assertTrue(done.wait(5))
+        self.assertEqual(self.peer.mailbox.deposit.call_args.args[2], "bonjour")
+        self.peer.callback.delivery.assert_not_called()
+
+    def test_what_becomes_of_a_message_nobody_answered(self):
+        self.deposit(True).stored.assert_called_once_with(self.message_id)
+        self.peer.callback.delivery.assert_not_called()
+        for answer in (False, None):
+            self.deposit(answer).delivery.assert_called_once_with(self.message_id, False)
+            self.peer.callback.stored.assert_not_called()
+
+    def test_a_message_that_arrived_another_way_is_not_left(self):
+        self.peer.callback.pending.return_value = False
+        self.peer._deposit(object(), "bonjour", self.message_id)
+        self.peer.mailbox.deposit.assert_not_called()
+
+    def test_other_people_heard_are_reported(self):
+        self.peer.address = VECTOR_ADDRESS
+        self.peer._heard(VECTOR_ADDRESS)
+        self.peer.callback.reachable.assert_not_called()
+        self.peer._heard("9" * 32)
+        self.peer.callback.reachable.assert_called_once_with("9" * 32)
 
 
 class Configuration(unittest.TestCase):

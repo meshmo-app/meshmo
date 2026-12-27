@@ -2,7 +2,7 @@
 """Antenna sharing (docs/ANTENNA-RELAY.md) with three real Reticulum instances.
 
     far       the person at the other end of the radio, with an antenna
-    relay     a Meshmo whose antenna is online and shared (transport off)
+    relay     a Meshmo whose antenna is online and shared (transport on)
     neighbor  a Meshmo without antenna, attached to the relay over "Bluetooth"
 
 The radio is a TCP link between far and relay; Bluetooth is a framed socket between relay and
@@ -180,11 +180,11 @@ def main(both):
         text = {role: path.read_text() for role, path in logs.items()}
     expected = {
         "far": ["[far] received ping", "[far] delivered pong", "[far] room room from neighbor"],
-        "relay": ["[relay] transport False"],
+        "relay": ["[relay] transport True"],
         "neighbor": ["[neighbor] delivered ping", "[neighbor] received pong", "[neighbor] room room from far"],
     }
     if both:
-        expected["far-relay"] = ["[far-relay] transport False"]
+        expected["far-relay"] = ["[far-relay] transport True"]
     missing = [line for role, lines in expected.items() for line in lines if line not in text[role]]
     for role in expected:
         print(f"== {role}\n" + "\n".join(line for line in text[role].splitlines() if line.startswith("[")))
