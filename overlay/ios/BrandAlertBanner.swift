@@ -1,14 +1,44 @@
 import SwiftUI
 
-/// The band under the header while Bluetooth or Tor is down: what is wrong, what it means, and an
-/// arrow when a tap leads to where it is fixed. `ConnectivityStatusBanner` owns the tap.
+/// Large accessibility sizes use a short disclosure instead of pushing the conversation offscreen.
 struct BrandAlertBanner: View {
     let issue: ConnectivityIssue
-    let leadsToFix: Bool
-    /// Read by VoiceOver in place of the texts shown: it also says what a tap does.
+    let destination: SystemSettings?
     let spokenMessage: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var showingDetails = false
 
     var body: some View {
+        if typeSize.isAccessibilitySize {
+            Button { showingDetails = true } label: {
+                band {
+                    Text(summary, tableName: "Brand")
+                        .font(.footnote.weight(.semibold))
+                        .underline()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(title, tableName: "Brand") + Text(". ") + Text(detail, tableName: "Brand"))
+            .accessibilityHint(Text("brand.alert.details", tableName: "Brand"))
+            .sheet(isPresented: $showingDetails) { details }
+        } else if let destination {
+            Button { destination.open() } label: { standard }
+                .buttonStyle(.plain)
+        } else {
+            standard
+        }
+    }
+
+    private var standard: some View {
+        band {
+            standardContent
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: spokenMessage))
+    }
+
+    private var standardContent: some View {
         HStack(spacing: 12) {
             Image(systemName: issue == .torBlocked ? "network.slash" : "antenna.radiowaves.left.and.right.slash")
                 .font(.brand(size: 18, weight: .semibold))
@@ -20,11 +50,15 @@ struct BrandAlertBanner: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if leadsToFix {
+            if destination != nil {
                 Image(systemName: "chevron.forward")
                     .font(.brand(size: 15, weight: .semibold))
             }
         }
+    }
+
+    private func band<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
         .foregroundColor(BrandColor.danger)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -38,8 +72,42 @@ struct BrandAlertBanner: View {
             .padding(.top, 1 - BrandTornEdge.height)
         }
         .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: spokenMessage))
+    }
+
+    // Only the permission failure opens Settings. Power uses the system Bluetooth prompt.
+    var details: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text(title, tableName: "Brand")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Text(detail, tableName: "Brand")
+                if let destination {
+                    Button {
+                        showingDetails = false
+                        destination.open()
+                    } label: {
+                        Text(issue == .bluetoothDenied ? "brand.home.settings" : "brand.alert.enable",
+                             tableName: "Brand")
+                    }
+                }
+                Button { showingDetails = false } label: {
+                    Text("brand.settings.close", tableName: "Brand")
+                }
+            }
+            .font(.body)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+        }
+    }
+
+    private var summary: LocalizedStringKey {
+        switch issue {
+        case .bluetoothOff: "brand.alert.short.off"
+        case .bluetoothDenied: "brand.alert.short.denied"
+        case .bluetoothUnsupported: "brand.alert.short.unsupported"
+        case .torBlocked: "brand.alert.short.tor"
+        }
     }
 
     private var title: LocalizedStringKey {
