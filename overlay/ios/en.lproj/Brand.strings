@@ -380,3 +380,9 @@
 "brand.alias.title" = "Local alias";
 "brand.alias.placeholder" = "Name for this person";
 "brand.alias.hint" = "Only on this phone. Leave blank to keep their own nickname.";
+"brand.name.length" = "Shorten your name to 24 characters or fewer.";
+"brand.name.bytes" = "Name too long to announce (255 UTF-8 bytes maximum).";
+"brand.name.room" = "In the room → “%@”";
+"brand.name.roster" = "Group member list → “%@”";
+"brand.name.continue" = "Continue";
+"brand.name.empty" = "Enter a name.";

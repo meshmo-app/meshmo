@@ -61,21 +61,24 @@ fun BrandNameSetting(viewModel: ChatViewModel) {
 
     if (editing) {
         var draft by remember { mutableStateOf(nickname) }
+        val parsed = remember(draft) { BrandNicknameDraft(draft) }
         AlertDialog(
             onDismissRequest = { editing = false },
             title = { Text(stringResource(R.string.brand_name_title)) },
             text = {
                 OutlinedTextField(
                     value = draft,
-                    onValueChange = { draft = it.take(BrandNicknames.MAX_LENGTH) },
+                    onValueChange = { draft = it },
+                    isError = parsed.error != null,
+                    supportingText = { BrandNicknameFeedback(parsed) },
                     singleLine = true,
                     label = { Text(stringResource(R.string.brand_name_label)) },
                 )
             },
             confirmButton = {
                 TextButton(
-                    enabled = draft.isNotBlank(),
-                    onClick = { viewModel.setNickname(draft.trim()); editing = false },
+                    enabled = parsed.canSave,
+                    onClick = { viewModel.setNickname(parsed.value); editing = false },
                 ) { Text(stringResource(R.string.brand_menu_save)) }
             },
             dismissButton = {
@@ -131,4 +134,19 @@ fun BrandWipeSetting(viewModel: ChatViewModel, onWiped: () -> Unit) {
             },
         )
     }
+}
+
+@Composable
+internal fun BrandNicknameFeedback(draft: BrandNicknameDraft) {
+    val lines = mutableListOf<String>()
+    when (draft.error) {
+        BrandNicknameDraft.Error.LENGTH -> lines.add(stringResource(R.string.brand_name_length))
+        BrandNicknameDraft.Error.INVALID -> lines.add(stringResource(R.string.brand_name_invalid))
+        BrandNicknameDraft.Error.ANNOUNCEMENT -> lines.add(stringResource(R.string.brand_name_bytes))
+        null -> {
+            if (draft.room != draft.value) lines.add(stringResource(R.string.brand_name_room, draft.room))
+            if (draft.roster != draft.value) lines.add(stringResource(R.string.brand_name_roster, draft.roster))
+        }
+    }
+    if (lines.isNotEmpty()) Text(lines.joinToString("\n"))
 }

@@ -88,10 +88,10 @@ object BrandAliases {
 }
 
 object BrandAliasRules {
-    /** Same limit as a nickname. */
+    /** Same limit as a nickname, in characters as a person counts them. */
     const val MAX_LENGTH = BrandNicknames.MAX_LENGTH
 
-    fun clean(alias: String): String = alias.trim().replace(Regex("\\s+"), " ").take(MAX_LENGTH)
+    fun clean(alias: String): String = alias.trim().replace(Regex("\\s+"), " ").let { NicknameWire.take(it, MAX_LENGTH) }
 }
 
 /** The aliases, loaded once, for screens that show names. */
@@ -129,7 +129,7 @@ private fun AliasField(fingerprint: String, accent: Color) {
         OutlinedTextField(
             value = draft,
             onValueChange = { value ->
-                draft = value.take(BrandAliasRules.MAX_LENGTH)
+                draft = NicknameWire.take(value, BrandAliasRules.MAX_LENGTH)
                 BrandAliases.set(context, fingerprint, draft)
             },
             placeholder = { Text(stringResource(R.string.brand_alias_placeholder)) },

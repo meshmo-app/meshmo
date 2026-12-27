@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.Normalizer
 import java.util.Date
 import java.util.UUID
 
@@ -28,7 +29,7 @@ object MeshmoRoomRules {
      */
     const val CHANNEL = "meshmo.room.v1"
     const val MAX_TEXT_BYTES = 240
-    const val MAX_NICKNAME_BYTES = 24
+    const val MAX_NICKNAME_BYTES = NicknameWire.ROOM_BYTES
     /** About 3 s of airtime per full message: 30 s keep the room under 10 % even without the radio's limit. */
     const val SEND_SPACING_MS = 30_000L
     private const val ID_PREFIX = "antenna-room:"
@@ -45,18 +46,7 @@ object MeshmoRoomRules {
     fun textBytes(text: String): Int = text.toByteArray(Charsets.UTF_8).size
 
     /** [nickname] cut to 24 UTF-8 bytes without splitting a character. */
-    fun truncateNickname(nickname: String): String {
-        var bytes = 0
-        var end = 0
-        while (end < nickname.length) {
-            val codePoint = nickname.codePointAt(end)
-            val size = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8).size
-            if (bytes + size > MAX_NICKNAME_BYTES) break
-            bytes += size
-            end += Character.charCount(codePoint)
-        }
-        return nickname.substring(0, end)
-    }
+    fun truncateNickname(nickname: String): String = NicknameWire.room(nickname)
 
     /**
      * Whether [text] may leave now. [sinceLastSendMs] is the time since the last message
@@ -108,8 +98,7 @@ object MeshmoRoomRules {
         val clean = cleanNickname(nickname)
         val short = address.take(SHORT_ADDRESS)
         val own = ownNickname?.let(::cleanNickname)
-        val mimics = (listOfNotNull(own) + knownNames.map(::cleanNickname))
-            .any { it.isNotEmpty() && it.equals(clean, ignoreCase = true) }
+        val mimics = (listOfNotNull(ownNickname) + knownNames).any { sameName(clean, it) }
         return when {
             clean.isEmpty() -> short
             mimics -> "$clean ($short)"
@@ -118,6 +107,13 @@ object MeshmoRoomRules {
             else -> clean
         }
     }
+
+    /** Whether [shown] reads as [name], whole or cut as the room cuts it, however its accents are coded. */
+    private fun sameName(shown: String, name: String): Boolean =
+        listOf(name, truncateNickname(name)).map(::cleanNickname)
+            .any { it.isNotEmpty() && composed(it).equals(composed(shown), ignoreCase = true) }
+
+    private fun composed(text: String) = Normalizer.normalize(text, Normalizer.Form.NFC)
 
     /**
      * Id of a room message in the app's timeline. The prefix keeps it apart from Bluetooth

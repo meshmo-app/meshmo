@@ -32,7 +32,7 @@ enum BrandRoomCodec {
     static let version: UInt8 = 0x01
     static let maxPacket = 464
     static let maxText = 240
-    static let maxNickname = 24
+    static let maxNickname = BrandNicknameWire.roomBytes
     private static let context = Data("meshmo-room-v1".utf8)
     private static let keySize = 64
     private static let signatureSize = 64
@@ -51,13 +51,7 @@ enum BrandRoomCodec {
 
     /// The nickname cut to 24 bytes without splitting a character.
     static func nicknameBytes(_ nickname: String) -> Data {
-        var result = Data()
-        for character in nickname {
-            let bytes = Data(String(character).utf8)
-            guard result.count + bytes.count <= maxNickname else { break }
-            result.append(bytes)
-        }
-        return result
+        Data(BrandNicknameWire.room(nickname).utf8)
     }
 
     /// The signed body without its signature; nil when the text is empty or too long.
@@ -192,16 +186,23 @@ final class BrandRoom: ObservableObject {
     /// ours or to a name in `contactNames` gets the start of the author's address, and an
     /// empty one is replaced by it.
     static func displayName(_ nickname: String, address: String, ownNickname: String?, contactNames: [String] = []) -> String {
-        let scalars = nickname.unicodeScalars.filter {
-            ![Unicode.GeneralCategory.control, .format].contains($0.properties.generalCategory)
-        }
-        let clean = String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean = cleaned(nickname)
         let short = String(address.prefix(shortAddressLength))
         if clean.isEmpty { return short }
         let lowered = clean.lowercased()
-        let taken = ([ownNickname ?? ""] + contactNames).map { $0.lowercased() }.filter { !$0.isEmpty }
+        // The room cuts long names: one of ours arrives whole or cut.
+        let taken = ([ownNickname ?? ""] + contactNames)
+            .flatMap { [cleaned($0).lowercased(), cleaned(BrandNicknameWire.room($0)).lowercased()] }
+            .filter { !$0.isEmpty }
         if taken.contains(where: { lowered == $0 || lowered.hasPrefix($0 + "#") }) { return "\(clean) (\(short))" }
         return clean
+    }
+
+    private static func cleaned(_ name: String) -> String {
+        let scalars = name.unicodeScalars.filter {
+            ![Unicode.GeneralCategory.control, .format].contains($0.properties.generalCategory)
+        }
+        return String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Name shown for any message of the room: ours, or its author's under the rules above.
