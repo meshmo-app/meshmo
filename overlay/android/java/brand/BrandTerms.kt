@@ -2,11 +2,10 @@ package com.bitchat.android.brand
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,35 +13,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bitchat.android.R
@@ -56,9 +46,9 @@ internal object BrandSite {
     val terms: String get() = SITE + if (french) "/conditions/" else "/en/terms/"
 }
 
-/** Which version of the rules the person accepted, in a preferences file of Meshmo's own. */
+/** Which version of the terms of use the person accepted, in a preferences file of Meshmo's own. */
 object BrandTerms {
-    /** Raise it when the rules change enough to ask everyone again. */
+    /** Raise it when the terms change enough to ask everyone again. */
     internal const val VERSION = 1
     private const val ACCEPTED_VERSION = "accepted_version"
 
@@ -74,8 +64,8 @@ object BrandTerms {
 }
 
 /**
- * The rules, over the whole app, for a person who installed Meshmo before they existed. True
- * while they wait for an answer: the caller then draws nothing else.
+ * The terms of use, over the whole app, for a person who installed Meshmo before the app asked
+ * for them. True while they wait for an answer: the caller then draws nothing else.
  */
 @Composable
 fun brandTermsGate(): Boolean {
@@ -93,8 +83,10 @@ fun brandTermsGate(): Boolean {
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
-        ) { BrandRules() }
+        ) { BrandTermsText() }
         Spacer(Modifier.height(16.dp))
+        BrandTermsReadButton()
+        Spacer(Modifier.height(12.dp))
         Button(
             onClick = {
                 BrandTerms.accept(context)
@@ -105,55 +97,43 @@ fun brandTermsGate(): Boolean {
                 .fillMaxWidth()
                 .heightIn(min = 52.dp),
         ) {
-            Text(stringResource(R.string.brand_rules_accept), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.brand_terms_accept), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
     return true
 }
 
-/** The 3 rules and the link to the full terms. */
 @Composable
-internal fun BrandRules() {
-    val uriHandler = LocalUriHandler.current
-    Column {
+internal fun BrandTermsText() {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
-            text = stringResource(R.string.brand_rules_title),
+            text = stringResource(R.string.brand_settings_terms),
             style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp, lineHeight = 36.sp),
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier
-                .padding(bottom = 14.dp)
-                .semantics { heading() },
+            modifier = Modifier.semantics { heading() },
         )
-        Rule(Icons.Outlined.FavoriteBorder, stringResource(R.string.brand_rules_respect), stringResource(R.string.brand_rules_respect_body))
-        Rule(Icons.Outlined.Shield, stringResource(R.string.brand_rules_legal), stringResource(R.string.brand_rules_legal_body))
-        Rule(Icons.Outlined.Flag, stringResource(R.string.brand_rules_report), stringResource(R.string.brand_rules_report_body))
         Text(
-            text = stringResource(R.string.brand_rules_terms),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-            textDecoration = TextDecoration.Underline,
-            modifier = Modifier
-                .clickable(role = Role.Button) { runCatching { uriHandler.openUri(BrandSite.terms) } }
-                .heightIn(min = 48.dp)
-                .wrapContentHeight(Alignment.CenterVertically),
+            text = stringResource(R.string.brand_terms_once),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
+/** Opens the terms on the website. Without a browser, the tap does nothing. */
 @Composable
-private fun Rule(icon: ImageVector, title: String, body: String) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+internal fun BrandTermsReadButton() {
+    val uriHandler = LocalUriHandler.current
+    OutlinedButton(
+        onClick = { runCatching { uriHandler.openUri(BrandSite.terms) } },
+        shape = RoundedCornerShape(26.dp),
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
         modifier = Modifier
-            .padding(vertical = 14.dp)
-            .semantics(mergeDescendants = true) { },
+            .fillMaxWidth()
+            .heightIn(min = 52.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text = title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-            Text(text = body, fontSize = 15.sp, lineHeight = 21.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Text(stringResource(R.string.brand_terms_read), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }

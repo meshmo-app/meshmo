@@ -76,7 +76,7 @@ class BrandReportTest {
     }
 
     @Test
-    fun `the rules are asked once`() {
+    fun `the terms are asked once`() {
         assertFalse(BrandTerms.isAccepted(context))
         BrandTerms.accept(context)
         assertTrue(BrandTerms.isAccepted(context))

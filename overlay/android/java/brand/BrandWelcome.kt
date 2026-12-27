@@ -74,12 +74,12 @@ import com.bitchat.android.ui.ChatViewModel
 import com.bitchat.android.ui.DataManager
 
 private const val STEP_WELCOME = 0
-private const val STEP_RULES = 1
+private const val STEP_TERMS = 1
 private const val STEP_NAME = 2
 private const val STEP_BLUETOOTH = 3
 
 /**
- * First-launch welcome in 4 steps: what Meshmo is, its rules, the name people see, then Bluetooth.
+ * First-launch welcome in 4 steps: what Meshmo is, its terms of use, the name people see, then Bluetooth.
  * Pure UI inside the upstream permission screen: the last button calls the same
  * [onContinue] as upstream, so the onboarding state machine and permission requests are unchanged.
  */
@@ -113,7 +113,7 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
                     body = stringResource(R.string.brand_welcome_body),
                     art = { StepImage(R.drawable.passmot_illustration_mains_transmission) },
                 )
-                STEP_RULES -> BrandRules()
+                STEP_TERMS -> BrandTermsText()
                 STEP_NAME -> {
                     StepContent(
                         title = stringResource(R.string.brand_name_title),
@@ -154,10 +154,14 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
         }
 
         Spacer(Modifier.height(16.dp))
+        if (step == STEP_TERMS) {
+            BrandTermsReadButton()
+            Spacer(Modifier.height(12.dp))
+        }
         OnboardingButton(step, enabled = step != STEP_NAME || draft.error == null) {
             when (step) {
-                STEP_WELCOME -> step = STEP_RULES
-                STEP_RULES -> {
+                STEP_WELCOME -> step = STEP_TERMS
+                STEP_TERMS -> {
                     BrandTerms.accept(context)
                     step = STEP_NAME
                 }
@@ -195,7 +199,7 @@ private fun OnboardingButton(step: Int, enabled: Boolean, onNext: () -> Unit) {
             text = stringResource(
                 when (step) {
                     STEP_WELCOME -> R.string.brand_welcome_action
-                    STEP_RULES -> R.string.brand_rules_accept
+                    STEP_TERMS -> R.string.brand_terms_accept
                     STEP_NAME -> R.string.brand_name_action
                     else -> R.string.brand_bluetooth_action
                 }

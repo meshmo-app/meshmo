@@ -5,7 +5,7 @@ diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/ma
   */
  @Composable
  fun ChatScreen(viewModel: ChatViewModel) {
-+    // Passmot: the rules come first, once (brand/BrandTerms.kt).
++    // Passmot: the terms come first, once (brand/BrandTerms.kt).
 +    if (com.bitchat.android.brand.brandTermsGate()) return
 +
      val colorScheme = MaterialTheme.colorScheme
