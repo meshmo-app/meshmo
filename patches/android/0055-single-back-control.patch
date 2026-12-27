@@ -1,0 +1,43 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -57,7 +57,6 @@
+ import com.bitchat.android.core.ui.component.button.CloseButton
+ import com.bitchat.android.core.ui.component.sheet.BitchatBottomSheet
+ import com.bitchat.android.core.ui.component.sheet.BitchatSheetCenterTopBar
+-import com.bitchat.android.core.ui.component.sheet.LocalSheetDismiss
+ import com.bitchat.android.core.ui.component.sheet.BitchatSheetTitle
+ import com.bitchat.android.core.ui.component.sheet.BitchatSheetTopBar
+ import com.bitchat.android.favorites.FavoriteRelationship
+@@ -1950,7 +1949,6 @@
+                     color = colorScheme.background
+                 ) {
+                     // Passmot: conversation header with back, note, name and connection state.
+-                    val headerDismiss = LocalSheetDismiss.current
+                     // Passmot: a private group has its own header, which opens the group's page.
+                     if (brandGroup != null) com.bitchat.android.brand.BrandGroupChatHeader(
+                         viewModel = viewModel,
+@@ -2015,23 +2013,6 @@
+                                 )
+                             }
+                         }
+-
+-                        // Passmot: the lock moved to the name area; the cross returns to the
+-                        // people list, as on iOS.
+-                        ConversationHeaderAction(
+-                            onClick = {
+-                                headerDismiss?.invoke() ?: onDismiss()
+-                                viewModel.showMeshPeerList()
+-                            },
+-                            contentDescription = stringResource(R.string.close_plain)
+-                        ) {
+-                            Icon(
+-                                imageVector = Icons.Filled.Close,
+-                                contentDescription = null,
+-                                modifier = Modifier.size(HeaderIconSize),
+-                                tint = com.bitchat.android.brand.BrandPalette.Ivory
+-                            )
+-                        }
+                     }
+                 }
+             }
