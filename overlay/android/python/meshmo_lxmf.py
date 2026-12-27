@@ -157,11 +157,11 @@ def received_time_ms(timestamp, now_ms):
     """A received LXMF timestamp in milliseconds; a date in the future becomes now_ms."""
     try:
         value = float(timestamp)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return now_ms
-    if not math.isfinite(value) or value <= 0:
+    if not math.isfinite(value) or value <= 0 or value >= now_ms / 1000:
         return now_ms
-    return min(int(value * 1000), now_ms)
+    return int(value * 1000)
 
 
 def fits_one_packet(text, fields):

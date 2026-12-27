@@ -134,15 +134,16 @@ fun BrandScanSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onOpen: (Str
     LaunchedEffect(Unit) {
         BrandScanSignal.scannedBy.collect { peerID ->
             if (handled && waitingFor == null) return@collect
-            if (BrandScanRules.opensOnSignal(peerID, waitingFor)) {
-                open(peerID)
-            } else {
-                scannedBy = peerID
-                waitingFor = null
-                scanning = true
-                handled = false
-                problem = null
-                outOfRange = null
+            when (BrandScanRules.actionOnSignal(peerID, waitingFor)) {
+                BrandScanRules.SignalAction.OPEN -> open(peerID)
+                BrandScanRules.SignalAction.IGNORE -> return@collect
+                BrandScanRules.SignalAction.SCAN -> {
+                    scannedBy = peerID
+                    scanning = true
+                    handled = false
+                    problem = null
+                    outOfRange = null
+                }
             }
         }
     }
@@ -363,8 +364,14 @@ object BrandScanRules {
     /** After my scan: open at once when they scanned me first, else show my code for them. */
     fun opensAfterScan(scanned: String, scannedBy: String?): Boolean = scanned == scannedBy
 
-    /** Their notice: open when I scanned them first, else it is my turn to scan. */
-    fun opensOnSignal(from: String, waitingFor: String?): Boolean = from == waitingFor
+    enum class SignalAction { SCAN, OPEN, IGNORE }
+
+    /** Keep waiting for the person we scanned if another notice arrives. */
+    fun actionOnSignal(from: String, waitingFor: String?): SignalAction = when (waitingFor) {
+        null -> SignalAction.SCAN
+        from -> SignalAction.OPEN
+        else -> SignalAction.IGNORE
+    }
 
     /** A code whose owner was out of range is tried again while the camera is up and the code valid. */
     fun retries(code: String?, scanning: Boolean, handled: Boolean, stillValid: Boolean): Boolean =

@@ -5,13 +5,28 @@ import Foundation
 /// bitchat only looks for their messages under one of their two peer IDs and otherwise saves
 /// "Unknown", which then replaces the name the conversation was showing.
 enum BrandContactName {
+    /// Prefer an identified sender. Older messages may only carry a nickname.
+    static func restoredName(in messages: [BitchatMessage], for peerID: PeerID, localNickname: String) -> String? {
+        let shortID = peerID.toShort()
+        var legacyName: String?
+        for message in messages.reversed() where !message.brandIsSystem {
+            if let sender = message.senderPeerID {
+                guard sender == peerID || sender == shortID else { continue }
+                if let name = usable(message.sender, for: peerID) { return name }
+            } else if legacyName == nil, let name = usable(message.sender, for: peerID), name != localNickname {
+                legacyName = name
+            }
+        }
+        return legacyName
+    }
+
     /// `name`, unless it is one of the labels bitchat shows in place of a name it does not know.
     static func usable(_ name: String?, for peerID: PeerID) -> String? {
         guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
         let lowercased = name.lowercased()
         let labels = [peerID, peerID.toShort()].flatMap { id -> [String] in
             let start = id.id.prefix(4).lowercased()
-            return ["anon" + start, "peer" + start]
+            return [id.id.lowercased(), "anon" + start, "peer" + start]
         }
         guard !["unknown", "anon"].contains(lowercased), !lowercased.hasPrefix("anon#"), !labels.contains(lowercased) else {
             return nil

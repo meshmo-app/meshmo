@@ -15,7 +15,7 @@ struct BrandRoomView: View {
     @ObservedObject private var room = BrandRoom.shared
     @ObservedObject private var mesh = BrandMesh.shared
     @ObservedObject private var relay = BrandRelay.shared
-    @State private var draft = ""
+    @StateObject private var draft = BrandRoomDraft()
     @State private var selected: BrandRoomMessage?
     /// "Write privately" opens the conversation once the actions sheet is gone.
     @State private var chatAfterSheet: PeerID?
@@ -30,7 +30,7 @@ struct BrandRoomView: View {
     }
 
     private var gate: BrandRoom.Gate {
-        BrandRoom.gate(draft.trimmingCharacters(in: .whitespacesAndNewlines), online: online, addressReady: addressReady,
+        BrandRoom.gate(draft.text.trimmingCharacters(in: .whitespacesAndNewlines), online: online, addressReady: addressReady,
                        sinceLastSend: room.lastSent.map { now.timeIntervalSince($0) })
     }
 
@@ -220,7 +220,7 @@ struct BrandRoomView: View {
 
     private var composer: some View {
         HStack(spacing: 10) {
-            TextField(String(localized: "content.input.placeholder.mesh"), text: $draft, axis: .vertical)
+            TextField(String(localized: "content.input.placeholder.mesh"), text: $draft.text, axis: .vertical)
                 .font(.brand(size: 17))
                 .lineLimit(1...5)
                 .padding(.horizontal, 16)
@@ -243,8 +243,7 @@ struct BrandRoomView: View {
     }
 
     private func send() {
-        let result = room.send(draft, nickname: mesh.transport.myNickname, online: online, addressReady: addressReady)
-        if result == .ready { draft = "" }
+        draft.send(to: room, nickname: mesh.transport.myNickname, online: online, addressReady: addressReady)
     }
 }
 

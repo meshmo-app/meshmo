@@ -123,8 +123,8 @@ struct BrandHomeView: View {
             // person's own last message still carries it.
             var name = chat.displayName
             if BrandNoteView.isDefaultName(name) || BrandContactName.usable(name, for: chat.peerID) == nil,
-               let theirs = messages.last(where: { $0.sender != appChromeModel.nickname && !$0.brandIsSystem }) {
-                name = theirs.sender
+               let restored = BrandContactName.restoredName(in: messages, for: chat.peerID, localNickname: appChromeModel.nickname) {
+                name = restored
             }
             let isPinned = pinned.isPinned(peerListModel.brandIdentityKey(for: chat.peerID))
             return Row(peerID: chat.peerID, name: name, preview: messages.last.map(preview(of:)) ?? "", date: chat.lastActivity,

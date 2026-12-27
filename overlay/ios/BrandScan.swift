@@ -64,12 +64,12 @@ struct BrandScanSheet: View {
         .background(BrandColor.page.ignoresSafeArea())
         .onReceive(BrandScanSignal.shared.scannedBy) { peerID in
             guard !handled || waitingFor != nil else { return }
-            if BrandScanRules.opensOnSignal(from: peerID, waitingFor: waitingFor) {
-                open(peerID)
-            } else {
+            switch BrandScanRules.actionOnSignal(from: peerID, waitingFor: waitingFor) {
+            case .open: open(peerID)
+            case .ignore: return
+            case .scan:
                 withAnimation(.easeInOut(duration: 0.2)) {
                     scannedBy = peerID
-                    waitingFor = nil
                     scanning = true
                     handled = false
                     problem = nil
@@ -297,8 +297,11 @@ enum BrandScanRules {
         scannedBy.map { $0.toShort() == scanned.toShort() } ?? false
     }
 
-    /// Their notice: open when I scanned them first, else it is my turn to scan.
-    static func opensOnSignal(from peerID: PeerID, waitingFor: PeerID?) -> Bool {
-        waitingFor.map { $0.toShort() == peerID.toShort() } ?? false
+    enum SignalAction { case scan, open, ignore }
+
+    /// Keep waiting for the person we scanned if another notice arrives.
+    static func actionOnSignal(from peerID: PeerID, waitingFor: PeerID?) -> SignalAction {
+        guard let waitingFor else { return .scan }
+        return waitingFor.toShort() == peerID.toShort() ? .open : .ignore
     }
 }

@@ -407,12 +407,12 @@ class BrandScanTest {
     fun bothWaysTheSecondScanOpensTheConversation() {
         // A scans B first: A shows its code and waits, B's notice turns B to its camera.
         assertFalse(BrandScanRules.opensAfterScan("bbbb", scannedBy = null))
-        assertFalse(BrandScanRules.opensOnSignal("aaaa", waitingFor = null))
+        assertEquals(BrandScanRules.SignalAction.SCAN, BrandScanRules.actionOnSignal("aaaa", waitingFor = null))
         // B scans A back: B opens at once, and B's notice opens A's conversation.
         assertTrue(BrandScanRules.opensAfterScan("aaaa", scannedBy = "aaaa"))
-        assertTrue(BrandScanRules.opensOnSignal("bbbb", waitingFor = "bbbb"))
+        assertEquals(BrandScanRules.SignalAction.OPEN, BrandScanRules.actionOnSignal("bbbb", waitingFor = "bbbb"))
         // Someone else's notice or scan does not open the wrong conversation.
-        assertFalse(BrandScanRules.opensOnSignal("cccc", waitingFor = "bbbb"))
+        assertEquals(BrandScanRules.SignalAction.IGNORE, BrandScanRules.actionOnSignal("cccc", waitingFor = "bbbb"))
         assertFalse(BrandScanRules.opensAfterScan("cccc", scannedBy = "aaaa"))
     }
 

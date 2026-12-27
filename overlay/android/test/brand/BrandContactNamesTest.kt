@@ -158,9 +158,30 @@ class BrandContactNamesTest {
     }
 
     @Test
+    fun `only this contact's hex IDs are placeholders`() {
+        val full = ContactIdentityResolver.noiseKeyHex(key)
+        val short = ContactIdentityResolver.peerIdForNoiseKey(key)
+        for (id in listOf(full, short, fingerprint, conversationID)) {
+            assertEquals("Unknown", BrandContactNames.toSave(" ${id.uppercase()} ", key))
+        }
+        for (name in listOf("deadbeef", "ab".repeat(8), "cd".repeat(32), "anon1234")) {
+            assertEquals(name, BrandContactNames.toSave(" $name ", key))
+        }
+    }
+
+    @Test
+    fun `repair keeps a real hex nickname`() {
+        val nickname = "ab".repeat(8)
+        favorites.updateFavoriteStatus(key, nickname, isFavorite = true)
+        receive("Léa", ContactIdentityResolver.peerIdForNoiseKey(key))
+        BrandContactNames.repairSaved()
+        assertEquals(nickname, savedName())
+    }
+
+    @Test
     fun `labels and IDs are not names`() {
-        listOf(null, "", " ", "Unknown", "unknown", "anon#12ab", "nostr_12ab", "ab".repeat(8), "ab".repeat(32), conversationID)
-            .forEach { assertNull(it, BrandContactNames.usable(it)) }
-        listOf("Léa", "anon1234", "contact_lea", "deadbeef").forEach { assertEquals(it, BrandContactNames.usable(it)) }
+        listOf(null, "", " ", "Unknown", "unknown", "anon#12ab", "nostr_12ab", conversationID)
+            .forEach { assertNull(it, BrandContactNames.usable(it, key)) }
+        listOf("Léa", "anon1234", "contact_lea", "deadbeef").forEach { assertEquals(it, BrandContactNames.usable(it, key)) }
     }
 }
