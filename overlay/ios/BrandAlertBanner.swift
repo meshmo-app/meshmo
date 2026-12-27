@@ -8,7 +8,13 @@ struct BrandAlertBanner: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showingDetails = false
 
+    // The sheet hangs on the outside so it stays open, and closes for good, across a text size change.
     var body: some View {
+        banner.sheet(isPresented: $showingDetails) { details }
+    }
+
+    @ViewBuilder
+    private var banner: some View {
         if typeSize.isAccessibilitySize {
             Button { showingDetails = true } label: {
                 band {
@@ -21,7 +27,6 @@ struct BrandAlertBanner: View {
             .buttonStyle(.plain)
             .accessibilityLabel(Text(title, tableName: "Brand") + Text(". ") + Text(detail, tableName: "Brand"))
             .accessibilityHint(Text("brand.alert.details", tableName: "Brand"))
-            .sheet(isPresented: $showingDetails) { details }
         } else if let destination {
             Button { destination.open() } label: { standard }
                 .buttonStyle(.plain)
