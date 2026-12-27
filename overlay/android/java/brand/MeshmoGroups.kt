@@ -15,7 +15,6 @@ import com.bitchat.android.services.NicknameProvider
 import com.bitchat.android.ui.ChatViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -61,7 +60,8 @@ class MeshmoGroupChatLine(
  * and key rotation over Noise, and sealing and opening of group message broadcasts. Delivery is
  * fire-and-flood like public chat, with gossip sync backfill as the only catch-up.
  *
- * The checks and their order are the iOS ones. iOS drives create, invite, remove and leave from
+ * Android also remembers local departures and refreshes current members on reconnect.
+ * iOS drives create, invite, remove and leave from
  * "/group" commands on the open chat and on nicknames; here they take the group and the peer
  * directly, for a screen to call.
  */
@@ -94,8 +94,12 @@ class MeshmoGroupCoordinator(
         fun connectedPeerID(fingerprint: String): String?
         fun isFingerprintBlocked(fingerprint: String): Boolean
 
-        /** Sends a group state 1:1 inside the Noise session with [peerID], who must be [fingerprint]. */
-        fun sendState(type: Byte, payload: ByteArray, peerID: String, fingerprint: String)
+        /** The authenticated session for [peerID], if established. */
+        fun session(peerID: String): AuthenticatedNoiseSession?
+        fun requestSession(peerID: String)
+
+        fun scheduleFlush()
+        fun sendState(type: Byte, payload: ByteArray, peerID: String, session: AuthenticatedNoiseSession): Boolean
         fun broadcast(envelope: ByteArray)
 
         /** False when the line was already in the conversation. */
@@ -106,6 +110,10 @@ class MeshmoGroupCoordinator(
     }
 
     companion object {
+        private const val PENDING_LIFETIME_MS = 30_000L
+        private const val MAX_PENDING = 64
+        /** Waits before the second and the third sending of a state in the same session. */
+        private val RESEND_DELAYS_MS = listOf(30_000L, 60_000L)
         const val MAX_GROUP_NAME_LENGTH = 40
         const val MAX_MESSAGE_LENGTH = 60_000
 
@@ -147,11 +155,12 @@ class MeshmoGroupCoordinator(
         if (group.isMember(identity.fingerprint)) return MeshmoGroupResult.ALREADY_MEMBER
         if (group.members.size >= MeshmoGroup.MAX_MEMBERS) return MeshmoGroupResult.GROUP_FULL
 
+        if (link.isFingerprintBlocked(identity.fingerprint)) return MeshmoGroupResult.PEER_IDENTITY_UNKNOWN
         val member = MeshmoGroupMember(identity.fingerprint, identity.signingKey, link.peerNickname(peerID).orEmpty())
-        val (updated, key) = store.rotateKey(groupID, group.members + member) ?: return MeshmoGroupResult.INVITE_FAILED
-        val payload = signedState(updated, key) ?: return MeshmoGroupResult.INVITE_FAILED
+        val (updated, payload) = store.rotateKey(groupID, group.members + member, ::signedState)
+            ?: return MeshmoGroupResult.INVITE_FAILED
 
-        link.sendState(MeshmoGroupState.NOISE_INVITE, payload, peerID, identity.fingerprint)
+        offer(updated, MeshmoGroupState.NOISE_INVITE, payload, peerID, identity.fingerprint)
         distribute(payload, updated, excluding = identity.fingerprint)
         return MeshmoGroupResult.OK
     }
@@ -168,9 +177,13 @@ class MeshmoGroupCoordinator(
         if (member.fingerprint == group.creatorFingerprint) return MeshmoGroupResult.CANNOT_REMOVE_CREATOR
 
         val remaining = group.members.filter { it.fingerprint != member.fingerprint }
-        val (rotated, key) = store.rotateKey(groupID, remaining) ?: return MeshmoGroupResult.ROTATE_FAILED
-        val payload = signedState(rotated, key) ?: return MeshmoGroupResult.ROTATE_FAILED
+        val (rotated, payload) = store.rotateKey(groupID, remaining, ::signedState)
+            ?: return MeshmoGroupResult.ROTATE_FAILED
 
+        pending.remove(group.groupIDHex to fingerprint)
+        offered[fingerprint]?.states?.remove(group.groupIDHex)
+        offered.values.removeAll { it.states.isEmpty() }
+        requestedAt.remove(fingerprint)
         distribute(payload, rotated, excluding = null)
         notifyRemoved(member, rotated)
         return MeshmoGroupResult.OK
@@ -182,6 +195,12 @@ class MeshmoGroupCoordinator(
         val group = store.group(groupID) ?: return MeshmoGroupResult.UNKNOWN_GROUP
         link.removeConversation(group)
         store.leaveGroup(group.groupID)
+        pending.keys.removeAll { it.first == group.groupIDHex }
+        for (member in group.members) {
+            offered[member.fingerprint]?.states?.remove(group.groupIDHex)
+            requestedAt.remove(member.fingerprint)
+        }
+        offered.values.removeAll { it.states.isEmpty() }
         return MeshmoGroupResult.OK
     }
 
@@ -262,7 +281,7 @@ class MeshmoGroupCoordinator(
     fun receivedState(senderFingerprint: String?, payload: ByteArray, type: Byte) {
         val state = MeshmoGroupState.decode(payload) ?: return
         if (senderFingerprint == null || senderFingerprint != state.creatorFingerprint) return
-        if (!state.verifyCreatorSignature()) return
+        if (link.isFingerprintBlocked(senderFingerprint) || !state.verifyCreatorSignature()) return
 
         val group = state.asGroup
         val existing = store.group(state.groupID)
@@ -277,6 +296,7 @@ class MeshmoGroupCoordinator(
         }
 
         val myFingerprint = link.myFingerprint()
+        if (myFingerprint.isEmpty()) return
         if (state.members.none { it.fingerprint == myFingerprint }) {
             if (existing != null) {
                 link.removeConversation(existing)
@@ -295,13 +315,153 @@ class MeshmoGroupCoordinator(
     private fun signedState(group: MeshmoGroup, key: ByteArray): ByteArray? =
         MeshmoGroupState.makeSigned(group, key, link::sign)?.encode()
 
-    /** To every connected roster member except us and [excluding]. Offline members miss it. */
+    private class Offer(val epoch: Long, val count: Int, val atMs: Long)
+
+    // No acknowledgement exists, and a state can be lost while the session stays open. The same
+    // state goes up to 3 times per session, at the member's announcements: no timer runs.
+    private class Offers(val session: AuthenticatedNoiseSession) {
+        val states = mutableMapOf<String, Offer>()
+    }
+
+    private val offered = mutableMapOf<String, Offers>()
+    private val requestedAt = mutableMapOf<String, Long>()
+
+    /** Either the verified announcement or the completed session can arrive first. */
+    @Synchronized
+    fun peerAvailable(peerID: String) {
+        val groups = store.groups.value
+        if (groups.isEmpty() || !link.isPeerConnected(peerID)) return
+        val identity = link.verifiedIdentity(peerID) ?: return
+        val fingerprint = identity.fingerprint
+        val me = link.myFingerprint()
+        if (me.isEmpty() || me == fingerprint || link.isFingerprintBlocked(fingerprint)) return
+        val signingKey = link.mySigningKey() ?: return
+        val shared = groups.filter { group ->
+            group.creatorFingerprint == me && group.creator?.hasSigningKey(signingKey) == true &&
+                group.members.any { it.fingerprint == fingerprint && it.hasSigningKey(identity.signingKey) }
+        }
+        if (shared.isEmpty()) return
+
+        val session = link.session(peerID)
+        if (session == null) {
+            requestSession(peerID, fingerprint)
+            return
+        }
+        requestedAt.remove(fingerprint)
+        if (MeshmoGroupBytes.hex(MeshmoGroupBytes.sha256(session.remoteStaticKey)) != fingerprint) return
+        val sent = offered[fingerprint]?.takeIf { it.session == session }
+        for (group in shared) {
+            if (!isDue(sent?.states?.get(group.groupIDHex), group.epoch)) continue
+            // The original invitation takes precedence even if this callback wins the race with the poll.
+            val queued = pending[group.groupIDHex to fingerprint]
+            if (queued != null && queued.epoch == group.epoch && queued.expiresAt >= nowMs()) continue
+            val key = store.key(group.groupID) ?: continue
+            val payload = signedState(group, key) ?: continue
+            offer(group, MeshmoGroupState.NOISE_KEY_UPDATE, payload, peerID, fingerprint, session)
+        }
+    }
+
+    private fun isDue(last: Offer?, epoch: Long): Boolean {
+        if (last == null || last.epoch != epoch) return true
+        val wait = RESEND_DELAYS_MS.getOrNull(last.count - 1) ?: return false
+        // A clock set back must not hold the state until it catches up.
+        return nowMs() - last.atMs !in 0L until wait
+    }
+
+    private fun requestSession(peerID: String, fingerprint: String) {
+        val now = nowMs()
+        val previous = requestedAt[fingerprint]
+        if (previous != null && now - previous in 0L until PENDING_LIFETIME_MS) return
+        requestedAt[fingerprint] = now
+        link.requestSession(peerID)
+    }
+
+    private class Pending(
+        val groupID: ByteArray, val epoch: Long, val type: Byte, val payload: ByteArray,
+        val peerID: String, val fingerprint: String, val expiresAt: Long, val removal: Boolean
+    )
+
+    // The poll and both reconnect callbacks share the coordinator lock and the same record of handoffs.
+    private val pending = linkedMapOf<Pair<String, String>, Pending>()
+
+    private fun offer(group: MeshmoGroup, type: Byte, payload: ByteArray, peerID: String,
+                      fingerprint: String, requiredSession: AuthenticatedNoiseSession? = null) {
+        val id = group.groupIDHex to fingerprint
+        val job = Pending(
+            group.groupID, group.epoch, type, payload, peerID, fingerprint,
+            nowMs() + PENDING_LIFETIME_MS, removal = !group.isMember(fingerprint)
+        )
+        if (trySend(job, requiredSession)) {
+            pending.remove(id)
+            return
+        }
+        // Only a roster change may queue a payload. Reconnect offers are bound to this session.
+        if (requiredSession != null) return
+        val start = pending.isEmpty()
+        if (pending.size >= MAX_PENDING && id !in pending) pending.remove(pending.keys.first())
+        pending[id] = job
+        if (start) link.scheduleFlush()
+        requestSession(peerID, fingerprint)
+    }
+
+    /** True on handoff or permanent discard, false while a session is unavailable. */
+    private fun trySend(job: Pending, requiredSession: AuthenticatedNoiseSession? = null): Boolean {
+        val group = store.group(job.groupID) ?: return true
+        val fingerprint = job.fingerprint
+        if (link.isFingerprintBlocked(fingerprint)) return true
+        // A zero-key removal stays relevant through later changes unless the peer was invited back.
+        if (job.removal) {
+            if (group.isMember(fingerprint)) return true
+        } else if (group.epoch != job.epoch || !group.isMember(fingerprint)) return true
+        val session = link.session(job.peerID) ?: return false
+        if (requiredSession != null && requiredSession != session) return false
+        if (MeshmoGroupBytes.hex(MeshmoGroupBytes.sha256(session.remoteStaticKey)) != fingerprint) return true
+        if (!link.sendState(job.type, job.payload, job.peerID, session)) return false
+        requestedAt.remove(fingerprint)
+        if (!job.removal) {
+            val sent = offered[fingerprint]?.takeIf { it.session == session }
+                ?: Offers(session).also { offered[fingerprint] = it }
+            val earlier = sent.states[group.groupIDHex]?.takeIf { it.epoch == group.epoch }?.count ?: 0
+            sent.states[group.groupIDHex] = Offer(group.epoch, earlier + 1, nowMs())
+        }
+        return true
+    }
+
+    @Synchronized
+    internal fun flushPending(): Boolean {
+        val now = nowMs()
+        pending.values.removeAll { it.expiresAt < now || trySend(it) }
+        return pending.isNotEmpty()
+    }
+
+    @Synchronized
+    internal fun wipe(): Boolean {
+        pending.clear()
+        offered.clear()
+        requestedAt.clear()
+        return store.wipe()
+    }
+
+    /** Immediate distribution to connected roster members. Others catch up on reconnect. */
     private fun distribute(payload: ByteArray, group: MeshmoGroup, excluding: String?) {
         val myFingerprint = link.myFingerprint()
         for (member in group.members) {
             if (member.fingerprint == myFingerprint || member.fingerprint == excluding) continue
+            val id = group.groupIDHex to member.fingerprint
+            if (link.isFingerprintBlocked(member.fingerprint)) {
+                pending.remove(id)
+                continue
+            }
+            // Refresh a still-pending explicit invitation without extending its lifetime. Only
+            // an invitation can restore a group that the recipient had previously left.
+            val queued = pending[id]
+            if (queued != null && queued.type == MeshmoGroupState.NOISE_INVITE && queued.expiresAt >= nowMs()) {
+                pending[id] = Pending(group.groupID, group.epoch, queued.type, payload, queued.peerID,
+                    member.fingerprint, queued.expiresAt, removal = false)
+                continue
+            }
             val peerID = link.connectedPeerID(member.fingerprint) ?: continue
-            link.sendState(MeshmoGroupState.NOISE_KEY_UPDATE, payload, peerID, member.fingerprint)
+            offer(group, MeshmoGroupState.NOISE_KEY_UPDATE, payload, peerID, member.fingerprint)
         }
     }
 
@@ -312,7 +472,7 @@ class MeshmoGroupCoordinator(
     private fun notifyRemoved(removed: MeshmoGroupMember, rotated: MeshmoGroup) {
         val peerID = link.connectedPeerID(removed.fingerprint) ?: return
         val payload = signedState(rotated, ByteArray(MeshmoGroup.KEY_LENGTH)) ?: return
-        link.sendState(MeshmoGroupState.NOISE_KEY_UPDATE, payload, peerID, removed.fingerprint)
+        offer(rotated, MeshmoGroupState.NOISE_KEY_UPDATE, payload, peerID, removed.fingerprint)
     }
 }
 
@@ -321,11 +481,7 @@ object MeshmoGroups {
     private const val TAG = "MeshmoGroups"
     private const val BLOCK_PREFS = "bitchat_prefs"
     private const val BLOCK_KEY = "blocked_users"
-    private const val PENDING_LIFETIME_MS = 30_000L
     private const val PENDING_POLL_MS = 500L
-    private const val MAX_PENDING = 64
-
-    private class Pending(val plaintext: ByteArray, val peerID: String, val fingerprint: String, val expiresAt: Long)
 
     @Volatile private var store: MeshmoGroupStore? = null
     @Volatile private var coordinator: MeshmoGroupCoordinator? = null
@@ -334,8 +490,6 @@ object MeshmoGroups {
     @Volatile private var owner: ChatViewModel? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val pending = ArrayList<Pending>()
-    private var flusher: Job? = null
 
     internal fun store(context: Context): MeshmoGroupStore =
         store ?: synchronized(this) {
@@ -346,6 +500,16 @@ object MeshmoGroups {
         coordinator ?: synchronized(this) {
             coordinator ?: MeshmoGroupCoordinator(AppLink(context.applicationContext), store(context)).also { coordinator = it }
         }
+
+    /** Called on the service IO scope. Ignore callbacks from a stopped service. */
+    fun peerAvailable(context: Context, mesh: BluetoothMeshService, peerID: String) {
+        if (MeshServiceHolder.meshService !== mesh) return
+        try {
+            coordinator(context).peerAvailable(peerID)
+        } catch (e: Exception) {
+            Log.w(TAG, "Group update unavailable: ${e.javaClass.simpleName}")
+        }
+    }
 
     // MARK: - For screens
 
@@ -408,50 +572,7 @@ object MeshmoGroups {
 
     /** Panic wipe: keys and rosters. The conversations go with the other private ones. */
     fun wipe(context: Context): Boolean {
-        synchronized(pending) { pending.clear() }
-        return runCatching { store(context).wipe() }.getOrDefault(false)
-    }
-
-    // MARK: - Noise sends
-
-    /**
-     * Sends [plaintext] inside the Noise session with [peerID], only if that session's remote
-     * static key has [fingerprint]: a group key never leaves for another identity. Without a
-     * session a handshake starts and the state waits for it, for a short while.
-     */
-    private fun sendState(mesh: BluetoothMeshService, plaintext: ByteArray, peerID: String, fingerprint: String) {
-        if (trySend(mesh, plaintext, peerID, fingerprint)) return
-        mesh.initiateNoiseHandshake(peerID)
-        synchronized(pending) {
-            if (pending.size >= MAX_PENDING) pending.removeAt(0)
-            pending.add(Pending(plaintext, peerID, fingerprint, System.currentTimeMillis() + PENDING_LIFETIME_MS))
-            if (flusher == null) flusher = scope.launch { flushPending() }
-        }
-    }
-
-    /** True when the state left, or when the session belongs to someone else and it never will. */
-    private fun trySend(mesh: BluetoothMeshService, plaintext: ByteArray, peerID: String, fingerprint: String): Boolean {
-        val session = mesh.authenticatedNoiseSession(peerID) ?: return false
-        if (MeshmoGroupBytes.hex(MeshmoGroupBytes.sha256(session.remoteStaticKey)) != fingerprint) {
-            Log.w(TAG, "Group state not sent: the session is not the member's")
-            return true
-        }
-        return mesh.sendNoisePlaintextForSession(plaintext, peerID, session)
-    }
-
-    private suspend fun flushPending() {
-        while (true) {
-            delay(PENDING_POLL_MS)
-            val mesh = MeshServiceHolder.meshService
-            val now = System.currentTimeMillis()
-            synchronized(pending) {
-                pending.removeAll { it.expiresAt < now || (mesh != null && trySend(mesh, it.plaintext, it.peerID, it.fingerprint)) }
-                if (pending.isEmpty()) {
-                    flusher = null
-                    return
-                }
-            }
-        }
+        return runCatching { coordinator(context).wipe() }.getOrDefault(false)
     }
 
     private class AppLink(private val context: Context) : MeshmoGroupCoordinator.Link {
@@ -493,10 +614,22 @@ object MeshmoGroups {
                 ?: context.getSharedPreferences(BLOCK_PREFS, Context.MODE_PRIVATE)
                     .getStringSet(BLOCK_KEY, emptySet()).orEmpty().contains(fingerprint)
 
-        override fun sendState(type: Byte, payload: ByteArray, peerID: String, fingerprint: String) {
-            val mesh = mesh ?: return
-            MeshmoGroups.sendState(mesh, byteArrayOf(type) + payload, peerID, fingerprint)
+        override fun session(peerID: String) = mesh?.authenticatedNoiseSession(peerID)
+
+        override fun requestSession(peerID: String) {
+            mesh?.initiateNoiseHandshake(peerID)
         }
+
+        override fun scheduleFlush() {
+            scope.launch {
+                do {
+                    delay(PENDING_POLL_MS)
+                } while (coordinator(context).flushPending())
+            }
+        }
+
+        override fun sendState(type: Byte, payload: ByteArray, peerID: String, session: AuthenticatedNoiseSession) =
+            mesh?.sendNoisePlaintextForSession(byteArrayOf(type) + payload, peerID, session) == true
 
         override fun broadcast(envelope: ByteArray) {
             mesh?.broadcastGroupMessage(envelope)

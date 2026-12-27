@@ -228,6 +228,12 @@ REVIEWS = {
             'Favorites: the nickname saved with a star goes through brand code, which replaces a technical ID '
             'by the name already known. Keys, favorite state, notices and storage format unchanged.',
         ),
+        (
+            '0053-reviewed-hashes.json',
+            {ANDROID_PACKAGE + 'mesh/BluetoothMeshService.kt'},
+            'Private groups: notify brand code after a verified announcement or completed key exchange. '
+            'Session handling, packet formats and the announcement result stay unchanged.',
+        ),
     ],
     'ios': [
         (

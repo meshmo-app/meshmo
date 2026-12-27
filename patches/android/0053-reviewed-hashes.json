@@ -1,0 +1,6 @@
+{
+  "app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt": {
+    "upstream_sha256": "1eb9c8112a0bb5274dcad1ddd66f951451261c7c85aeeeb2f04e994bda3c1686",
+    "patched_sha256": "37e2389a457287dc836336c8f845e624120a5dd041e6b61567350f1526c582cf"
+  }
+}

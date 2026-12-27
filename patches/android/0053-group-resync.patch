@@ -1,0 +1,19 @@
+diff --git a/app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt b/app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt
+--- a/app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt
++++ b/app/src/main/java/com/bitchat/android/mesh/BluetoothMeshService.kt
+@@ -308,2 +308,3 @@
+                     sendAnnouncementToPeer(peerID)
++                    com.bitchat.android.brand.MeshmoGroups.peerAvailable(context, this@BluetoothMeshService, peerID)
+                 }
+@@ -367,3 +368,3 @@
+             override fun updatePeerInfoFromVerifiedAnnouncement(peerID: String, nickname: String, noisePublicKey: ByteArray, signingPublicKey: ByteArray, isVerified: Boolean, capabilities: com.bitchat.android.model.PeerCapabilities?): Boolean {
+-                return peerManager.updatePeerInfoFromVerifiedAnnouncement(
++                val first = peerManager.updatePeerInfoFromVerifiedAnnouncement(
+                     peerID,
+@@ -375,2 +376,6 @@
+                 )
++                if (isVerified) serviceScope.launch {
++                    com.bitchat.android.brand.MeshmoGroups.peerAvailable(context, this@BluetoothMeshService, peerID)
++                }
++                return first
+             }
