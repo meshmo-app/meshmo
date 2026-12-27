@@ -32,6 +32,57 @@ VECTOR_SIGNATURE = (
 VECTOR_PAYLOAD = "fa02" + VECTOR_ADDRESS + VECTOR_PUBLIC_KEY + VECTOR_SIGNATURE
 
 
+class Maintenance(unittest.TestCase):
+    def setUp(self):
+        peer = self.peer = lxmf.Peer.__new__(lxmf.Peer)
+        peer.relay = mock.Mock()
+        peer.callback = mock.Mock()
+        peer.announce = mock.Mock()
+        peer.announce_interval = 10
+        peer.stamp_ready = lambda: True
+        peer.radio_status = mock.Mock(return_value="online")
+        peer.radio_stats = mock.Mock(return_value=(75, 0.1))
+        peer._status = peer._stats = None
+        peer.stopped = mock.Mock()
+        peer.stopped.is_set.side_effect = [False, False, False, True]
+
+    def run_ticks(self):
+        with mock.patch.object(lxmf.time, "monotonic", side_effect=[0, 1, 31]), mock.patch.object(RNS, "log") as log:
+            self.peer._run()
+        self.assertEqual(self.peer.stopped.wait.call_count, 3)
+        self.assertEqual(self.peer.announce.call_count, 2)
+        self.assertEqual(self.peer.relay.prune.call_count, 2)
+        log.assert_called_once()
+
+    def test_prune_failure_respects_schedule_and_keeps_announcing(self):
+        self.peer.relay.prune.side_effect = [OSError("interrupted"), None]
+        self.run_ticks()
+        self.peer.callback.status.assert_called_once_with(True, "online")
+
+    def test_lost_radio_during_status_read_does_not_skip_stats(self):
+        self.peer.radio_status.side_effect = [OSError("disconnected"), "online", "online"]
+        self.run_ticks()
+        self.assertEqual(self.peer.radio_stats.call_count, 3)
+        self.peer.callback.status.assert_called_once_with(True, "online")
+
+    def test_lost_radio_during_stats_read_does_not_stop_updates(self):
+        self.peer.radio_stats.side_effect = [OSError("disconnected"), (75, 0.1), (75, 0.1)]
+        self.run_ticks()
+        self.peer.callback.radioStats.assert_called_once_with(75, 0.1)
+
+    def test_failed_status_delivery_does_not_hide_unchanged_status(self):
+        self.peer.callback.status.side_effect = [RuntimeError("busy"), None]
+        self.run_ticks()
+        self.assertEqual(self.peer.callback.status.call_args_list, [mock.call(True, "online")] * 2)
+        self.peer.callback.radioStats.assert_called_once_with(75, 0.1)
+
+    def test_failed_stats_delivery_does_not_hide_unchanged_stats(self):
+        self.peer.callback.radioStats.side_effect = [RuntimeError("busy"), None]
+        self.run_ticks()
+        self.assertEqual(self.peer.callback.radioStats.call_args_list, [mock.call(75, 0.1)] * 2)
+        self.peer.callback.status.assert_called_once_with(True, "online")
+
+
 class ExchangeV2(unittest.TestCase):
     def setUp(self):
         self.identity = RNS.Identity.from_bytes(VECTOR_PRIVATE_KEY)
