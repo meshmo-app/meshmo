@@ -3,6 +3,12 @@ package com.bitchat.android.brand
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.bitchat.android.noise.AuthenticatedNoiseSession
+import com.bitchat.android.model.BitchatMessage
+import com.bitchat.android.services.ConversationRepository
+import com.bitchat.android.services.InMemoryConversationStorageCipher
+import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.signers.Ed25519Signer
 import org.junit.After
@@ -52,6 +58,7 @@ class MeshmoGroupsTest {
         var sessionPeer: Phone? = null
         var announcedKey: ByteArray? = null
         var identityReady = true
+        var dropBroadcasts = false
 
         fun newStore() = MeshmoGroupStore(context.getSharedPreferences(prefs, Context.MODE_PRIVATE))
 
@@ -101,7 +108,7 @@ class MeshmoGroupsTest {
         }
 
         override fun broadcast(envelope: ByteArray) {
-            broadcasts.add(envelope)
+            if (!dropBroadcasts) broadcasts.add(envelope)
         }
 
         override fun append(group: MeshmoGroup, line: MeshmoGroupChatLine): Boolean {
@@ -152,6 +159,128 @@ class MeshmoGroupsTest {
         assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, carol.peerID))
         alice.deliverStates()
         return id
+    }
+
+    @Test
+    fun `a reopened conversation is still reachable by the restored group id`() = runBlocking {
+        val id = groupOfThree()
+        val group = bob.group(id)!!
+        val conversation = group.conversationID
+        val cipher = InMemoryConversationStorageCipher()
+        fun open() = ConversationRepository(
+            context = context,
+            dispatcher = Dispatchers.Unconfined,
+            databaseName = "group-history-$conversation.db",
+            storageCipher = cipher,
+        )
+        val message = BitchatMessage(
+            sender = alice.name, content = "Bonjour", timestamp = Date(), isPrivate = true,
+            recipientNickname = group.name, senderPeerID = alice.peerID,
+        )
+        val first = open()
+        try {
+            assertTrue(first.upsertMessageAndWait(conversation, emptySet(), group.name, message, false))
+        } finally {
+            first.closeForTest()
+        }
+
+        bob.restart()
+        val reopened = open()
+        try {
+            val restored = bob.group(id)!!.conversationID
+            val history = reopened.loadConversationAndWait(restored)
+            assertEquals(listOf(message.id), history?.chats?.get(restored)?.map { it.id })
+        } finally {
+            reopened.closeForTest()
+        }
+    }
+
+    @Test
+    fun `missing identity during an update preserves the group and chat until the next state`() {
+        val id = groupOfThree()
+        val before = bob.group(id)!!
+        assertEquals(MeshmoGroupResult.OK, bob.coordinator.send(before.conversationID, "Bonjour"))
+        val first = alice.states.size
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, carol.fingerprint))
+
+        bob.identityReady = false
+        alice.deliverStates(first)
+        bob.restart()
+        assertEquals(before.epoch, bob.group(id)?.epoch)
+        assertEquals("Bonjour", bob.lines[before.conversationID]?.single()?.content)
+        assertTrue(bob.removedFrom.isEmpty())
+
+        bob.identityReady = true
+        alice.deliverStates(first)
+        alice.deliverStates() // Older states and the duplicate cannot undo the update.
+        bob.restart()
+        assertEquals(before.epoch + 1, bob.group(id)?.epoch)
+        assertEquals(2, bob.group(id)?.members?.size)
+        assertEquals(1, bob.lines[before.conversationID]?.size)
+    }
+
+    @Test
+    fun `a removal still takes effect when received again with identity available`() {
+        val id = groupOfThree()
+        val conversation = bob.group(id)!!.conversationID
+        assertEquals(MeshmoGroupResult.OK, bob.coordinator.send(conversation, "Bonjour"))
+        val first = alice.states.size
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, bob.fingerprint))
+        bob.identityReady = false
+        alice.deliverStates(first)
+        assertTrue(bob.removedFrom.isEmpty())
+
+        bob.identityReady = true
+        alice.deliverStates(first)
+        alice.deliverStates(first)
+        bob.restart()
+        assertNull(bob.group(id))
+        assertNull(bob.lines[conversation])
+        assertEquals(listOf("Lapins"), bob.removedFrom)
+    }
+
+    @Test
+    fun `reconnecting does not replay a missed state but a later update restores reception`() {
+        val id = groupOfThree()
+        val before = bob.group(id)!!
+        alice.connected.remove(bob)
+        val first = alice.states.size
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.remove(id, carol.fingerprint))
+        alice.deliverStates(first)
+        connect(alice, bob)
+        bob.restart()
+        assertEquals(before.epoch, bob.group(id)?.epoch)
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.send(before.conversationID, "Perdu"))
+        bob.coordinator.receivedMessage(alice.broadcasts.last())
+        assertNull(bob.lines[before.conversationID])
+
+        val next = alice.states.size
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.invite(id, carol.peerID))
+        alice.deliverStates(next)
+        assertEquals(MeshmoGroupResult.OK, alice.coordinator.send(before.conversationID, "Reçu"))
+        repeat(2) { bob.coordinator.receivedMessage(alice.broadcasts.last()) }
+        assertEquals("Reçu", bob.lines[before.conversationID]?.single()?.content)
+    }
+
+    @Test
+    fun `a multibyte message beyond the byte limit leaves no local copy or broadcast`() {
+        val conversation = bob.group(groupOfThree())!!.conversationID
+        val content = "é".repeat(40_000)
+        assertEquals(MeshmoGroupResult.SEND_FAILED, bob.coordinator.send(conversation, content))
+        assertTrue(bob.broadcasts.isEmpty())
+        assertNull(bob.lines[conversation])
+    }
+
+    @Test
+    fun `a lost broadcast leaves a local line but does not confirm delivery`() {
+        val conversation = bob.group(groupOfThree())!!.conversationID
+        bob.dropBroadcasts = true
+        assertEquals(MeshmoGroupResult.OK, bob.coordinator.send(conversation, "Perdu"))
+        bob.dropBroadcasts = false
+        assertEquals(MeshmoGroupResult.OK, bob.coordinator.send(conversation, "Reçu"))
+        alice.coordinator.receivedMessage(bob.broadcasts.single())
+        assertEquals(listOf("Perdu", "Reçu"), bob.lines[conversation]?.map { it.content })
+        assertEquals("Reçu", alice.lines[conversation]?.single()?.content)
     }
 
     @After

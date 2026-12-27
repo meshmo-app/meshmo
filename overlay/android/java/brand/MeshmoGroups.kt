@@ -296,6 +296,7 @@ class MeshmoGroupCoordinator(
         }
 
         val myFingerprint = link.myFingerprint()
+        // A detached mesh service cannot tell us whether this update removes us.
         if (myFingerprint.isEmpty()) return
         if (state.members.none { it.fingerprint == myFingerprint }) {
             if (existing != null) {
