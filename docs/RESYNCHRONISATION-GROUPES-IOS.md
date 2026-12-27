@@ -1,6 +1,6 @@
 # Retour dans un groupe, version iPhone
 
-Correctif du 2026-12-26, branche locale `fix/ios-etat-groupe-perdu`, base `39169e5`. Il prolonge `fix/ios-resynchronisation-groupes` (`6bf83a7`). Le pendant Android est la branche `fix/android-etat-groupe-perdu`.
+Correctif du 2026-12-26, dans `patches/ios/0051-group-resync.patch` et `BrandGroupSync.swift`. Le pendant Android est dans `patches/android/0053-group-resync.patch` et `MeshmoGroups.kt`.
 
 ## Comportement
 
@@ -38,7 +38,7 @@ Ce correctif rend l'état actuel, pas les messages manqués. Un message chiffré
 ### Matériel
 
 - 3 téléphones à portée, dont au moins 1 iPhone et 1 Android. Le troisième sert à faire changer le groupe pendant l'absence du deuxième.
-- Cette branche sur les iPhone, et la branche Android pour les essais où Android crée le groupe. Installer par-dessus la version présente garde les données.
+- Une version de Meshmo qui contient ce correctif sur les 3 téléphones. Installer par-dessus la version présente garde les données.
 - Uniquement des groupes de test. Wi-Fi et données mobiles coupés, Bluetooth actif, app ouverte sur les 3 téléphones.
 
 A crée le groupe, B s'absente, C fait changer le groupe. « Absent » veut dire Bluetooth coupé dans les réglages du système, pas seulement dans le centre de contrôle.
@@ -68,7 +68,7 @@ Pour chaque essai, noter le résultat, l'heure, les modèles et la liste affich�
 
 ### Arrêt de la séance
 
-Un seul de ces cas suffit à refuser l'intégration : un groupe quitté qui revient sans invitation, une personne exclue ou bloquée qui lit un nouveau message, un message affiché 2 fois, ou un membre revenu depuis plus de 2 minutes à portée du créateur qui ne lit toujours rien.
+Un seul de ces cas suffit à refuser la publication : un groupe quitté qui revient sans invitation, une personne exclue ou bloquée qui lit un nouveau message, un message affiché 2 fois, ou un membre revenu depuis plus de 2 minutes à portée du créateur qui ne lit toujours rien.
 
 ## Tests automatiques
 

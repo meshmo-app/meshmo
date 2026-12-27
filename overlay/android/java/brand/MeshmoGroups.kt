@@ -60,10 +60,10 @@ class MeshmoGroupChatLine(
  * and key rotation over Noise, and sealing and opening of group message broadcasts. Delivery is
  * fire-and-flood like public chat, with gossip sync backfill as the only catch-up.
  *
- * Android also remembers local departures and refreshes current members on reconnect.
- * iOS drives create, invite, remove and leave from
- * "/group" commands on the open chat and on nicknames; here they take the group and the peer
- * directly, for a screen to call.
+ * Local departures are remembered and current members are refreshed on reconnect, as
+ * BrandGroupSync.swift does on iPhone. iOS drives create, invite, remove and leave from "/group"
+ * commands on the open chat and on nicknames; here they take the group and the peer directly,
+ * for a screen to call.
  */
 class MeshmoGroupCoordinator(
     private val link: Link,

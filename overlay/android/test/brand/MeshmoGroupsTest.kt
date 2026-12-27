@@ -240,7 +240,7 @@ class MeshmoGroupsTest {
     }
 
     @Test
-    fun `reconnecting does not replay a missed state but a later update restores reception`() {
+    fun `a message under a missed key stays unread until a later update restores reception`() {
         val id = groupOfThree()
         val before = bob.group(id)!!
         alice.connected.remove(bob)
