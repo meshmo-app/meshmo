@@ -111,4 +111,11 @@ class BrandPermissionsTest {
         assertFalse(BrandPermissions.canShareOverWifi(Build.VERSION_CODES.S_V2))
         assertTrue(BrandPermissions.canShareOverWifi(Build.VERSION_CODES.TIRAMISU))
     }
+
+    @Test
+    fun `place notes are hidden from Android 12`() {
+        assertTrue(BrandPermissions.canUsePlaceNotes(Build.VERSION_CODES.R))
+        assertFalse(BrandPermissions.canUsePlaceNotes(Build.VERSION_CODES.S))
+        assertFalse(BrandPermissions.canUsePlaceNotes(Build.VERSION_CODES.VANILLA_ICE_CREAM))
+    }
 }

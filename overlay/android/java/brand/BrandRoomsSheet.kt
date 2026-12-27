@@ -345,7 +345,7 @@ fun BrandRoomsSheet(
 
             SectionLabel(stringResource(R.string.brand_rooms_sheet_more_section))
             // Opened from home, there is no notes screen to hand over to.
-            if (onLocationNotesClick != null) {
+            if (onLocationNotesClick != null && BrandPermissions.canUsePlaceNotes()) {
                 LinkRow(
                     title = stringResource(R.string.brand_rooms_sheet_notes),
                     subtitle = stringResource(R.string.brand_rooms_sheet_notes_hint),
