@@ -224,6 +224,7 @@ ANDROID_REMOVED_PERMISSIONS = [
 
 # Python sources Chaquopy may embed: the Meshmo peer and the placeholder modules it imports.
 ANDROID_PYTHON_SOURCES = [
+    '_posixshmem.py',
     'jnius/__init__.py',
     'meshmo_lxmf.py',
     'meshmo_relay.py',
