@@ -161,6 +161,8 @@ ALLOWED = {
         'bitchat/ViewModels/ChatPrivateConversationCoordinator.swift',
         # The name of a favorite starred out of range (0048).
         'bitchat/ViewModels/ChatPeerIdentityCoordinator.swift',
+        # Messages to a favorite away leave by Bluetooth when they come near (0053).
+        'bitchat/ViewModels/ChatTransportEventCoordinator.swift',
         # Blocked people screen (0033): read-only list of blocked identities, reviewed by hash.
         'bitchat/Identity/SecureIdentityStateManager.swift',
         'bitchatTests/BrandBlockedTests.swift',

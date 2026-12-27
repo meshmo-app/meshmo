@@ -1,0 +1,16 @@
+diff --git a/bitchat/ViewModels/ChatTransportEventCoordinator.swift b/bitchat/ViewModels/ChatTransportEventCoordinator.swift
+--- a/bitchat/ViewModels/ChatTransportEventCoordinator.swift
++++ b/bitchat/ViewModels/ChatTransportEventCoordinator.swift
+@@ -116,6 +116,12 @@
+ 
+     func flushRouterOutbox(for peerID: PeerID) {
+         messageRouter.flushOutbox(for: peerID)
++        // Meshmo: a message written while a favorite was away waits under their full key.
++        guard let key = unifiedPeer(for: peerID)?.noisePublicKey
++            ?? FavoritesPersistenceService.shared.getFavoriteStatus(forPeerID: peerID)?.peerNoisePublicKey
++        else { return }
++        let fullID = PeerID(hexData: key)
++        if fullID != peerID { messageRouter.flushOutbox(for: fullID) }
+     }
+ 
+     func retryCourierDeposits(via peerID: PeerID) {
