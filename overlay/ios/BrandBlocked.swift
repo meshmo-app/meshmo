@@ -279,10 +279,11 @@ final class BrandBlockedPeople: ObservableObject {
 
 extension View {
     /// bitchat's long-press menu on a message, or, for a received message of an antenna-only
-    /// conversation, the antenna actions (copy, block).
+    /// conversation, the antenna actions (copy, report, block). `onReport` opens the report of the
+    /// message, over the list.
     func brandMessageMenu<Menu: View>(_ message: BitchatMessage, privatePeer: PeerID?, isMine: Bool,
-                                      @ViewBuilder menu: @escaping () -> Menu) -> some View {
-        modifier(BrandMessageMenu(message: message, privatePeer: privatePeer, isMine: isMine, menu: menu))
+                                      onReport: @escaping () -> Void, @ViewBuilder menu: @escaping () -> Menu) -> some View {
+        modifier(BrandMessageMenu(message: message, privatePeer: privatePeer, isMine: isMine, onReport: onReport, menu: menu))
     }
 }
 
@@ -290,9 +291,12 @@ private struct BrandMessageMenu<Menu: View>: ViewModifier {
     let message: BitchatMessage
     let privatePeer: PeerID?
     let isMine: Bool
+    let onReport: () -> Void
     let menu: () -> Menu
     @EnvironmentObject private var privateConversationModel: PrivateConversationModel
     @State private var showingActions = false
+    /// "Report" opens once the actions sheet is gone.
+    @State private var reportAfterSheet = false
 
     func body(content: Content) -> some View {
         if BrandAntennaBlock.handlesMessage(message, privatePeer: privatePeer, isMine: isMine) {
@@ -301,12 +305,18 @@ private struct BrandMessageMenu<Menu: View>: ViewModifier {
                 .accessibilityAction(named: Text("brand.blocked.message_actions", tableName: "Brand")) {
                     showingActions = true
                 }
-                .sheet(isPresented: $showingActions) {
+                .sheet(isPresented: $showingActions, onDismiss: {
+                    guard reportAfterSheet else { return }
+                    reportAfterSheet = false
+                    onReport()
+                }, content: {
                     BrandAntennaMessageActions(message: message, peerID: privatePeer,
-                                               header: privateConversationModel.selectedHeaderState?.displayName) {
-                        showingActions = false
-                    }
-                }
+                                               header: privateConversationModel.selectedHeaderState?.displayName,
+                                               onReport: {
+                                                   reportAfterSheet = true
+                                                   showingActions = false
+                                               }, onDone: { showingActions = false })
+                })
         } else {
             content.contextMenu { menu() }
         }
@@ -319,6 +329,7 @@ private struct BrandAntennaMessageActions: View {
     let peerID: PeerID?
     /// The conversation header's name, a fallback for the person's name.
     let header: String?
+    let onReport: () -> Void
     let onDone: () -> Void
     @ObservedObject private var room = BrandRoom.shared
     private var blocked: Bool { BrandAntennaBlock.blockedKey(for: peerID, room: room) != nil }
@@ -329,7 +340,7 @@ private struct BrandAntennaMessageActions: View {
             actions
         }
         .background(BrandColor.page.ignoresSafeArea())
-        .presentationDetents([.height(blocked ? 200 : 300), .large])
+        .presentationDetents([.height(blocked ? 256 : 356), .large])
         .presentationDragIndicator(.visible)
     }
 
@@ -357,6 +368,8 @@ private struct BrandAntennaMessageActions: View {
                 #endif
                 onDone()
             }
+            BrandSheetAction(icon: "flag", title: Text("brand.report.action", tableName: "Brand"),
+                             hint: Text("brand.report.action.hint", tableName: "Brand"), action: onReport)
             if !blocked {
                 BrandSheetAction(icon: "hand.raised",
                                  title: Text(verbatim: String.brandFormat("brand.blocked.block_named", label)),

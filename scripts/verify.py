@@ -195,6 +195,8 @@ ALLOWED = {
         'bitchat/Services/PrivateChatManager.swift',
         # Debug-only demo mode for store screenshots (0034): AppRuntime/BitchatApp hooks already listed.
         'bitchatTests/BrandDemoTests.swift',
+        # Message reports and the terms of use.
+        'bitchatTests/BrandReportTests.swift',
         # Hard-coded colors moved to the palette (0025).
         'bitchat/Views/BridgePeopleList.swift',
         'bitchat/Views/Components/ConnectivityStatusBanner.swift',

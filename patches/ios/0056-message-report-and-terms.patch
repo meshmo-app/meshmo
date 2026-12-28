@@ -1,0 +1,51 @@
+diff --git a/bitchat/BitchatApp.swift b/bitchat/BitchatApp.swift
+--- a/bitchat/BitchatApp.swift
++++ b/bitchat/BitchatApp.swift
+@@ -76,6 +76,9 @@
+                         }
+                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                         .accessibilityAddTraits(.isModal)
++                    } else {
++                        // Meshmo: the terms of use, for whoever finished the welcome before they were in it.
++                        BrandTermsGate()
+                     }
+                 }
+                 .onChange(of: scenePhase) { newPhase in
+diff --git a/bitchat/Views/MessageListView.swift b/bitchat/Views/MessageListView.swift
+--- a/bitchat/Views/MessageListView.swift
++++ b/bitchat/Views/MessageListView.swift
+@@ -68,6 +68,8 @@
+ 
+     @State private var showMessageActions = false
+     @State private var showClearConfirmation = false
++    /// Meshmo: the message being reported (Brand/BrandReportView.swift).
++    @State private var reportedMessage: BitchatMessage?
+     @State private var lastScrollTime: Date = .distantPast
+     @State private var scrollThrottleTimer: Timer?
+     @State private var unseenCount = 0
+@@ -185,7 +187,8 @@
+                             .contentShape(Rectangle())
+                             // Passmot: in an antenna-only conversation a received message opens its
+                             // own actions on long press (Brand/BrandBlocked.swift); elsewhere this menu.
+-                            .brandMessageMenu(message, privatePeer: privatePeer, isMine: conversationUIModel.isSentByCurrentUser(message)) {
++                            .brandMessageMenu(message, privatePeer: privatePeer, isMine: conversationUIModel.isSentByCurrentUser(message),
++                                              onReport: { reportedMessage = message }) {
+                                 let showsUserActions = message.sender != "system" && !conversationUIModel.isSentByCurrentUser(message)
+                                 if showsUserActions {
+                                     // Mention and DM are redundant inside a 1:1 conversation:
+@@ -226,6 +229,7 @@
+                                     }
+                                 }
+                                 if showsUserActions {
++                                    BrandReportButton { reportedMessage = message }
+                                     Button("content.actions.block", role: .destructive) {
+                                         conversationUIModel.block(peerID: message.senderPeerID, displayName: message.sender)
+                                     }
+@@ -260,6 +264,7 @@
+             .brandKeepsBottom(height: geometry.size.height, isAtBottom: isAtBottom) {
+                 if let target = newestRowID(for: privatePeer) { proxy.scrollTo(target, anchor: .bottom) }
+             }
++            .brandReportSheet($reportedMessage, privatePeer: privatePeer)
+             // Passmot: dragging the messages down closes the keyboard.
+             .scrollDismissesKeyboard(.interactively)
+             .onOpenURL(perform: handleOpenURL)

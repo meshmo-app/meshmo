@@ -19,6 +19,9 @@ struct BrandRoomView: View {
     @State private var selected: BrandRoomMessage?
     /// "Write privately" opens the conversation once the actions sheet is gone.
     @State private var chatAfterSheet: PeerID?
+    /// "Report" opens the report once the actions sheet is gone.
+    @State private var reportAfterSheet: BrandRoomMessage?
+    @State private var reported: BrandRoomMessage?
     /// The newest message is on screen: only then do arrivals and the keyboard move the list.
     @State private var isAtBottom = true
     /// Ticks once a second while the 30 s spacing runs.
@@ -73,10 +76,21 @@ struct BrandRoomView: View {
             composer
         }
         .background(BrandColor.page.ignoresSafeArea())
-        .sheet(item: $selected, onDismiss: openChatAfterSheet) { message in
+        .sheet(item: $selected, onDismiss: openAfterSheet) { message in
             BrandRoomActions(message: message, name: name(of: message, contactNames: contactNames), onDone: { selected = nil },
                              onWritePrivately: { writePrivately(to: message) },
+                             onReport: {
+                                 reportAfterSheet = message
+                                 selected = nil
+                             },
                              onBlock: { block(message) })
+        }
+        .sheet(item: $reported) { message in
+            let name = name(of: message, contactNames: contactNames)
+            BrandReportView(message: BrandReportedMessage(id: message.id, name: name, sender: name, words: message.text,
+                                                          place: String(localized: "brand.far_room.title", table: "Brand"),
+                                                          date: message.timestamp),
+                            block: { block(message) }, onDone: { reported = nil })
         }
         .task(id: room.notice) {
             guard room.notice != nil else { return }
@@ -109,7 +123,12 @@ struct BrandRoomView: View {
         }
     }
 
-    private func openChatAfterSheet() {
+    private func openAfterSheet() {
+        if let message = reportAfterSheet {
+            reportAfterSheet = nil
+            reported = message
+            return
+        }
         guard let peerID = chatAfterSheet else { return }
         chatAfterSheet = nil
         openConversation(peerID)
@@ -257,13 +276,14 @@ struct BrandRoomView: View {
 }
 
 /// Actions on a message of the room: copy it and, for someone else's message, write privately
-/// to its author by antenna or block the author.
+/// to its author by antenna, report the message or block the author.
 private struct BrandRoomActions: View {
     let message: BrandRoomMessage
     let name: String
     let onDone: () -> Void
     /// Opens the conversation, or returns the Bluetooth contact the address belongs to.
     let onWritePrivately: () -> String?
+    let onReport: () -> Void
     let onBlock: () -> Void
     @State private var linkedName: String?
 
@@ -273,7 +293,7 @@ private struct BrandRoomActions: View {
             actions
         }
         .background(BrandColor.page.ignoresSafeArea())
-        .presentationDetents([.height(message.isMine ? 180 : linkedName == nil ? 320 : 370), .large])
+        .presentationDetents([.height(message.isMine ? 180 : linkedName == nil ? 376 : 426), .large])
         .presentationDragIndicator(.visible)
     }
 
@@ -309,6 +329,7 @@ private struct BrandRoomActions: View {
                         .padding(.horizontal, 20)
                         .padding(.leading, 40)
                 }
+                action(icon: "flag", title: "brand.report.action", hint: "brand.report.action.hint", action: onReport)
                 action(icon: "hand.raised", title: "brand.far_room.block", hint: "brand.far_room.block_hint",
                        danger: true, action: onBlock)
             }
