@@ -12,6 +12,7 @@ import com.bitchat.android.services.PrivateMessageArrivalOrder
 import com.bitchat.android.ui.ChatViewModel
 import java.util.Calendar
 import java.util.Date
+import kotlinx.coroutines.runBlocking
 
 /**
  * Puts [BrandDemoScript] into the in-memory state the screens read: AppStateStore timelines,
@@ -26,8 +27,14 @@ object BrandDemoSeeder {
         check(BrandDemo.active) { "Demo state outside the demo process" }
         if (seeded) return
         seeded = true
-        // The view model reattached the database while it started; private demo messages stay in memory.
+        val me = viewModel.nickname.value
+        // The app and the view model both load the phone's saved conversations while they start.
+        // Once that is done, detach the database, then empty the memory: the real conversations
+        // stay on disk and off the screenshots, and nothing of the demo is saved.
+        runBlocking { AppStateStore.awaitConversationPersistence() }
         AppStateStore.setConversationRepositoryForTest(null)
+        AppStateStore.clear()
+        AppStateStore.setNickname(me)
 
         MeshmoLxmf.showDemoAntenna(
             MeshmoLxmf.Antenna(BrandDemoScript.ANTENNA_BLUETOOTH_ADDRESS, script.antennaName),
@@ -36,7 +43,6 @@ object BrandDemoSeeder {
         )
         AppStateStore.setPeers(script.people.filter { it.inRange }.map { it.peerID })
 
-        val me = viewModel.nickname.value
         val byName = script.people.associateBy { it.name }
         // Conversation lists order by arrival, so messages are added in time order.
         data class Event(val minute: Int, val add: () -> Unit)
