@@ -313,10 +313,9 @@ enum BrandDemo {
         chatViewModel.nickname = script.me
         BrandMesh.shared.transport.setNickname(script.me)
 
-        // Private conversations: my last message delivered, with its route.
+        // Private conversations: my messages delivered, with their route.
         func privateChat(_ lines: [BrandDemoScript.Line], with peerID: PeerID, name: String, byAntenna: Bool, unread: Bool) {
             let id = ConversationID.directPeer(peerID)
-            var lastMine: String?
             for line in lines {
                 let mine = line.author == nil
                 let message = BitchatMessage(
@@ -325,13 +324,11 @@ enum BrandDemo {
                     senderPeerID: mine ? transport.myPeerID : peerID,
                     deliveryStatus: mine ? .delivered(to: name, at: date(line).addingTimeInterval(4)) : nil)
                 _ = conversations.append(message, to: id)
-                if mine { lastMine = message.id } else if byAntenna { BrandRoutes.shared.receivedByAntenna(message.id, peer: peerID) }
-            }
-            if let lastMine {
-                if byAntenna {
-                    BrandRoutes.shared.antennaResult(lastMine, delivered: true, peer: peerID)
-                } else {
-                    BrandRoutes.shared.routed(lastMine, bluetooth: true, peer: peerID)
+                switch (mine, byAntenna) {
+                case (true, true): BrandRoutes.shared.antennaResult(message.id, delivered: true, peer: peerID)
+                case (true, false): BrandRoutes.shared.routed(message.id, bluetooth: true, peer: peerID)
+                case (false, true): BrandRoutes.shared.receivedByAntenna(message.id, peer: peerID)
+                case (false, false): break
                 }
             }
             if unread { conversations.markUnread(id) } else { conversations.markRead(id) }

@@ -165,11 +165,8 @@ struct BrandRoomView: View {
                         .foregroundColor(BrandColor.text)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
+                        .brandMessageFooter(BrandMessageFooter(timestamp: message.timestamp, isMine: message.isMine))
                 }
-                Text(message.timestamp, style: .time)
-                    .font(.brand(size: 11))
-                    .foregroundColor(BrandColor.faint)
-                    .padding(.horizontal, 14)
             }
             .frame(maxWidth: .infinity, alignment: message.isMine ? .trailing : .leading)
         }

@@ -76,6 +76,10 @@ ALLOWED = {
         # Messages to a favorite away, without Internet (0057), reviewed by hash.
         ANDROID_PACKAGE + 'nostr/NostrBackgroundEventProcessor.kt',
         ANDROID_TESTS + 'brand/BrandAwayFavoriteTest.kt',
+        # Read receipts can be turned off (0060): 3 conditions, reviewed by hash.
+        ANDROID_PACKAGE + 'ui/MeshDelegateHandler.kt',
+        ANDROID_PACKAGE + 'nostr/NostrDirectMessageHandler.kt',
+        ANDROID_TESTS + 'brand/BrandReadReceiptsTest.kt',
         # Replies typed in the notifications of groups and antenna messages (0048).
         ANDROID_PACKAGE + 'service/ConversationNotificationReceiver.kt',
         ANDROID_TESTS + 'brand/BrandNotificationsTest.kt',
@@ -174,6 +178,8 @@ ALLOWED = {
         # Group state given back at the next session, groups left (0051): reviewed by hash.
         'bitchat/ViewModels/ChatGroupCoordinator.swift',
         'bitchatTests/BrandGroupSyncTests.swift',
+        # Read receipts can be turned off (0054): one condition, reviewed by hash.
+        'bitchat/Services/PrivateChatManager.swift',
         # Debug-only demo mode for store screenshots (0034): AppRuntime/BitchatApp hooks already listed.
         'bitchatTests/BrandDemoTests.swift',
         # Hard-coded colors moved to the palette (0025).

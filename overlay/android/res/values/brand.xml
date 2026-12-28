@@ -173,6 +173,8 @@
     <string name="brand_settings_live_voice_hint">Your voice goes out while you speak, like a walkie-talkie. A voice message is always sent when you let go.</string>
     <string name="brand_settings_hide_previews">Hide notification content</string>
     <string name="brand_settings_hide_previews_hint">The lock screen says a message arrived without showing the text, who sent it or the room.</string>
+    <string name="brand_settings_read_receipts">Read receipts</string>
+    <string name="brand_settings_read_receipts_hint">When off, others no longer see when you read, and you no longer see when they do.</string>
     <string name="brand_notification_room_hidden">New message in a room</string>
     <string name="brand_settings_network">Network</string>
     <string name="brand_settings_tor">Go through Tor</string>
@@ -333,9 +335,15 @@
     <string name="brand_antenna_share_section">Sharing</string>
     <string name="brand_antenna_share">Share my antenna</string>
     <string name="brand_antenna_share_hint">Meshmo users around you without an antenna go through yours to reach Reticulum. Their private messages stay encrypted. It counts in your airtime.</string>
-    <string name="brand_route_bluetooth">Delivered · Bluetooth</string>
-    <string name="brand_route_antenna">Delivered · antenna</string>
-    <string name="brand_route_antenna_pending">On its way by antenna…</string>
+    <string name="brand_route_bluetooth">by Bluetooth</string>
+    <string name="brand_route_antenna">by antenna</string>
+    <string name="brand_route_antenna_pending">on its way by antenna</string>
+    <string name="brand_delivery_sending">Sending</string>
+    <string name="brand_delivery_sent">Sent</string>
+    <string name="brand_delivery_delivered">Delivered</string>
+    <string name="brand_delivery_read">Read</string>
+    <string name="brand_delivery_failed">Not sent</string>
+    <string name="brand_delivery_members">Delivered to %1$d of %2$d</string>
     <string name="brand_dm_status_antenna">End-to-end encrypted · by antenna</string>
     <!-- Public antenna room "Plus loin" (docs/PUBLIC-ROOM-ANTENNA.md) -->
     <string name="brand_far_room_title">Farther away</string>

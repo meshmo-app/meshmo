@@ -78,6 +78,12 @@ CHAT_VIEW_MODEL_FILES = {
     ANDROID_PACKAGE + 'ui/ChatViewModel.kt',
 }
 
+READ_RECEIPT_FILES = {
+    ANDROID_PACKAGE + 'nostr/NostrDirectMessageHandler.kt',
+    ANDROID_PACKAGE + 'ui/ChatViewModel.kt',
+    ANDROID_PACKAGE + 'ui/MeshDelegateHandler.kt',
+}
+
 GROUP_MESH_FILES = {
     ANDROID_PACKAGE + 'mesh/PacketProcessor.kt',
     ANDROID_PACKAGE + 'mesh/BluetoothMeshService.kt',
@@ -136,6 +142,10 @@ IOS_IDENTITY_FILES = {
 # Who may change a private group, outside the protocol prefixes but pinned by hash all the same.
 IOS_GROUP_FILES = {
     'bitchat/ViewModels/ChatGroupCoordinator.swift',
+}
+
+IOS_READ_RECEIPT_FILES = {
+    'bitchat/Services/PrivateChatManager.swift',
 }
 
 # In series order: the manifest in patches/<platform>/, the files it must list, what the reviewed edit does.
@@ -256,6 +266,12 @@ REVIEWS = {
             'them by either way or 24 hours pass. Nostr gets each message once. Nostr events, mesh packets, '
             'message IDs, encryption and storage unchanged.',
         ),
+        (
+            '0060-reviewed-hashes.json',
+            READ_RECEIPT_FILES,
+            'Read receipts: with the setting off, the receipt of a message I read is marked as handled and not '
+            'sent. With it on, same receipts, routes and formats. Delivery acknowledgments unchanged.',
+        ),
     ],
     'ios': [
         (
@@ -307,6 +323,12 @@ REVIEWS = {
             'creator puts me back; no group key goes to a blocked person or is accepted from one; a rotation that '
             'cannot be signed is undone. Checks on the sender, the signature, the creator and the epoch, wire '
             'formats and group storage unchanged.',
+        ),
+        (
+            '0054-reviewed-hashes.json',
+            IOS_READ_RECEIPT_FILES,
+            'Read receipts: with the setting off, the receipt of a message I read is marked as handled and not '
+            'sent. With it on, same receipts, routes and formats. Delivery acknowledgments unchanged.',
         ),
     ],
 }

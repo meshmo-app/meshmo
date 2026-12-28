@@ -1,0 +1,14 @@
+{
+  "app/src/main/java/com/bitchat/android/nostr/NostrDirectMessageHandler.kt": {
+    "upstream_sha256": "27a8aa3c0ebe5c43838cf27ff816f165f10500b44ebed8c0fb347a1417c2d6f9",
+    "patched_sha256": "718ed2ba9c426d46bca4dddcf9278c3404edfcf75b6cdb1096513f9e5eab8b63"
+  },
+  "app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt": {
+    "upstream_sha256": "84d1ba6ddc65afca91c7859e15de6a563b9fcc8bc2529d1b528e6fe4cd4b9cdb",
+    "patched_sha256": "6f26da665e6298f7963fdfaf1fea61fc4ca3170023ac50707c5320def24a8f79"
+  },
+  "app/src/main/java/com/bitchat/android/ui/MeshDelegateHandler.kt": {
+    "upstream_sha256": "05c71f57f780e073ab328f3a1b536cc78a2ec2382d5dccfc5cb6f589fccf6f33",
+    "patched_sha256": "0f4850aee972aed93b068f63a678a29c52fef4c8f880c53347908ae3db07f79d"
+  }
+}

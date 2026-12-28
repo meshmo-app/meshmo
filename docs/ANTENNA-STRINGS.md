@@ -69,9 +69,9 @@ states the mockup does not draw (pairing in progress, errors, confirmation, QR p
 | `brand_far_room_nearby` | Antenne %1$s | Antenna %1$s | Home row and room header, a nearby antenna in use | added |
 | `brand_far_room_distance_direct` | tout près | close by | Inside `brand_far_room_nearby` and `brand_antenna_nearby_body` | added |
 | `brand_far_room_distance_away` | à %1$d téléphones de toi | %1$d phones away | Same, through other phones | mockup |
-| `brand_route_bluetooth` | Remis · Bluetooth | Delivered · Bluetooth | Conversation, under my message | mockup |
-| `brand_route_antenna` | Remis · antenne | Delivered · antenna | Conversation, under my message | mockup |
-| `brand_route_antenna_pending` | En route par antenne… | On its way by antenna… | Conversation, under my message | mockup |
+| `brand_route_bluetooth` | par Bluetooth | by Bluetooth | Conversation, read aloud for the icon beside the time of my message | added |
+| `brand_route_antenna` | par antenne | by antenna | Conversation, read aloud for the icon beside the time of my message | added |
+| `brand_route_antenna_pending` | en route par antenne | on its way by antenna | Conversation, read aloud for the icon beside the time of my message | added |
 | `brand_dm_status_antenna` | Chiffré de bout en bout · par antenne | End-to-end encrypted · by antenna | Conversation, header subtitle | mockup |
 
 ## Public room

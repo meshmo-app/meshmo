@@ -147,18 +147,16 @@ struct BrandRequestsSheet: View {
         }
     }
 
-    /// Their words as in a conversation: plain paper, the time after the last one.
+    /// Their words as in a conversation: plain paper, the time on the last line.
     private func bubble(_ message: BrandRequest.Message) -> some View {
         BrandMessageBubble(isSelf: false) {
-            (Text(verbatim: message.text)
+            Text(verbatim: message.text)
                 .font(.brand(size: 15))
                 .foregroundColor(BrandColor.text)
-             + Text(verbatim: "  " + message.date.formatted(date: .omitted, time: .shortened))
-                .font(.brand(size: 11))
-                .foregroundColor(BrandColor.faint))
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+                .brandMessageFooter(BrandMessageFooter(timestamp: message.date, isMine: false))
         }
     }
 

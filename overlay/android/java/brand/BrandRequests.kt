@@ -54,11 +54,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -279,7 +276,7 @@ private fun RequestChoice(label: String, color: Color, enabled: Boolean, modifie
     }
 }
 
-/** Their words as in a conversation: plain paper, the time after the last one. */
+/** Their words as in a conversation: plain paper, the time on its own line, on the right. */
 @Composable
 private fun RequestBubble(message: MeshmoRequest.Message) {
     val colors = brandBubbleColors(isSelf = false, MaterialTheme.colorScheme)
@@ -293,16 +290,16 @@ private fun RequestBubble(message: MeshmoRequest.Message) {
                 .background(colors.fill, shape)
                 .padding(horizontal = ChatVisualTokens.BubblePaddingHorizontal, vertical = ChatVisualTokens.BubblePaddingVertical),
         ) {
-            SelectionContainer {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SelectionContainer {
+                    Text(text = message.text, style = MessageBodyTextStyle, color = colors.text)
+                }
                 Text(
-                    text = buildAnnotatedString {
-                        append(message.text)
-                        withStyle(SpanStyle(color = colors.meta, fontSize = ChatVisualTokens.SystemTimeFontSize)) {
-                            append("  ${shortTime(message.timeMs)}")
-                        }
-                    },
-                    style = MessageBodyTextStyle,
-                    color = colors.text,
+                    text = shortTime(message.timeMs),
+                    color = colors.meta,
+                    fontSize = ChatVisualTokens.SystemTimeFontSize,
+                    maxLines = 1,
+                    modifier = Modifier.align(Alignment.End),
                 )
             }
         }
