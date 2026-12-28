@@ -38,7 +38,7 @@ Le site et l'adresse e-mail doivent être en ligne avant l'envoi : Apple et Goog
 > « Autour de moi » réunit les personnes à portée de Bluetooth. Par Internet, les salons du quartier, de la ville ou de la région permettent de parler aux gens de la zone sans montrer où tu es exactement.
 >
 > PLUS LOIN AVEC UNE ANTENNE
-> Relie une petite antenne radio à ton téléphone, en Bluetooth : tes messages portent alors à plusieurs kilomètres, toujours sans Internet. Les messages privés passent par l'antenne quand la personne n'est plus à portée de Bluetooth, et le salon « Plus loin » réunit toutes les antennes Meshmo à portée. L'antenne est un boîtier vendu à part, Meshmo fonctionne très bien sans.
+> Relie une petite antenne radio à ton téléphone, en Bluetooth, et tes messages peuvent aller bien plus loin, toujours sans Internet. Les messages privés passent par l'antenne quand la personne n'est plus à portée de Bluetooth, et le salon « Plus loin » réunit les antennes Meshmo à portée. Si chacun a près de soi une passerelle du réseau Reticulum reliée à Internet, un message privé peut même arriver à l'autre bout du monde. L'antenne est un boîtier vendu à part, Meshmo fonctionne très bien sans.
 >
 > TOUT EFFACER EN UN GESTE
 > Trois appuis rapides sur le logo effacent tout de suite les messages, les clés et ton identité.
@@ -70,7 +70,7 @@ Le site et l'adresse e-mail doivent être en ligne avant l'envoi : Apple et Goog
 > "Around me" gathers the people within Bluetooth range. Over the Internet, neighborhood, city and region rooms let you talk with people in the area without showing exactly where you are.
 >
 > FURTHER WITH AN ANTENNA
-> Link a small radio antenna to your phone over Bluetooth and your messages reach several kilometres, still without the Internet. Private messages go through the antenna when the other person is out of Bluetooth range, and the "Farther away" room gathers every Meshmo antenna in range. The antenna is a small device sold separately; Meshmo works fine without one.
+> Link a small radio antenna to your phone over Bluetooth and your messages can travel much further, still without the Internet. Private messages go through the antenna when the other person is out of Bluetooth range, and the "Farther away" room gathers the Meshmo antennas in range. If you each have an Internet-connected gateway of the Reticulum network nearby, a private message can even reach the other side of the world. The antenna is a small device sold separately; Meshmo works fine without one.
 >
 > ERASE EVERYTHING IN ONE GESTURE
 > Three quick taps on the logo instantly erase messages, keys and your identity.
@@ -89,7 +89,7 @@ Le site et l'adresse e-mail doivent être en ligne avant l'envoi : Apple et Goog
 | Description complète | celle de l'App Store | celle de l'App Store |
 | Catégorie | Communication | Communication |
 
-Visuel en vedette (1024 × 500, JPEG ou PNG 24 bits sans transparence) : les deux mains qui se passent le billet, sur ivoire, avec « Le réseau, c’est nous. » à gauche. Maquettes à valider dans le dossier local `meshmo-maquettes/visuel-google-play/` (hors dépôt).
+Visuel en vedette (1024 × 500, JPEG ou PNG 24 bits sans transparence) : les deux mains blanches qui se passent le billet, sur fond vert et sans cadre, avec « Le réseau, c’est nous. » à gauche. Validé le 2026-12-28 : `foret-fr.jpg` et `foret-en.jpg`, dans le dossier local `meshmo-maquettes/visuel-google-play/` (hors dépôt).
 
 ## Confidentialité, App Store (étiquette « App Privacy »)
 
@@ -115,16 +115,12 @@ Réponses proposées, à confirmer par Marius avant l'envoi :
 |---|---|---|
 | Collecte | Oui, facultative, pour le fonctionnement de l'app | Les salons par Internet envoient des données à des relais Nostr publics |
 | Types de données | Position approximative, position précise (Android 11 et moins), nom, identifiant (clé publique), messages dans l'app | Code de zone, nom et messages des salons par Internet. La position part au service qui donne le nom du lieu (Google, ou OpenStreetMap sans les services Google), seulement si la personne active la position |
-| Photos, messages vocaux, fichiers | À vérifier | Voir s'ils peuvent partir par Internet hors des messages chiffrés de bout en bout |
+| Photos, messages vocaux, fichiers | Oui, facultatif | Ils ne partent que par Bluetooth, jamais par Internet. En privé, ils sont chiffrés de bout en bout, donc pas à déclarer. Dans « Autour de moi », ils sortent du téléphone en clair, donc à déclarer selon la définition de Google |
 | Partage | Non | L'utilisateur publie lui-même dans un salon qu'il sait public |
 | Tout est chiffré en transit | Non | Les salons « Autour de moi » et « Plus loin » sont diffusés en clair. Google n'accepte « oui » que si cela vaut pour toutes les données |
 | Suppression sur demande | Non | « Tout effacer » vide le téléphone, pas les messages publics déjà reçus par les relais ou par d'autres téléphones |
 
-La page Confidentialité du site doit dire la même chose. Elle est à corriger avant l'envoi :
-
-- elle affirme que la position exacte n'est jamais envoyée, ce qui est faux pour la recherche du nom du lieu ;
-- elle affirme que Meshmo marche en Bluetooth sans l'autorisation de position, ce qui n'est vrai qu'à partir d'Android 12 ;
-- elle ne parle pas des messages envoyés par antenne.
+La page Confidentialité du site doit dire la même chose. Elle a été corrigée le 2026-12-28 en français et en anglais (position, antennes, signalement), mais elle n'est pas encore en ligne.
 
 ## Questionnaire d'âge
 
@@ -160,7 +156,7 @@ Vérifiées le 2026-12-25 : [contenus des utilisateurs](https://support.google.
 
 « Lire les conditions » ouvre le site : la page des conditions doit être en ligne avant l'envoi à Google.
 
-Sur iPhone, cette page et « Signaler » restent à faire.
+L'iPhone a la même page et le même « Signaler ».
 
 ## Notes pour les testeurs d'Apple (App Review Information, en anglais)
 
@@ -170,7 +166,7 @@ Sur iPhone, cette page et « Signaler » restent à faire.
 >
 > A short video showing two phones exchanging messages without Internet is linked here: [lien de la vidéo].
 >
-> Optional antenna: Meshmo can pair over Bluetooth with an optional LoRa radio (an RNode device such as a Heltec LoRa32 V4, sold separately) to reach several kilometres. This uses the open Reticulum network: private messages go end-to-end encrypted through the antenna, and the "Farther away" room is public. Every feature works without the antenna; the antenna screens can be opened from Settings > Network > Antenna. The demo video shows two phones exchanging messages through antennas with Bluetooth out of range.
+> Optional antenna: Meshmo can pair over Bluetooth with an optional LoRa radio (an RNode device such as a Heltec LoRa32 V4, sold separately) to reach people beyond Bluetooth range. This uses the open Reticulum network: private messages go end-to-end encrypted through the antenna, and the "Farther away" room is public. Third-party Reticulum gateways, where they exist, can carry private messages further over the Internet; Meshmo does not run any. Every feature works without the antenna; the antenna screens can be opened from Settings > Network > Antenna. The demo video shows two phones exchanging messages through antennas with Bluetooth out of range.
 >
 > Encryption: private messages use the Noise protocol over Bluetooth and Reticulum/LXMF over the antenna (end-to-end in both cases). The app is a client of the open bitchat network (public domain).
 >
@@ -209,7 +205,7 @@ Mettre la vidéo en ligne en « non répertoriée » (YouTube ou lien privé) et
 5. Une conversation privée avec Karim, l’icône d’antenne et 2 coches sous un message.
 6. Le salon « Plus loin », par antenne.
 
-Les images actuelles datent du 2026-12-14. L'app a changé depuis (accueil sans carte d'état, en-têtes en papier déchiré, bouton de scan, écran Antenne) : les refaire avec la version envoyée au test.
+Les images des 2 stores ont été refaites le 2026-12-28 (version `0ef4586`), iPhone sur simulateur, Android sur un Samsung SM-A155F.
 
 Images finales (phrase sur fond forêt, capture dessous) : dossier local `meshmo-store/final/{ios,android}/{fr,en}/` (hors dépôt), produites par `meshmo-store/tools/compose.py` à partir des captures brutes de `meshmo-store/captures/`.
 
@@ -217,7 +213,7 @@ Sur iPhone, une capture de l'iPhone 17 Pro Max a directement la bonne taille. Le
 
 ### Mode démo Android (captures)
 
-Les captures Android se font avec un mode démo qui n'existe que dans les builds debug : des conversations fictives (Léa, Karim, Sami, Inès) en mémoire, en français ou en anglais selon la langue du téléphone. Il tourne dans un processus à part, où l'app ne démarre ni Bluetooth, ni Nostr, ni Tor, ni antenne, et où tout envoi est ignoré. Rien n'est écrit dans la base des messages.
+Les captures Android se font avec un mode démo qui n'existe que dans les builds debug : des conversations fictives (Léa, Karim, Sami, Inès) en mémoire, en français ou en anglais selon la langue du téléphone ou l'option `--es locale fr-FR` (ou `en-US`), qui ne change que la démo. Les vraies conversations du téléphone restent dans la base et n'apparaissent pas. Il tourne dans un processus à part, où l'app ne démarre ni Bluetooth, ni Nostr, ni Tor, ni antenne, et où tout envoi est ignoré. Rien n'est écrit dans la base des messages.
 
 Sur un émulateur neuf (Pixel 6, 1080 × 2400), mode avion activé :
 
@@ -229,9 +225,9 @@ adb shell "setprop persist.sys.locale fr-FR; setprop ctl.restart zygote"   # ou 
 adb shell am start -n app.meshmo/com.bitchat.android.brand.demo.BrandDemoActivity
 ```
 
-Les 6 écrans s'ouvrent ensuite par la navigation normale : accueil, conversation avec Léa, « Autour de moi », Antenne (ligne « Antenne reliée » de l'accueil), conversation avec Karim, « Plus loin ». Pour changer de langue : nouvelle langue du téléphone, puis relancer la démo. La langue propre à l'app (`cmd locale set-app-locales`) ne suffit pas : les textes de l'interface restent dans la langue du téléphone. Pour sortir du mode démo : `adb shell am force-stop app.meshmo`, puis `adb shell pm clear app.meshmo` pour effacer l'identité créée au premier lancement.
+Les 6 écrans s'ouvrent ensuite par la navigation normale : accueil, conversation avec Léa, « Autour de moi », Antenne (dans les Réglages), conversation avec Karim, « Plus loin ». Pour changer de langue : arrêter le processus `app.meshmo:demo`, puis relancer avec l'autre option. La langue propre à l'app (`cmd locale set-app-locales`) ne suffit pas : les textes de l'interface restent dans la langue du téléphone. Pour sortir du mode démo : `adb shell am force-stop app.meshmo`, puis, sur un émulateur seulement, `adb shell pm clear app.meshmo` pour effacer l'identité créée au premier lancement. Jamais sur un vrai téléphone : cette commande efface tous les messages.
 
-Barre d'état propre (12:00, batterie pleine) :
+Barre d'état propre (12:00, batterie pleine). Un Samsung n'en applique qu'une partie, `compose.py` redessine donc la barre sur les images Android :
 
 ```sh
 adb shell settings put global sysui_demo_allowed 1
