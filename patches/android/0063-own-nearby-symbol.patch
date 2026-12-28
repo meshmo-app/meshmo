@@ -1,0 +1,36 @@
+diff --git a/app/src/main/java/com/bitchat/android/onboarding/BluetoothCheckScreen.kt b/app/src/main/java/com/bitchat/android/onboarding/BluetoothCheckScreen.kt
+--- a/app/src/main/java/com/bitchat/android/onboarding/BluetoothCheckScreen.kt
++++ b/app/src/main/java/com/bitchat/android/onboarding/BluetoothCheckScreen.kt
+@@ -72,9 +72,9 @@
+         verticalArrangement = Arrangement.spacedBy(24.dp),
+         horizontalAlignment = Alignment.CenterHorizontally
+     ) {
+-        // Bluetooth icon - using Bluetooth outlined icon in app's green color
++        // Meshmo: its own symbol (brand/BrandAntennaDrawing.kt), not the Bluetooth logo.
+         Icon(
+-            imageVector = Icons.Outlined.Bluetooth,
++            imageVector = com.bitchat.android.brand.BrandPhonesIcon,
+             contentDescription = stringResource(R.string.cd_bluetooth),
+             modifier = Modifier.size(64.dp),
+             tint = colorScheme.primary
+diff --git a/app/src/main/java/com/bitchat/android/onboarding/PermissionExplanationScreen.kt b/app/src/main/java/com/bitchat/android/onboarding/PermissionExplanationScreen.kt
+--- a/app/src/main/java/com/bitchat/android/onboarding/PermissionExplanationScreen.kt
++++ b/app/src/main/java/com/bitchat/android/onboarding/PermissionExplanationScreen.kt
+@@ -1,7 +1,6 @@
+ package com.bitchat.android.onboarding
+ 
+ import androidx.compose.material.icons.Icons
+-import androidx.compose.material.icons.filled.Bluetooth
+ import androidx.compose.material.icons.filled.LocationOn
+ import androidx.compose.material.icons.filled.Notifications
+ import androidx.compose.material.icons.filled.Power
+@@ -207,7 +206,8 @@
+ 
+ private fun getPermissionIcon(permissionType: PermissionType): ImageVector {
+     return when (permissionType) {
+-        PermissionType.NEARBY_DEVICES -> Icons.Filled.Bluetooth
++        // Meshmo: its own symbol, not the Bluetooth logo.
++        PermissionType.NEARBY_DEVICES -> com.bitchat.android.brand.BrandPhonesIcon
+         PermissionType.PRECISE_LOCATION -> Icons.Filled.LocationOn
+         PermissionType.BACKGROUND_LOCATION -> Icons.Filled.LocationOn
+         PermissionType.MICROPHONE -> Icons.Filled.Mic

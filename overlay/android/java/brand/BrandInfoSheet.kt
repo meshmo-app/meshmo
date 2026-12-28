@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PushPin
@@ -169,7 +168,7 @@ fun BrandInfosSheet(onDismiss: () -> Unit) {
 
                 // Only the symbols Meshmo's own screens show.
                 val symbols = listOf(
-                    Icons.Filled.Bluetooth to R.string.brand_info_symbol_mesh,
+                    BrandPhonesIcon to R.string.brand_info_symbol_mesh,
                     Icons.Outlined.Public to R.string.brand_info_symbol_internet,
                     Icons.Filled.Lock to R.string.brand_info_symbol_encrypted,
                     Icons.Filled.Star to R.string.brand_info_symbol_favorite,

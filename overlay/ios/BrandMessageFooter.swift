@@ -109,27 +109,13 @@ private struct BrandRouteIcon: View {
         Group {
             switch route {
             case .deliveredBluetooth:
-                BrandBluetoothRune()
-                    .stroke(style: StrokeStyle(lineWidth: size * 0.12, lineCap: .round, lineJoin: .round))
-                    .frame(width: size * 0.56, height: size)
+                BrandPhonesIcon(size: size * 1.25)
             case .deliveredAntenna, .antennaPending:
                 Image(systemName: "antenna.radiowaves.left.and.right")
                     .font(.system(size: size, weight: .semibold))
             }
         }
         .foregroundColor(BrandColor.text.opacity(BrandColor.bubbleTimeOpacity))
-    }
-}
-
-/// The Bluetooth sign, which SF Symbols does not have.
-private struct BrandBluetoothRune: Shape {
-    func path(in rect: CGRect) -> Path {
-        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * y)
-        }
-        var path = Path()
-        path.addLines([point(0, 0.27), point(1, 0.73), point(0.5, 1), point(0.5, 0), point(1, 0.27), point(0, 0.73)])
-        return path
     }
 }
 
