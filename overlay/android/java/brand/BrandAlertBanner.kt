@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,7 +62,7 @@ internal fun BluetoothOffBanner() {
             }
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        Icon(Icons.Filled.BluetoothDisabled, contentDescription = null, tint = SettingsDanger, modifier = Modifier.size(22.dp))
+        Icon(BrandPhonesOffIcon, contentDescription = null, tint = SettingsDanger, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.brand_alert_bluetooth_off), color = SettingsDanger, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.brand_alert_unreachable), color = SettingsDanger, fontSize = 13.sp)

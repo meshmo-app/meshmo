@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.outlined.Public
@@ -67,7 +66,7 @@ fun BrandRoomHeader(
     val geohash = (location as? ChannelID.Location)?.channel?.geohash
 
     BrandHeaderRow(height = height, onBack = onBack, backLabel = stringResource(R.string.brand_header_back_home), actions = actions) {
-        if (geohash == null) BrandRoomDisc(BrandRoomPaper.FOREST, Icons.Filled.Bluetooth, size = 38.dp)
+        if (geohash == null) BrandRoomDisc(BrandRoomPaper.FOREST, BrandPhonesIcon, size = 38.dp)
         else BrandRoomDisc(BrandRoomPaper.APRICOT, Icons.Outlined.Public, size = 38.dp)
         TitleBlock(
             title = geohash?.let { "#$it" } ?: stringResource(R.string.brand_room_title),

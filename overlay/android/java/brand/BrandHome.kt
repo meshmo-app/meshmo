@@ -35,7 +35,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PushPin
@@ -565,7 +564,7 @@ private fun PublicRoom(
                 .semantics { heading() },
         )
         RoomRow(
-            icon = Icons.Filled.Bluetooth,
+            icon = BrandPhonesIcon,
             paper = BrandRoomPaper.FOREST,
             title = stringResource(R.string.brand_room_title),
             last = meshMessages.lastOrNull { it.sender != UPSTREAM_SYSTEM_SENDER },

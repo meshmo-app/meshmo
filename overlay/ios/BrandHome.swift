@@ -487,7 +487,7 @@ struct BrandHomeView: View {
                 .padding(.bottom, 8)
                 .accessibilityAddTraits(.isHeader)
             publicRoomRow(
-                icon: BrandRoomDisc(paper: .forest, systemName: "dot.radiowaves.left.and.right"),
+                icon: BrandRoomDisc(paper: .forest, systemName: nil),
                 title: String(localized: "brand.room.title", table: "Brand"),
                 channel: .mesh,
                 network: String.brandFormat("brand.rooms.bluetooth", peerListModel.reachableMeshPeerCount),

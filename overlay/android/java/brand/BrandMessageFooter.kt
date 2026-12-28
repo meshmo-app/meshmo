@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -104,7 +103,7 @@ fun BrandDeliveryMarks(message: BitchatMessage, strong: Color, quiet: Color) {
         modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
     ) {
         route?.let {
-            val icon = if (it == MeshmoRouteLabel.DELIVERED_BLUETOOTH) Icons.Filled.Bluetooth else brandAntennaIcon()
+            val icon = if (it == MeshmoRouteLabel.DELIVERED_BLUETOOTH) BrandPhonesIcon else brandAntennaIcon()
             Icon(icon, contentDescription = null, tint = quiet, modifier = Modifier.size(size * 1.2f))
         }
         when (val mark = BrandDeliveryMark.of(status)) {

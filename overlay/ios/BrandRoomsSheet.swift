@@ -163,7 +163,7 @@ struct BrandRoomsSheet: View {
             pick()
         } label: {
             HStack(spacing: 12) {
-                BrandRoomDisc(paper: .forest, systemName: "dot.radiowaves.left.and.right", size: 40)
+                BrandRoomDisc(paper: .forest, systemName: nil, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("brand.room.title", tableName: "Brand")
                         .font(.brand(size: 16, weight: .bold))
