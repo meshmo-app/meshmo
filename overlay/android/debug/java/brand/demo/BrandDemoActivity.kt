@@ -1,5 +1,6 @@
 package com.bitchat.android.brand.demo
 
+import android.content.res.Configuration as AndroidConfiguration
 import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -20,6 +21,7 @@ import com.bitchat.android.ui.ChatScreen
 import com.bitchat.android.ui.ChatViewModel
 import com.bitchat.android.ui.OrientationAwareActivity
 import com.bitchat.android.ui.theme.BitchatTheme
+import java.util.Locale
 
 /**
  * Debug builds only: the app's screens filled with the fictional content of
@@ -30,6 +32,7 @@ import com.bitchat.android.ui.theme.BitchatTheme
  *
  * adb shell am start -n app.meshmo/com.bitchat.android.brand.demo.BrandDemoActivity
  * With `--ez requests true`, two people outside the contacts have written by antenna.
+ * With `--es locale fr-FR`, the demo process alone uses that language; the phone keeps its own.
  */
 class BrandDemoActivity : OrientationAwareActivity() {
     private val script by lazy { BrandDemoScript.build(resources.configuration.locales[0].language) }
@@ -48,6 +51,7 @@ class BrandDemoActivity : OrientationAwareActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (BrandDemo.active) intent.getStringExtra("locale")?.let(::useLocale)
         super.onCreate(savedInstanceState)
         if (!BrandDemo.active) {
             // Only the demo process may show demo state.
@@ -83,6 +87,17 @@ class BrandDemoActivity : OrientationAwareActivity() {
                     ChatScreen(viewModel = chatViewModel)
                 }
             }
+        }
+    }
+
+    /** Texts come from the activity and, through BrandText, from the application: both change. */
+    @Suppress("DEPRECATION")
+    private fun useLocale(tag: String) {
+        val locale = Locale.forLanguageTag(tag)
+        Locale.setDefault(locale)
+        listOf(resources, applicationContext.resources).forEach { target ->
+            val configuration = AndroidConfiguration(target.configuration).apply { setLocale(locale) }
+            target.updateConfiguration(configuration, target.displayMetrics)
         }
     }
 }
