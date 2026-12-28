@@ -734,7 +734,7 @@ struct BrandDeliveryRoute: View {
             }
             // Drawn inside my own bubble: its text color reads on it, rust, apricot or grey do not.
             .foregroundColor(BrandColor.text.opacity(0.85))
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            // No flexible width here: it would stretch the bubble of a one-letter message.
             .padding(.top, 2)
         }
     }

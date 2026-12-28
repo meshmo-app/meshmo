@@ -15,7 +15,17 @@ diff --git a/bitchat/Views/Components/TextMessageView.swift b/bitchat/Views/Comp
 index b8c32db..9938dad 100644
 --- a/bitchat/Views/Components/TextMessageView.swift
 +++ b/bitchat/Views/Components/TextMessageView.swift
-@@ -107,6 +107,8 @@ struct TextMessageView: View {
+@@ -40,7 +40,8 @@ struct TextMessageView: View {
+     }
+ 
+     private var rowContent: some View {
+-        VStack(alignment: .leading, spacing: 0) {
++        // Meshmo: under my private messages the delivery line sits on the right of the bubble.
++        VStack(alignment: message.isPrivate && conversationUIModel.isSentByCurrentUser(message) ? .trailing : .leading, spacing: 0) {
+             // Heavy token scans run once per message, not once per render
+             let scan = message.contentScan
+             // Baseline alignment keeps the lock and delivery glyphs on the
+@@ -107,6 +108,8 @@ struct TextMessageView: View {
                          .fixedSize(horizontal: false, vertical: true)
                          .padding(.top, 2)
                  }
