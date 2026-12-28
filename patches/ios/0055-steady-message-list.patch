@@ -1,0 +1,29 @@
+diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetViews.swift
+--- a/bitchat/Views/ContentSheetViews.swift
++++ b/bitchat/Views/ContentSheetViews.swift
+@@ -569,7 +569,9 @@
+             // whole sheet it preempted the composer's press-and-hold mic
+             // gesture (a high-priority ancestor drag cancels child gestures
+             // within milliseconds — same starvation as the image-reveal bug).
+-            .highPriorityGesture(swipeToLeaveGesture)
++            // Meshmo: simultaneous. A high-priority drag wins over quick vertical swipes too,
++            // and the list then stays still.
++            .simultaneousGesture(swipeToLeaveGesture)
+ 
+             if !theme.usesGlassChrome {
+                 Divider()
+diff --git a/bitchat/Views/MessageListView.swift b/bitchat/Views/MessageListView.swift
+--- a/bitchat/Views/MessageListView.swift
++++ b/bitchat/Views/MessageListView.swift
+@@ -255,6 +255,11 @@
+                     jumpToLatestPill(proxy: proxy)
+                 }
+             }
++            // Meshmo: the keyboard or a taller composer shortens the list from below. At the
++            // bottom, the newest message stays in view (Brand/BrandListFollow.swift).
++            .brandKeepsBottom(height: geometry.size.height, isAtBottom: isAtBottom) {
++                if let target = newestRowID(for: privatePeer) { proxy.scrollTo(target, anchor: .bottom) }
++            }
+             // Passmot: dragging the messages down closes the keyboard.
+             .scrollDismissesKeyboard(.interactively)
+             .onOpenURL(perform: handleOpenURL)

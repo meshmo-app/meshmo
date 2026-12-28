@@ -80,6 +80,10 @@ ALLOWED = {
         ANDROID_PACKAGE + 'ui/MeshDelegateHandler.kt',
         ANDROID_PACKAGE + 'nostr/NostrDirectMessageHandler.kt',
         ANDROID_TESTS + 'brand/BrandReadReceiptsTest.kt',
+        # The message list stays still while reading (0061): brand code and MessageComponents, listed below.
+        ANDROID_TESTS + 'brand/BrandListFollowTest.kt',
+        # Scrolling a private chat never closes it (0062): brand code and MeshPeerListSheet.
+        ANDROID_TESTS + 'brand/BrandPullToCloseTest.kt',
         # Replies typed in the notifications of groups and antenna messages (0048).
         ANDROID_PACKAGE + 'service/ConversationNotificationReceiver.kt',
         ANDROID_TESTS + 'brand/BrandNotificationsTest.kt',

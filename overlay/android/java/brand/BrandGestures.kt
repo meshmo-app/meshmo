@@ -6,7 +6,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -17,13 +20,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.bitchat.android.ui.theme.BitchatMotion
 import kotlinx.coroutines.CoroutineScope
@@ -171,4 +179,39 @@ fun Modifier.brandSlideAwayDrag(slide: BrandSlideAway): Modifier = composed {
             }
         }
     }
+}
+
+/**
+ * Around the messages and the composer of a private chat: reading never closes it. The sheet takes
+ * whatever drag or momentum the list has no use for, so scrolling past the oldest message used to
+ * drop the conversation. A pull down closes it only when it starts in the upper half and the list
+ * has not moved since the finger landed. The header, outside of this, still pulls the sheet.
+ */
+fun Modifier.brandPullToClose(): Modifier = composed {
+    val pull = remember { BrandPull() }
+    pointerInput(pull) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            pull.begin(inUpperHalf = down.position.y < size.height / 2)
+        }
+    }
+        .nestedScroll(pull)
+        // The composer does not scroll: without this, a drag on it reaches the sheet.
+        .draggable(rememberDraggableState { }, Orientation.Vertical)
+}
+
+private class BrandPull : NestedScrollConnection {
+    private var closes = false
+
+    fun begin(inUpperHalf: Boolean) {
+        closes = inUpperHalf
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (consumed.y != 0f) closes = false
+        return if (closes) Offset.Zero else available
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        if (closes) Velocity.Zero else available
 }

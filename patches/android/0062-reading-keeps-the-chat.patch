@@ -1,0 +1,22 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -1,6 +1,7 @@
+ package com.bitchat.android.ui
+ 
+ import com.bitchat.android.brand.brandSlideAway
++import com.bitchat.android.brand.brandPullToClose
+ import com.bitchat.android.brand.brandSlideAwayDrag
+ 
+ import androidx.compose.material.icons.Icons
+@@ -1852,8 +1853,9 @@
+         ) {
+             androidx.activity.compose.BackHandler { slide.slideOut() }
+             Box(modifier = Modifier.fillMaxSize().brandSlideAwayDrag(slide)) {
++                // Meshmo: scrolling past the oldest message does not close the chat (brand/BrandGestures.kt).
+                 Column(
+-                    modifier = Modifier.fillMaxSize()
++                    modifier = Modifier.fillMaxSize().brandPullToClose()
+                 ) {
+                     // Passmot: the header hangs its torn paper edge under the band, which takes the
+                     // divider's place (brand/BrandHeaders.kt).
