@@ -1,6 +1,5 @@
 package com.bitchat.android.brand
 
-import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -167,9 +166,7 @@ fun BrandRoomsSheet(
     val turnOnLocation = {
         locationManager.enableLocationServices()
         if (locationManager.syncPermissionState() != LocationChannelManager.PermissionState.AUTHORIZED) {
-            permissionLauncher.launch(
-                arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
-            )
+            permissionLauncher.launch(BrandPermissions.forRooms())
         }
     }
 
@@ -348,7 +345,7 @@ fun BrandRoomsSheet(
 
             SectionLabel(stringResource(R.string.brand_rooms_sheet_more_section))
             // Opened from home, there is no notes screen to hand over to.
-            if (onLocationNotesClick != null) {
+            if (onLocationNotesClick != null && BrandPermissions.canUsePlaceNotes()) {
                 LinkRow(
                     title = stringResource(R.string.brand_rooms_sheet_notes),
                     subtitle = stringResource(R.string.brand_rooms_sheet_notes_hint),

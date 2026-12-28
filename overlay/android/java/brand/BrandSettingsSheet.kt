@@ -1,6 +1,5 @@
 package com.bitchat.android.brand
 
-import android.Manifest
 import android.content.ClipData
 import android.content.Intent
 import android.widget.Toast
@@ -101,7 +100,6 @@ import com.bitchat.android.ui.ChatViewModel
 import com.bitchat.android.ui.LanguagePreferenceManager
 import com.bitchat.android.ui.theme.ThemePreference
 import com.bitchat.android.ui.theme.ThemePreferenceManager
-import java.util.Locale
 
 // The colors and building blocks marked internal are shared with the antenna screens.
 // The colors of the chosen set, under the names the settings screens use.
@@ -339,7 +337,7 @@ private fun LocationSetting(dark: Boolean) {
                 BrandLocationChoice.set(context, declined = false)
                 locationManager.enableLocationServices()
                 if (locationManager.syncPermissionState() != LocationChannelManager.PermissionState.AUTHORIZED) {
-                    permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                    permission.launch(BrandPermissions.forRooms())
                 }
             } else {
                 locationManager.disableLocationServices()
@@ -453,12 +451,14 @@ private fun ShareAppSection() {
 
     if (shareable == null) return
     SettingsSection(stringResource(R.string.brand_settings_passmot)) {
-        SettingsLink(
-            title = stringResource(R.string.brand_settings_share_wifi),
-            hint = stringResource(R.string.brand_settings_share_wifi_hint),
-            onClick = { apkViewModel.onEvent(ApkUiEvent.HotspotShareClicked) },
-        )
-        SettingsDivider()
+        if (BrandPermissions.canShareOverWifi()) {
+            SettingsLink(
+                title = stringResource(R.string.brand_settings_share_wifi),
+                hint = stringResource(R.string.brand_settings_share_wifi_hint),
+                onClick = { apkViewModel.onEvent(ApkUiEvent.HotspotShareClicked) },
+            )
+            SettingsDivider()
+        }
         SettingsLink(
             title = stringResource(R.string.brand_settings_share_other),
             hint = stringResource(R.string.brand_settings_share_other_hint),
@@ -711,25 +711,23 @@ internal fun SettingsToggle(
 @Composable
 private fun HelpSection() {
     val uriHandler = LocalUriHandler.current
-    val french = Locale.getDefault().language == "fr"
-    val site = "https://meshmo.app"
     SettingsSection(stringResource(R.string.brand_settings_help_section)) {
         SettingsLink(
             title = stringResource(R.string.brand_settings_help),
             hint = stringResource(R.string.brand_settings_help_hint),
-            onClick = { runCatching { uriHandler.openUri(site + if (french) "/aide/" else "/en/help/") } },
+            onClick = { runCatching { uriHandler.openUri(BrandSite.help) } },
         )
         SettingsDivider()
         SettingsLink(
             title = stringResource(R.string.brand_settings_contact),
             hint = stringResource(R.string.brand_settings_contact_hint),
-            onClick = { runCatching { uriHandler.openUri("mailto:contact@meshmo.app") } },
+            onClick = { runCatching { uriHandler.openUri("mailto:${BrandReportRules.ADDRESS}") } },
         )
         SettingsDivider()
         SettingsLink(
             title = stringResource(R.string.brand_settings_terms),
             hint = stringResource(R.string.brand_settings_terms_hint),
-            onClick = { runCatching { uriHandler.openUri(site + if (french) "/conditions/" else "/en/terms/") } },
+            onClick = { runCatching { uriHandler.openUri(BrandSite.terms) } },
         )
     }
 }

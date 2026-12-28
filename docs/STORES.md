@@ -89,7 +89,7 @@ Le site et l'adresse e-mail doivent être en ligne avant l'envoi : Apple et Goog
 | Description complète | celle de l'App Store | celle de l'App Store |
 | Catégorie | Communication | Communication |
 
-Visuel en vedette (1024 × 500) : les deux mains qui se passent le billet, sur ivoire, avec « Le réseau, c’est nous. » à gauche. À produire à partir de `public/og.png` du site.
+Visuel en vedette (1024 × 500, JPEG ou PNG 24 bits sans transparence) : les deux mains qui se passent le billet, sur ivoire, avec « Le réseau, c’est nous. » à gauche. Maquettes à valider dans le dossier local `meshmo-maquettes/visuel-google-play/` (hors dépôt).
 
 ## Confidentialité, App Store (étiquette « App Privacy »)
 
@@ -101,15 +101,30 @@ Point à confirmer avant l'envoi : les messages des salons par Internet partent 
 
 Antennes : les messages partent par radio vers les autres antennes, jamais vers un serveur Meshmo. Un message du salon « Plus loin » est diffusé en clair (salon public) et signé par la clé de son auteur ; un message privé par antenne est chiffré de bout en bout. Rien n'est accessible au développeur : la réponse « Données non collectées » ne change pas.
 
-## Sécurité des données, Google Play (« Data safety »)
+## Sécurité des données, Google Play (« Data safety »)
 
-| Question | Réponse |
-|---|---|
-| L'app collecte-t-elle ou partage-t-elle des données ? | Non |
-| Les données sont-elles chiffrées en transit ? | Oui |
-| L'utilisateur peut-il demander la suppression ? | Oui, « Tout effacer » dans l'app |
+Formulaire obligatoire dès le test fermé, pas pour le test interne ([règle](https://support.google.com/googleplay/android-developer/answer/10787469)). La réponse « aucune collecte » prévue jusqu'ici ne tient pas avec les définitions de Google, relues le 2026-12-25 :
 
-Même nuance que pour Apple : un message de salon ou une photo envoyée par l'utilisateur est un partage qu'il déclenche lui-même, que Google ne compte pas comme « partage de données ».
+- « Collecter » veut dire faire sortir une donnée du téléphone, même vers un serveur qui n'est pas à nous.
+- L'exception « action déclenchée par l'utilisateur » n'est écrite que pour le « partage ».
+- Un contenu chiffré de bout en bout, lisible seulement par les 2 personnes qui s'écrivent, n'est pas à déclarer.
+
+Réponses proposées, à confirmer par Marius avant l'envoi :
+
+| Question | Réponse | Pourquoi |
+|---|---|---|
+| Collecte | Oui, facultative, pour le fonctionnement de l'app | Les salons par Internet envoient des données à des relais Nostr publics |
+| Types de données | Position approximative, position précise (Android 11 et moins), nom, identifiant (clé publique), messages dans l'app | Code de zone, nom et messages des salons par Internet. La position part au service qui donne le nom du lieu (Google, ou OpenStreetMap sans les services Google), seulement si la personne active la position |
+| Photos, messages vocaux, fichiers | À vérifier | Voir s'ils peuvent partir par Internet hors des messages chiffrés de bout en bout |
+| Partage | Non | L'utilisateur publie lui-même dans un salon qu'il sait public |
+| Tout est chiffré en transit | Non | Les salons « Autour de moi » et « Plus loin » sont diffusés en clair. Google n'accepte « oui » que si cela vaut pour toutes les données |
+| Suppression sur demande | Non | « Tout effacer » vide le téléphone, pas les messages publics déjà reçus par les relais ou par d'autres téléphones |
+
+La page Confidentialité du site doit dire la même chose. Elle est à corriger avant l'envoi :
+
+- elle affirme que la position exacte n'est jamais envoyée, ce qui est faux pour la recherche du nom du lieu ;
+- elle affirme que Meshmo marche en Bluetooth sans l'autorisation de position, ce qui n'est vrai qu'à partir d'Android 12 ;
+- elle ne parle pas des messages envoyés par antenne.
 
 ## Questionnaire d'âge
 
@@ -126,11 +141,26 @@ Résultat attendu : 17+ chez Apple (messagerie ouverte), une classification déc
 
 | Exigence | Dans Meshmo |
 |---|---|
-| Bloquer une personne | Oui, liste des personnes (iPhone) et actions d'un message (Android). Par antenne, « Bloquer » sur chaque message du salon « Plus loin » et des conversations privées. Réglages, « Personnes bloquées » pour tout débloquer |
+| Bloquer une personne | Oui, liste des personnes (iPhone) et actions d'un message (Android). Par antenne, « Bloquer » sur chaque message du salon « Plus loin », dans les conversations privées et sur les demandes de message des inconnus. Réglages, « Personnes bloquées » pour tout débloquer |
 | Signaler un contenu | Réglages, « Aide et signalement », qui ouvre la page Aide du site avec l'e-mail de contact |
 | Contact visible dans l'app | Réglages, « Écrire à l'équipe » |
 | Règles d'utilisation | Réglages, « Conditions d'utilisation » |
 | Filtre des contenus | Pas de filtre central possible sans serveur. Réponse : blocage local, filtre anti-spam (Android), et aucune donnée sur nos serveurs. bitchat est accepté avec le même modèle |
+
+## Règles de Google sur les contenus des utilisateurs
+
+Vérifiées le 2026-12-25 : [contenus des utilisateurs](https://support.google.com/googleplay/android-developer/answer/9876937), [sécurité des enfants](https://support.google.com/googleplay/android-developer/answer/14747720).
+
+| Exigence | Dans Meshmo | État |
+|---|---|---|
+| Accepter les conditions avant de pouvoir écrire | Page « Conditions d'utilisation » avec « Lire les conditions » et « J'ai lu et j'accepte », au premier lancement, puis une seule fois pour les personnes qui ont déjà l'app (Android) | Bon |
+| Signaler un contenu ou une personne dans l'app | Appui long sur un message, « Signaler », motif, aperçu, puis envoi depuis l'appli d'e-mail de la personne (Android). Salons, conversations privées et groupes | Bon, à confirmer par l'examen de Google : l'envoi passe par l'e-mail |
+| Bloquer une personne | Oui, partout | Bon |
+| Règles publiées contre l'exploitation sexuelle des enfants, contact nommé, signalement sans quitter l'app | Une ligne dans les conditions | Obligatoire pour les catégories Réseaux sociaux et Rencontres, et pour les messageries dont le but est l'anonymat ou la rencontre au hasard. La catégorie Communication n'est pas citée. Meshmo n'a pas de compte, donc Google peut poser la question : à préparer |
+
+« Lire les conditions » ouvre le site : la page des conditions doit être en ligne avant l'envoi à Google.
+
+Sur iPhone, cette page et « Signaler » restent à faire.
 
 ## Notes pour les testeurs d'Apple (App Review Information, en anglais)
 
@@ -168,7 +198,7 @@ Mettre la vidéo en ligne en « non répertoriée » (YouTube ou lien privé) et
 | Store | Taille | Nombre |
 |---|---|---|
 | App Store, iPhone 6,9 pouces | 1320 × 2868 | 3 à 10 |
-| Google Play, téléphone | 1080 × 1920 ou plus | 2 à 8 |
+| Google Play, téléphone | 1080 × 1920 ou plus, le grand côté au plus 2,3 fois le petit (1080 × 2400 convient) | 2 à 8 |
 
 Écrans retenus, avec un contenu fictif (prénoms fictifs) :
 
@@ -178,6 +208,8 @@ Mettre la vidéo en ligne en « non répertoriée » (YouTube ou lien privé) et
 4. L'écran Antenne reliée (batterie, réglages radio, temps d'émission, adresse longue portée).
 5. Une conversation privée avec Karim, l’icône d’antenne et 2 coches sous un message.
 6. Le salon « Plus loin », par antenne.
+
+Les images actuelles datent du 2026-12-14. L'app a changé depuis (accueil sans carte d'état, en-têtes en papier déchiré, bouton de scan, écran Antenne) : les refaire avec la version envoyée au test.
 
 Images finales (phrase sur fond forêt, capture dessous) : dossier local `meshmo-store/final/{ios,android}/{fr,en}/` (hors dépôt), produites par `meshmo-store/tools/compose.py` à partir des captures brutes de `meshmo-store/captures/`.
 
@@ -242,14 +274,48 @@ xcrun simctl io $U screenshot 1-accueil.png
 
 ## Autorisations Android à déclarer dans la Play Console
 
-Ces autorisations viennent de bitchat (on ne touche pas au manifeste réseau). Google demande une justification pour chacune, parfois avec vidéo.
+Ces autorisations viennent de bitchat. Règles relues le 2026-12-25. Les retraits sont faits par `patches/android/0058-permissions-google-play.patch`, et `scripts/verify.py` refuse leur retour.
 
-| Autorisation | Justification à donner | Risque de refus |
-|---|---|---|
-| Services en avant-plan `connectedDevice`, `dataSync`, `location` | Garder la connexion Bluetooth avec les téléphones proches pour recevoir les messages écran éteint | Moyen : déclarer chaque type, vidéo demandée |
-| `ACCESS_BACKGROUND_LOCATION` | Sur Android 10 et 11, la recherche Bluetooth en arrière-plan exige cette autorisation | Élevé : Google refuse souvent. À vérifier si bitchat l'a fait accepter, sinon envisager de la retirer pour les versions récentes d'Android |
-| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Messagerie sans serveur : sans cette exemption, le système coupe la réception | Moyen : autorisation réservée à certains usages |
-| `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` | Choisir une photo à envoyer | Moyen : Google préfère le sélecteur de photos du système |
+| Autorisation | Ce que dit Google | Dans Meshmo | Décision |
+|---|---|---|---|
+| `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` ([règle](https://support.google.com/googleplay/android-developer/answer/14115180)) | Réservées aux apps dont c'est le cœur, comme une galerie. Interdites aux autres depuis le 2025-05-28 | Jamais utilisées : la photo est choisie avec le sélecteur du système | Retirée, avec `READ_MEDIA_AUDIO`, inutilisée aussi |
+| `FOREGROUND_SERVICE_DATA_SYNC` ([règle](https://support.google.com/googleplay/android-developer/answer/13392821)) | Une déclaration et une vidéo pour chaque type | Ne sert qu'au téléchargement de l'APK, déjà désactivé | Retirée |
+| `ACCESS_BACKGROUND_LOCATION` ([règle](https://support.google.com/googleplay/android-developer/answer/9799150)) | Seulement si l'app ne marche pas sans. S'applique aussi au test fermé. Vidéo, texte affiché dans l'app et sur la fiche | L'app disait elle-même « facultatif » | Retirée |
+| `FOREGROUND_SERVICE_LOCATION` ([règle](https://support.google.com/googleplay/android-developer/answer/9888170)) | Seulement pour finir une action lancée par l'utilisateur, puis arrêt | Était actif en permanence pour la recherche Bluetooth | Retirée, `connectedDevice` reste |
+| `ACCESS_FINE_LOCATION` ([règle](https://support.google.com/googleplay/android-developer/answer/17033915)) | À partir du 2027-01-27, pour les apps qui ciblent Android 17 (c'est notre cas) : déclaration obligatoire, et bouton de position du système pour un usage ponctuel | Exigée par Android pour la recherche Bluetooth jusqu'à Android 11 | Limitée à Android 11 et moins (`maxSdkVersion="30"`) |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` ([règle](https://developer.android.com/training/monitoring-device-state/doze-standby)) | Admise pour une messagerie qui ne peut pas passer par les notifications de Google | C'est le cas : pas de serveur, Bluetooth seul | Garder |
+| `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Vidéo de la connexion à un appareil, dans l'app | Téléphones proches et antenne | Garder et filmer |
+| `ACCESS_LOCAL_NETWORK` | Déclaration à partir du 2027-08-25 | Wi-Fi entre téléphones proches | Rien à faire pour le test |
+
+Ce que ces retraits changent :
+
+- **Android 12 et plus** : le Bluetooth ne demande plus la position (`neverForLocation`), et couper la position ne bloque plus l'app. Les salons de zone utilisent la position approximative, donc les plus petites zones (rue, quartier) sont moins justes. Les notes laissées à un endroit, prévues à l'échelle d'un bâtiment, ne sont plus fiables.
+- **Android 12 et 12L** : le partage de l'app par Wi-Fi est masqué, car le système y exige la position précise. L'autre façon de partager reste.
+- **Android 10 et 11** : sans la position en arrière-plan, la recherche de nouveaux téléphones peut s'arrêter quand l'app n'est pas à l'écran.
+
+À essayer avant l'envoi, avec 2 téléphones : échange Bluetooth écran éteint, puis après un redémarrage. Risque pour les mises à jour bitchat : moyen.
+
+Partage de l'app par Wi-Fi (`HotspotActivity`) : Google interdit à une app de se mettre à jour hors du Play Store, mais ne parle pas du partage de son propre fichier. L'app ne demande pas `REQUEST_INSTALL_PACKAGES` et ne télécharge rien. Risque faible.
+
+## Test fermé Google Play
+
+Règles relues le 2026-12-25 : [test obligatoire](https://support.google.com/googleplay/android-developer/answer/14151465), [pistes de test](https://support.google.com/googleplay/android-developer/answer/9845334), [pays](https://support.google.com/googleplay/android-developer/answer/7550024), [délais](https://support.google.com/googleplay/android-developer/answer/9859751).
+
+- Obligatoire pour un compte personnel créé après le 2023-11-13. Un compte plus ancien en est dispensé.
+- 12 testeurs au moins, inscrits 14 jours de suite. Une personne qui se désinscrit repart à zéro : viser 18 personnes.
+- Le compte doit être vérifié avant tout envoi : pièce d'identité, téléphone, et un vrai Android 10 ou plus avec l'app Play Console. Le nom légal et le pays sont affichés sur Google Play.
+- Un test interne (100 personnes au plus) est possible avant, sans formulaire de sécurité des données. Il ne compte pas dans les 14 jours.
+- Examen de Google : jusqu'à 7 jours, parfois plus pour un compte récent. Après la première publication, le lien peut mettre quelques heures à marcher.
+- Le test fermé se limite à des pays. C'est le pays du compte Google qui compte, pas l'endroit où la personne se trouve.
+- Après les 14 jours, la demande d'accès à la production pose des questions sur le recrutement, l'usage, les retours reçus et les corrections faites. Réponse en 7 jours en général.
+
+Taille de page de 16 Ko ([règle](https://developer.android.com/guide/practices/page-sizes)), obligatoire pour les apps qui ciblent Android 15 et plus, avec blocage des mises à jour à partir du 2027-02-01. Contrôle du 2026-12-27, sur un APK de test :
+
+- les 136 bibliothèques natives de l'APK arm64 sont alignées sur 16 Ko, y compris celles rangées dans les archives Python. Celle de `cryptography` ne l'était pas avec Python 3.11, l'antenne utilise maintenant Python 3.13 ;
+- l'antenne n'a pas encore tourné sur un système à pages de 16 Ko ;
+- le bundle du 2026-12-14 date d'avant ce changement : en construire un nouveau avant l'envoi.
+
+Invitation et calendrier : dossier local `meshmo-store/test-google/` (hors dépôt).
 
 ## Démarches avant l'envoi
 
@@ -259,6 +325,7 @@ Ces autorisations viennent de bitchat (on ne touche pas au manifeste réseau). G
 | Statut de professionnel ou particulier (DSA) | App Store Connect et Play Console | Quelques minutes |
 | Groupe d'apps `group.app.meshmo` | developer.apple.com | Quelques minutes, débloque l'identifiant définitif |
 | Clé de signature Android et signature par Google Play | Mac, puis Play Console | Une heure |
-| Test fermé Google Play, 12 testeurs pendant 14 jours (obligatoire : le compte Play est personnel) | Play Console | 3 à 4 semaines |
+| Test fermé Google Play, 12 testeurs pendant 14 jours (compte Play personnel, voir plus haut) | Play Console | 4 à 6 semaines avec les examens de Google |
 | Bêta TestFlight (jusqu'à 10 000 testeurs par lien public) | App Store Connect | 1 à 2 jours de validation de la bêta |
-| Site en ligne, e-mail contact@meshmo.app actif | Cloudflare | Une heure |
+| Site en ligne (hors ligne le 2026-12-25) | Cloudflare | Une heure |
+| E-mail contact@meshmo.app : domaine relié à Proton Mail, réception à essayer | Proton Mail | Quelques minutes |

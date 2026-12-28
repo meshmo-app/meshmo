@@ -1,0 +1,6 @@
+{
+  "app/src/main/java/com/bitchat/android/mesh/BluetoothPermissionManager.kt": {
+    "upstream_sha256": "b2e6c7d76ce7a7d2d8c60b871dd0b5868248d4e4b1a5f0b53cb7cad609147699",
+    "patched_sha256": "35728d1023a39a01a69b8c33847a7fb08c4f8c7bf96e434a42e374be79f5283c"
+  }
+}

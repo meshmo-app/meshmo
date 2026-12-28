@@ -20,7 +20,7 @@
     "about_offline_mesh_title": "Sans Internet",
     "about_offline_mesh_desc": "Les messages passent par Bluetooth, de téléphone en téléphone, sans serveur. Chaque téléphone proche peut relayer pour aller plus loin.",
     "about_online_geohash_title": "Salons par zone (Internet)",
-    "about_online_geohash_desc": "Discute avec les personnes d’une même zone grâce à des relais Internet publics. Seule une zone approximative est partagée.",
+    "about_online_geohash_desc": "Discute avec les personnes d’une même zone grâce à des relais Internet publics. Les autres ne voient que la zone choisie.",
     "notification_active_peers_title": "Du monde à portée !",
     "mesh_service_notification_content": "Réseau actif, téléphones à portée : %1$d",
     "notification_mesh_mention_title_singular": "On t’a mentionné à proximité",
@@ -277,7 +277,7 @@
     "fingerprint_start_handshake": "établir la connexion sécurisée",
     "geohash_placeholder": "code de zone",
     "invalid_geohash": "code de zone invalide",
-    "location_channels_desc": "Discute avec les personnes d’une même zone. Seule une zone approximative est partagée, jamais ta position exacte. Pour protéger ta vie privée, ne fais pas de capture de cet écran et ne le partage pas.",
+    "location_channels_desc": "Discute avec les personnes d’une même zone. Les autres ne voient que la zone choisie. Pour protéger ta vie privée, ne fais pas de capture de cet écran et ne le partage pas.",
     "nearby_notes_one": "1 note laissée ici. Touche pour lire.",
     "nearby_notes_many": "%d notes laissées ici. Touche pour lire.",
     "location_notes_description": "Ajoute de courtes notes permanentes à cet endroit pour que d’autres visiteurs les trouvent.",
@@ -292,6 +292,7 @@
     "verify_success_body": "Tu as vérifié %1$s"
   },
   "values": {
+    "location_channels_desc": "Chat with people in the same area. Others only see the area you choose.",
     "message_hint": "Write a message…",
     "type_a_message_placeholder": "Write a message…",
     "mesh_label": "nearby",

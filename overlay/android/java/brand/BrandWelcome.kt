@@ -73,14 +73,19 @@ import com.bitchat.android.R
 import com.bitchat.android.ui.ChatViewModel
 import com.bitchat.android.ui.DataManager
 
+private const val STEP_WELCOME = 0
+private const val STEP_TERMS = 1
+private const val STEP_NAME = 2
+private const val STEP_BLUETOOTH = 3
+
 /**
- * First-launch welcome in three steps: what Meshmo is, the name people see, then Bluetooth.
+ * First-launch welcome in 4 steps: what Meshmo is, its terms of use, the name people see, then Bluetooth.
  * Pure UI inside the upstream permission screen: the last button calls the same
  * [onContinue] as upstream, so the onboarding state machine and permission requests are unchanged.
  */
 @Composable
 fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
-    var step by rememberSaveable { mutableIntStateOf(0) }
+    var step by rememberSaveable { mutableIntStateOf(STEP_WELCOME) }
     var name by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
 
@@ -89,7 +94,7 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
     fun confirmName() {
         if (draft.error != null) return
         applyNickname(context, draft.value)
-        step = 2
+        step = STEP_BLUETOOTH
     }
 
     BackHandler(enabled = step > 0) { step -= 1 }
@@ -101,14 +106,15 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            StepDots(current = step, count = 3)
+            StepDots(current = step, count = STEP_BLUETOOTH + 1)
             when (step) {
-                0 -> StepContent(
+                STEP_WELCOME -> StepContent(
                     title = stringResource(R.string.brand_welcome_title),
                     body = stringResource(R.string.brand_welcome_body),
                     art = { StepImage(R.drawable.passmot_illustration_mains_transmission) },
                 )
-                1 -> {
+                STEP_TERMS -> BrandTermsText()
+                STEP_NAME -> {
                     StepContent(
                         title = stringResource(R.string.brand_name_title),
                         body = stringResource(R.string.brand_name_body),
@@ -132,7 +138,10 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
                 else -> {
                     StepContent(
                         title = stringResource(R.string.brand_bluetooth_title),
-                        body = stringResource(R.string.brand_bluetooth_body),
+                        body = stringResource(
+                            if (BrandPermissions.bluetoothNeedsLocation()) R.string.brand_bluetooth_body
+                            else R.string.brand_bluetooth_body_no_location
+                        ),
                         art = { StepImage(R.drawable.passmot_illustration_main_accueillir) },
                     )
                     Text(
@@ -145,14 +154,22 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
         }
 
         Spacer(Modifier.height(16.dp))
-        OnboardingButton(step, enabled = step != 1 || draft.error == null) {
+        if (step == STEP_TERMS) {
+            BrandTermsReadButton()
+            Spacer(Modifier.height(12.dp))
+        }
+        OnboardingButton(step, enabled = step != STEP_NAME || draft.error == null) {
             when (step) {
-                0 -> step = 1
-                1 -> confirmName()
+                STEP_WELCOME -> step = STEP_TERMS
+                STEP_TERMS -> {
+                    BrandTerms.accept(context)
+                    step = STEP_NAME
+                }
+                STEP_NAME -> confirmName()
                 else -> onContinue()
             }
         }
-        if (step == 1) {
+        if (step == STEP_NAME) {
             val language = LocalConfiguration.current.locales[0].language
             TextButton(
                 onClick = { name = BrandNicknames.random(language, current = name) },
@@ -181,8 +198,9 @@ private fun OnboardingButton(step: Int, enabled: Boolean, onNext: () -> Unit) {
         Text(
             text = stringResource(
                 when (step) {
-                    0 -> R.string.brand_welcome_action
-                    1 -> R.string.brand_name_action
+                    STEP_WELCOME -> R.string.brand_welcome_action
+                    STEP_TERMS -> R.string.brand_terms_accept
+                    STEP_NAME -> R.string.brand_name_action
                     else -> R.string.brand_bluetooth_action
                 }
             ),

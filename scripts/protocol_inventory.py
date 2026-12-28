@@ -114,6 +114,10 @@ AWAY_DM_FILES = {
     ANDROID_PACKAGE + 'nostr/NostrBackgroundEventProcessor.kt',
 }
 
+BLE_PERMISSION_FILES = {
+    ANDROID_PACKAGE + 'mesh/BluetoothPermissionManager.kt',
+}
+
 IOS_KEYCHAIN_FILES = {
     'bitchat/Services/KeychainManager.swift',
 }
@@ -265,6 +269,13 @@ REVIEWS = {
             'DMs handed to Nostr also stay queued for the mesh, in memory, until their recipient acknowledges '
             'them by either way or 24 hours pass. Nostr gets each message once. Nostr events, mesh packets, '
             'message IDs, encryption and storage unchanged.',
+        ),
+        (
+            '0058-reviewed-hashes.json',
+            BLE_PERMISSION_FILES,
+            'Bluetooth starts without the location permission from Android 12, where BLUETOOTH_SCAN is declared '
+            'neverForLocation. Up to Android 11 the same permissions are required. Scanning, advertising, '
+            'packets and encryption unchanged.',
         ),
         (
             '0060-reviewed-hashes.json',

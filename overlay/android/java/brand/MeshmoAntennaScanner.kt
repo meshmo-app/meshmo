@@ -33,7 +33,7 @@ class MeshmoAntennaScanner(context: Context) {
         private const val TAG = "MeshmoAntennaScanner"
         private const val BOND_TIMEOUT_MS = 90_000L
 
-        /** The Bluetooth and location permissions of the app's own list (PermissionManager). */
+        /** The Bluetooth permissions of the app's own list (PermissionManager), with location up to Android 11. */
         fun permissions(context: Context): List<String> {
             val wanted = setOf(
                 Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
@@ -43,7 +43,7 @@ class MeshmoAntennaScanner(context: Context) {
             return PermissionManager(context).getRequiredPermissions().filter { it in wanted }
         }
 
-        /** [forScan]: Android returns no scan result while location services are off. */
+        /** [forScan]: up to Android 11, no scan result comes while location services are off. */
         fun blocker(context: Context, forScan: Boolean = false): MeshmoAntennaBlocker {
             val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
                 ?: return MeshmoAntennaBlocker.UNAVAILABLE
@@ -51,9 +51,10 @@ class MeshmoAntennaScanner(context: Context) {
             if (!permissions(context).all(manager::isPermissionGranted)) return MeshmoAntennaBlocker.PERMISSION
             // Protected adapter properties are read only once the permissions are granted.
             if (!runCatching { adapter.isEnabled }.getOrDefault(false)) return MeshmoAntennaBlocker.BLUETOOTH_OFF
+            if (!forScan || !BrandPermissions.bluetoothNeedsLocation()) return MeshmoAntennaBlocker.NONE
             val location = context.getSystemService(LocationManager::class.java)
             val locationOn = location != null && LocationManagerCompat.isLocationEnabled(location)
-            return if (forScan && !locationOn) MeshmoAntennaBlocker.LOCATION_OFF else MeshmoAntennaBlocker.NONE
+            return if (locationOn) MeshmoAntennaBlocker.NONE else MeshmoAntennaBlocker.LOCATION_OFF
         }
     }
 

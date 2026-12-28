@@ -42,7 +42,7 @@ tests/           tests Python du renommage des textes et du transport Reticulum/
 
 Il faut Git et Python 3.9 ou plus récent. Les tests Python et `scripts/room_peer.py` demandent aussi les paquets `rns` 1.6.2 et `lxmf` 1.3.2. Par plateforme :
 
-- Android : JDK 21, SDK Android 37, build-tools 37.0.0. Le JDK d'Android Studio est utilisé par défaut, `PASSMOT_JAVA_HOME` permet d'en choisir un autre.
+- Android : JDK 21, SDK Android 37, build-tools 37.0.0. Le JDK d'Android Studio est utilisé par défaut, `PASSMOT_JAVA_HOME` permet d'en choisir un autre. Python 3.13 doit être dans le `PATH` (`python3.13`) : Chaquopy s'en sert pour préparer le code de l'antenne.
 - iOS : Xcode 26.5, iOS 16.0 minimum. La préparation télécharge CPython 3.13 (BeeWare) puis, avec pip, les paquets Reticulum/LXMF fixés dans `overlay/ios-python/`, vérifie leurs empreintes SHA-256 et les garde dans `build/cache/ios-python/`.
 
 ```sh
