@@ -164,6 +164,9 @@ class RNodeBLEInterface(Interface):
         # Interface.__init__ leaves HW_MTU empty, and Reticulum measures every packet it
         # receives against it.
         self.HW_MTU = HW_MTU
+        # As in Reticulum's RNodeInterface: antennas in range share one channel, so an announce
+        # heard again is not a reason to stop repeating it.
+        self.shared_medium = True
         self.name = "RNode over Bluetooth"
         self.owner = RNS.Transport
         self.IN = True

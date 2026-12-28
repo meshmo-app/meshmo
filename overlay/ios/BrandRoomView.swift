@@ -19,6 +19,8 @@ struct BrandRoomView: View {
     @State private var selected: BrandRoomMessage?
     /// "Write privately" opens the conversation once the actions sheet is gone.
     @State private var chatAfterSheet: PeerID?
+    /// The newest message is on screen: only then do arrivals and the keyboard move the list.
+    @State private var isAtBottom = true
     /// Ticks once a second while the 30 s spacing runs.
     @State private var now = Date()
 
@@ -39,22 +41,32 @@ struct BrandRoomView: View {
         let contactNames = BrandRoom.contactNames()
         VStack(spacing: 0) {
             header
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 6) {
-                        ForEach(room.messages) { message in
-                            bubble(message, name: name(of: message, contactNames: contactNames)).id(message.id)
+            GeometryReader { geometry in
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 6) {
+                            ForEach(room.messages) { message in
+                                bubble(message, name: name(of: message, contactNames: contactNames)).id(message.id)
+                                    .onAppear { if message.id == room.messages.last?.id { isAtBottom = true } }
+                                    .onDisappear { if message.id == room.messages.last?.id { isAtBottom = false } }
+                            }
                         }
+                        .padding(12)
                     }
-                    .padding(12)
-                }
-                // The room opens on its latest message, once the list is laid out.
-                .onAppear {
-                    guard let id = room.messages.last?.id else { return }
-                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: .bottom) }
-                }
-                .onChange(of: room.messages.last?.id) { id in
-                    if let id { withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
+                    // The room opens on its latest message, once the list is laid out.
+                    .onAppear {
+                        guard let id = room.messages.last?.id else { return }
+                        DispatchQueue.main.async { proxy.scrollTo(id, anchor: .bottom) }
+                    }
+                    // An arrival leaves a reader further up where they are; my own message shows.
+                    .onChange(of: room.messages.last?.id) { id in
+                        guard let id, isAtBottom || room.messages.last?.isMine == true else { return }
+                        withAnimation { proxy.scrollTo(id, anchor: .bottom) }
+                    }
+                    .brandKeepsBottom(height: geometry.size.height, isAtBottom: isAtBottom) {
+                        if let id = room.messages.last?.id { proxy.scrollTo(id, anchor: .bottom) }
+                    }
+                    .scrollDismissesKeyboard(.interactively)
                 }
             }
             notice
@@ -165,11 +177,8 @@ struct BrandRoomView: View {
                         .foregroundColor(BrandColor.text)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
+                        .brandMessageFooter(BrandMessageFooter(timestamp: message.timestamp, isMine: message.isMine))
                 }
-                Text(message.timestamp, style: .time)
-                    .font(.brand(size: 11))
-                    .foregroundColor(BrandColor.faint)
-                    .padding(.horizontal, 14)
             }
             .frame(maxWidth: .infinity, alignment: message.isMine ? .trailing : .leading)
         }

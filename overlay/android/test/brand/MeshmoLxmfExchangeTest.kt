@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.bitchat.android.noise.AuthenticatedNoiseSession
 import com.bitchat.android.services.ContactIdentityResolver
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -112,6 +115,46 @@ class MeshmoLxmfExchangeTest {
         )
         assertTrue(MeshmoLxmfAddressCodec.verify(exchange, senderNoise, recipientNoise))
         assertTrue(MeshmoLxmfExchange.isExchange(vector))
+    }
+
+    @Test
+    fun `the app signs the same bytes as Reticulum`() {
+        val identity = MeshmoLxmfIdentity(ByteArray(64) { it.toByte() })
+        assertEquals(address, identity.address)
+        assertArrayEquals(vector, identity.exchangePayload(senderNoise, recipientNoise))
+        assertFalse(MeshmoLxmfIdentity.newKey().contentEquals(MeshmoLxmfIdentity.newKey()))
+        assertTrue(runCatching { MeshmoLxmfIdentity(ByteArray(63)) }.isFailure)
+    }
+
+    @Test
+    fun `our address is ready without an antenna and changes after a wipe`() = runBlocking {
+        val keys = store()
+        MeshmoLxmf.store = keys
+        try {
+            suspend fun startedAddress(): MeshmoLxmfAddress {
+                MeshmoLxmf.startIfConfigured(context)
+                return withTimeout(10_000) {
+                    while (MeshmoLxmf.exchangeAddress() == null) delay(10)
+                    MeshmoLxmf.exchangeAddress()!!
+                }
+            }
+            val first = startedAddress()
+            assertEquals(MeshmoLxmf.Engine.STOPPED, MeshmoLxmf.engine.value)
+            assertEquals(first, MeshmoLxmfIdentity(keys.identityKey()!!).address)
+            val payload = MeshmoLxmfAddressCodec.decode(MeshmoLxmf.exchangePayload(senderNoise, recipientNoise)!!)!!
+            assertEquals(first, payload.address)
+            assertTrue(MeshmoLxmfAddressCodec.verify(payload, senderNoise, recipientNoise))
+
+            MeshmoLxmf.forgetAll(context)
+            assertNull(MeshmoLxmf.exchangeAddress())
+            assertNull(MeshmoLxmf.exchangePayload(senderNoise, recipientNoise))
+            assertNull(keys.identityKey())
+            assertFalse(first == startedAddress())
+        } finally {
+            MeshmoLxmf.forgetAll(context)
+            MeshmoLxmf.store = null
+            MeshmoLxmf.links = null
+        }
     }
 
     @Test
@@ -273,6 +316,21 @@ class MeshmoLxmfExchangeTest {
 
         links.forgetMemory()
         assertNull(links.address(carol))
+    }
+
+    @Test
+    fun `an address received before the first message is stored once the contact is kept`() {
+        val keys = store()
+        val links = MeshmoLxmfLinks(keys)
+        val alice = contact(1)
+        links.persistKept { error("Nothing waits: the conversations are not read") }
+        links.bindExchange(alice, addressHex, keep = false, publicKey = unhex(publicKeyHex))
+        links.persistKept { setOf(contact(2)) }
+        assertTrue(keys.links().isEmpty())
+        links.persistKept { setOf(alice, contact(2)) }
+        assertEquals(mapOf(alice to addressHex), keys.links())
+        assertArrayEquals(unhex(publicKeyHex), keys.linkedKeys()[addressHex])
+        assertFalse(links.inMemory(alice))
     }
 
     @Test

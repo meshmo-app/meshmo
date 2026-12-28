@@ -139,6 +139,8 @@
 "brand.settings.live_voice.hint" = "Ta voix part pendant que tu parles, comme un talkie-walkie. La voix des autres se lit toute seule.";
 "brand.settings.hide_previews" = "Masquer le contenu des notifications";
 "brand.settings.hide_previews.hint" = "L’écran verrouillé dit qu’un message est arrivé, sans montrer le texte, qui l’envoie ni le salon.";
+"brand.settings.read_receipts" = "Confirmations de lecture";
+"brand.settings.read_receipts.hint" = "Si tu les désactives, les autres ne voient plus quand tu lis, et tu ne vois plus quand ils lisent.";
 "brand.settings.network" = "Réseau";
 "brand.settings.tor" = "Passer par Tor";
 "brand.settings.tor.hint" = "Cache ton adresse IP aux relais Internet. Recommandé.";
@@ -319,9 +321,9 @@
 "brand.antenna.share_section" = "Partage";
 "brand.antenna.share" = "Partager mon antenne";
 "brand.antenna.share_hint" = "Les Meshmo autour de toi sans antenne passent par la tienne pour rejoindre Reticulum. Leurs messages privés restent chiffrés. Ça compte dans ton temps d’émission.";
-"brand.route.bluetooth" = "Remis · Bluetooth";
-"brand.route.antenna" = "Remis · antenne";
-"brand.route.antenna_pending" = "En route par antenne…";
+"brand.route.bluetooth" = "par Bluetooth";
+"brand.route.antenna" = "par antenne";
+"brand.route.antenna_pending" = "en route par antenne";
 "brand.dm.status_antenna" = "Chiffré de bout en bout · par antenne";
 
 /* Public antenna room (docs/ANTENNA-STRINGS.md, "Public room") */

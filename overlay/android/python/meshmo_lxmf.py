@@ -24,6 +24,7 @@ import LXMF
 import RNS
 import RNS.vendor.umsgpack as msgpack
 
+import meshmo_mailbox
 import meshmo_relay
 import meshmo_rnode
 import meshmo_room
@@ -52,10 +53,14 @@ PATH_REQUEST_FIRST_WAIT_S = 5
 PATH_REQUEST_MAX_WAIT_S = 60
 # Messages that may wait for a stamp or a path at the same time.
 SEND_WORKERS = 2
+# Reticulum records the path of an announce shortly after it calls the announce handler.
+PATH_RECORD_DELAY_S = 1.0
 # Antenna sharing (docs/ANTENNA-RELAY.md): directions of the packets carried over Bluetooth,
 # and how often silent neighbors are detached.
 TUNNEL_KINDS = ("to_antenna", "from_antenna")
 RELAY_PRUNE_S = 30
+# How often the visits to the propagation node are looked at (meshmo_mailbox).
+MAILBOX_TICK_S = 30
 # Address exchange v2 (docs/LXMF-ADDRESS-EXCHANGE.md): type, version, delivery hash, RNS
 # public key, then an Ed25519 signature binding the address to both Noise static keys.
 EXCHANGE_TYPE = 0xFA
@@ -118,7 +123,8 @@ def exchange_signed_data(sender_noise_key, recipient_noise_key, destination_hash
 
 
 def sign_exchange(identity, sender_noise_key, recipient_noise_key):
-    """The 146-byte exchange v2 that identity sends over the Noise session between both keys."""
+    """The 146-byte exchange v2 that identity sends over the Noise session between both keys.
+    The app signs in Kotlin (MeshmoLxmfIdentity); the tests hold both to the same bytes."""
     destination_hash = RNS.Destination.hash(identity, "lxmf", "delivery")
     signature = identity.sign(exchange_signed_data(sender_noise_key, recipient_noise_key, destination_hash))
     return (bytes([EXCHANGE_TYPE, EXCHANGE_VERSION]) + destination_hash
@@ -277,18 +283,17 @@ class Peer:
         self.rns._add_interface(self.uplink)
         self.tunnel = queue.Queue()
         threading.Thread(target=self._tunnel_reader, daemon=True, name="MeshmoRelay").start()
+        # Messages for absent people (docs/ANTENNA-MAILBOX.md).
+        self.mailbox = meshmo_mailbox.Mailbox(self.router, self.identity, str(root / "mailbox"))
+        # What Reticulum reads on an announce handler: the announces to pass to
+        # received_announce(), path responses included.
+        self.aspect_filter = "lxmf.delivery"
+        self.receive_path_responses = True
+        RNS.Transport.register_announce_handler(self)
         self._status = None
         self.last_announce = None
         self._stats = None
         threading.Thread(target=self._run, daemon=True, name="MeshmoLxmfStatus").start()
-
-    def identity_key(self):
-        """Private key bytes, to be stored by Kotlin when the identity is new."""
-        return self.identity.get_private_key()
-
-    def public_key(self):
-        """X25519 and Ed25519 public keys (64 bytes), sent in the address exchange."""
-        return self.identity.get_public_key()
 
     def accept_exchange(self, destination_hash, public_key):
         """Address (hex) of a key read from a QR code or a room message, now reachable
@@ -298,12 +303,6 @@ class Peer:
             return None
         return remember_exchange(destination_hash, public_key)
 
-    def exchange_payload(self, own_noise_key, remote_noise_key):
-        """Our signed exchange v2 for the Noise session between both static keys."""
-        if self.stopped.is_set():
-            return None
-        return sign_exchange(self.identity, own_noise_key, remote_noise_key)
-
     def accept_signed_exchange(self, payload, sender_noise_key, own_noise_key):
         """Address (hex) of a valid exchange v2 received over Noise, now reachable, or None."""
         if self.stopped.is_set():
@@ -312,6 +311,14 @@ class Peer:
         if checked is None:
             return None
         return remember_exchange(*checked)
+
+    def received_announce(self, destination_hash, announced_identity, app_data):
+        threading.Timer(PATH_RECORD_DELAY_S, self._heard, args=(destination_hash.hex(),)).start()
+
+    def _heard(self, address):
+        """Someone can be reached: Kotlin sends again what did not reach them earlier."""
+        if not self.stopped.is_set() and address != self.address:
+            self.callback.reachable(address)
 
     def stamp_ready(self):
         return self.local.stamp is not None
@@ -394,6 +401,7 @@ class Peer:
     def _run(self):
         next_announce = 0
         next_prune = 0
+        next_visit = 0
         while not self.stopped.is_set():
             now = time.monotonic()
             if now >= next_prune:
@@ -402,6 +410,12 @@ class Peer:
                 except Exception as e:
                     RNS.log(f"Relay prune failed: {e}", RNS.LOG_ERROR)
                 next_prune = now + RELAY_PRUNE_S
+            if now >= next_visit:
+                try:
+                    self.mailbox.tick()
+                except Exception as e:
+                    RNS.log(f"Propagation node visit failed: {e}", RNS.LOG_ERROR)
+                next_visit = now + MAILBOX_TICK_S
             if now >= next_announce:
                 try:
                     self.announce()
@@ -515,7 +529,9 @@ class Peer:
             message = LXMF.LXMessage(destination, self.local, text, fields=wire_fields(message_id),
                                      desired_method=method)
             message.register_delivery_callback(lambda _: self.callback.delivery(message_id, True))
-            message.register_failed_callback(lambda _: self.callback.delivery(message_id, False))
+            # Called by LXMF while it works through its queue: the deposit goes on its own thread.
+            message.register_failed_callback(lambda _: threading.Thread(
+                target=self._deposit, args=(destination, text, message_id), daemon=True).start())
             # A receiver needs our signed announce to verify the first message; repeating it
             # before every message would double the airtime.
             if announce_is_due(self.last_announce, time.monotonic()):
@@ -525,10 +541,28 @@ class Peer:
             RNS.log(f"LXMF send failed: {e}", RNS.LOG_ERROR)
             self.callback.delivery(message_id, False)
 
+    def _deposit(self, destination, text, message_id):
+        """The recipient did not answer: leaves the message with the propagation node, if any."""
+        def result(stored):
+            if stored:
+                self.callback.stored(message_id)
+            else:
+                self.callback.delivery(message_id, False)
+        # Not pending any more: it arrived by another way, or was given up.
+        if self.stopped.is_set() or not self.callback.pending(message_id):
+            return
+        try:
+            if not self.mailbox.deposit(destination, self.local, text, wire_fields(message_id), message_id, result):
+                result(False)
+        except Exception as e:
+            RNS.log(f"Deposit failed: {e}", RNS.LOG_ERROR)
+            result(False)
+
     def shutdown(self):
         """Stop traffic and flush Reticulum state. Reticulum cannot restart in this process."""
         self.stopped.set()
         self.outbox.shutdown(wait=False, cancel_futures=True)
+        self.mailbox.close()
         self.relay.set_enabled(False)
         self.uplink.detach()
         meshmo_rnode.attach_stream(None)

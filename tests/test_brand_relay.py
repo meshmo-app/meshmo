@@ -28,6 +28,14 @@ class Defaults:
         return lambda: 0
 
 
+def keep_transport_setting(test):
+    """Reticulum holds this setting for the whole process, from its start on."""
+    for patcher in (mock.patch.object(RNS.Reticulum, "_Reticulum__transport_enabled", False, create=True),
+                    mock.patch.object(RNS.Transport, "unused_path_linger", RNS.Transport.unused_path_linger)):
+        patcher.start()
+        test.addCleanup(patcher.stop)
+
+
 def without_instance(test):
     patcher = mock.patch.object(RNS.Reticulum, "get_instance", staticmethod(Defaults))
     patcher.start()
@@ -37,6 +45,7 @@ def without_instance(test):
 class Relay(unittest.TestCase):
     def setUp(self):
         without_instance(self)
+        keep_transport_setting(self)
         self.sent = []
         self.inbound = []
         patcher = mock.patch.object(RNS.Transport, "inbound", lambda data, interface: self.inbound.append((data, interface)))
@@ -54,6 +63,16 @@ class Relay(unittest.TestCase):
         self.assertFalse(self.relay.receive("aa11", PACKET))
         self.assertEqual(self.inbound, [])
         self.assertEqual(RNS.Transport.interfaces, [])
+
+    def test_the_phone_relays_only_while_it_shares(self):
+        self.assertFalse(RNS.Reticulum.transport_enabled())
+        self.relay.set_enabled(True)
+        # Reticulum reads it under a name of its own, which an update may change.
+        self.assertTrue(RNS.Reticulum.transport_enabled())
+        self.assertEqual(RNS.Transport.unused_path_linger, RNS.Transport.UNUSED_PATH_LINGER)
+        self.relay.set_enabled(False)
+        self.assertFalse(RNS.Reticulum.transport_enabled())
+        self.assertEqual(RNS.Transport.unused_path_linger, RNS.Transport.UNUSED_PATH_LINGER_LEAF)
 
     def test_a_neighbor_becomes_a_local_client(self):
         self.relay.set_enabled(True)

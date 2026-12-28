@@ -181,6 +181,32 @@ final class BrandMeshTests: XCTestCase {
         XCTAssertFalse(sink.delivered(id), "One answer per message")
     }
 
+    func testAStoredMessageStaysOnItsWayAndIsSentAgainOnceTheContactIsHeard() {
+        let routes = BrandRoutes()
+        let (transport, sink) = makeTransport(routes: routes)
+        let id = UUID().uuidString
+        let send = { transport.sendPrivateMessage("bonjour", to: self.contact, recipientNickname: "Alice", messageID: id) }
+        transport.handle(["event": "path", "address": address, "known": true, "routed": true])
+        send()
+        // antennaQueued is recorded on the next turn of the main queue.
+        let queued = expectation(description: "queued")
+        DispatchQueue.main.async { queued.fulfill() }
+        wait(for: [queued], timeout: 5)
+        transport.handle(["event": "stored", "message_id": id])
+        XCTAssertFalse(sink.delivered(id))
+        XCTAssertEqual(routes.records[id]?.antenna, .pending)
+
+        commands.removeAll()
+        var heard: [PeerID] = []
+        transport.onReachable = { heard.append($0); send() }
+        transport.handle(["event": "path", "address": address, "known": true, "routed": true])
+        XCTAssertEqual(heard, [contact])
+        XCTAssertEqual(commands.count, 1)
+        transport.handle(["event": "delivery", "message_id": id, "delivered": true])
+        XCTAssertTrue(sink.delivered(id))
+        XCTAssertEqual(routes.records[id]?.antenna, .delivered)
+    }
+
     func testPathRecoveryWhileDeliveryIsPendingDoesNotDuplicateSend() {
         let (transport, sink) = makeTransport()
         let id = UUID().uuidString
@@ -408,6 +434,29 @@ final class BrandMeshRuntimeTests: XCTestCase {
         XCTAssertFalse(mesh.accept(exchange(from: other)), "Still one contact once stored")
     }
 
+    /// The exchange comes before the first message: the address reaches the Keychain once the
+    /// contact is a favorite, without any antenna.
+    func testHeardAddressIsKeptOnceTheContactIsAFavorite() throws {
+        try Self.useTestKeychain()
+        try XCTSkipIf(BrandMesh.shared.wiped, "Another test wiped the mesh of this process")
+        let mesh = BrandMesh.shared
+        let owner = Data(repeating: 0x66, count: 32)
+        let publicKey = try BrandRNSIdentity.publicKey(Data((0..<64).map { UInt8(150 + $0) }))
+        let address = BrandLXMFAddress(destinationHash: BrandLXMFAddressCodec.deliveryHash(publicKey), publicKey: publicKey)
+        defer {
+            FavoritesPersistenceService.shared.removeFavorite(peerNoisePublicKey: owner)
+            try? mesh.unbind(noiseKey: owner)
+        }
+        XCTAssertTrue(mesh.accept(.init(address: address, remoteStaticKey: owner, localStaticKey: Data(repeating: 0x67, count: 32),
+                                        signature: Data(repeating: 0, count: 64))))
+        mesh.keepHeard()
+        XCTAssertNil(try mesh.keychain.contacts()[owner.hexEncodedString()], "Someone only met is not stored")
+
+        FavoritesPersistenceService.shared.addFavorite(peerNoisePublicKey: owner, peerNickname: "Alice")
+        mesh.keepHeard()
+        XCTAssertEqual(try mesh.keychain.contacts()[owner.hexEncodedString()]?.address, address.hex)
+    }
+
     /// A person scanned first, then met over Bluetooth, keeps one contact and one conversation.
     func testScannedContactJoinsTheBluetoothOne() throws {
         try Self.useTestKeychain()
@@ -426,6 +475,22 @@ final class BrandMeshRuntimeTests: XCTestCase {
         guard case .linked = try mesh.openScanned(address) else { return XCTFail("The Bluetooth contact owns the address") }
     }
     #endif
+
+    /// Two Meshmo without any antenna must still exchange addresses over Bluetooth.
+    func testOurAddressIsReadyWithoutAnAntennaOrPython() throws {
+        try XCTSkipIf(BrandMesh.shared.wiped, "Another test wiped the mesh of this process")
+        BrandMesh.shared.startIfConfigured()
+        let identity = try XCTUnwrap(BrandMesh.ownIdentity)
+        let own = try XCTUnwrap(BrandMesh.ownAddress)
+        XCTAssertEqual(own.publicKey, try BrandRNSIdentity.publicKey(identity))
+        XCTAssertTrue(BrandLXMFAddressCodec.matches(own))
+    }
+
+    func testOurAddressIsTheOneReticulumComputes() async throws {
+        let address = try await Self.startRuntime()
+        XCTAssertEqual(BrandMesh.ownAddress?.hex, address)
+        XCTAssertEqual(BrandMesh.ownIdentity, try BrandMesh.shared.keychain.loadOrCreateIdentity())
+    }
 
     func testAntennaReceivesEuropeanSettingsAndComesOnline() async throws {
         let address = try await Self.startRuntime()

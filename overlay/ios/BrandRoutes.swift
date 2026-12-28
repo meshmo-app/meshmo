@@ -20,7 +20,7 @@ struct BrandRouteRecord: Equatable {
     var antenna = Antenna.none
 }
 
-/// The line under one of my messages.
+/// The icon in the footer of one of my messages.
 enum BrandRouteLabel: Equatable {
     case deliveredBluetooth, deliveredAntenna, antennaPending
 
@@ -66,7 +66,7 @@ enum BrandRouteRules {
     }
 }
 
-/// Delivery route per private message id, for the line under my messages and the header.
+/// Delivery route per private message id, for the footer of my messages and the header.
 /// Delivered routes are kept in the Keychain, with the other LXMF items, so the panic wipe
 /// removes them; BitChat's message storage is not touched.
 @MainActor

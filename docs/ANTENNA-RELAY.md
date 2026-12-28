@@ -6,7 +6,8 @@ and the public room "Plus loin".
 
 Code: `overlay/ios-python/brand_relay.py` (copied as `overlay/android/python/meshmo_relay.py`),
 `overlay/ios/BrandRelay.swift`, patch `patches/ios/0037-antenna-sharing.patch`.
-Tests: `tests/test_brand_relay.py`, `tests/relay_three_peers.py`, `BrandRelayTests`.
+Tests: `tests/test_brand_relay.py`, `tests/relay_three_peers.py` (`--both`: neither person has an
+antenna), `tests/antennas_in_a_row.py`, `BrandRelayTests`.
 
 ## Wire format v1
 
@@ -34,10 +35,24 @@ own challenge and response. Older Meshmo versions drop it as an unknown kind.
   and asks peers in direct range without a session for one (at most once a minute each).
 - Each neighbor that sends packets becomes a Reticulum *local client*, as a program attached
   to a shared instance. Reticulum forwards its packets to the radio and the answers back, its
-  announces once, and the room's PLAIN packets both ways. Transport stays off: the antenna
-  phone does not repeat the announces it hears on the radio.
+  announces once, and the room's PLAIN packets both ways.
 - At most 40 packets per neighbor per minute go to the radio. A neighbor silent for 3
   minutes is detached. Blocked people are ignored.
+
+## Several antennas in a row
+
+While it lends its antenna, the phone is a Reticulum transport node: it repeats the announces and
+the packets it hears on the radio. Two people out of each other's range then write to each other
+through the antennas in between, up to Reticulum's own limit of 128 hops. The routes, the proofs
+of delivery and the encryption are Reticulum's; Meshmo adds no format, and any other Reticulum
+transport node on the same radio settings can be one of the steps.
+
+- Turning off "Partager mon antenne" stops this relaying too.
+- Reticulum gives announces 2 % of the airtime at most, and the antenna enforces the legal limit.
+- The public room does not cross antennas (PUBLIC-ROOM-ANTENNA.md).
+- Simulated by `tests/antennas_in_a_row.py`, not tried over real antennas.
+
+Messages for people out of reach: ANTENNA-MAILBOX.md.
 
 ## Neighbor
 
@@ -45,8 +60,8 @@ own challenge and response. Older Meshmo versions drop it as an unknown kind.
   the TTL left). Offers older than 35 seconds or more than 3 hops away are ignored.
 - Without its own antenna on line, uses the closest antenna phone, keeping the one in use
   while it is as close as the others.
-- Starts Reticulum the first time an antenna phone is found: its LXMF identity is created
-  then, as with an antenna of its own. When it moves to another antenna phone, it announces
+- Starts Reticulum the first time an antenna phone is found. Its LXMF identity exists since the
+  first launch of the app (LXMF-ADDRESS-EXCHANGE.md). When it moves to another antenna phone, it announces
   its address again.
 - Its packets travel as kind `0x02`; it accepts kind `0x03` only from the phone it uses.
 
@@ -54,7 +69,7 @@ own challenge and response. Older Meshmo versions drop it as an unknown kind.
 
 - The antenna phone sees which Meshmo peers use its antenna and the Reticulum headers of
   their packets (destination hashes, sizes). Private messages stay encrypted end to end by
-  LXMF; room messages are public anyway.
+  LXMF; room messages are public anyway. It sees the same headers for the radio packets it relays.
 - BitChat relays in between see Noise ciphertext only.
 
 ## Screens

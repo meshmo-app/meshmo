@@ -31,6 +31,7 @@ if sys.platform == "ios":
 import LXMF
 import RNS
 
+import brand_mailbox
 import brand_relay
 import brand_rnode
 
@@ -333,6 +334,8 @@ class Node:
         self.aspect_filter = "lxmf.delivery"
         self.receive_path_responses = True
         RNS.Transport.register_announce_handler(self)
+        # Messages for absent people (docs/ANTENNA-MAILBOX.md).
+        self.mailbox = brand_mailbox.Mailbox(self.router, identity, storage + "/mailbox")
         threading.Thread(target=self._maintenance, daemon=True).start()
         threading.Thread(target=self._await_stamp, daemon=True).start()
 
@@ -346,7 +349,8 @@ class Node:
         self.bridge.emit("prepared")
 
     def received_announce(self, destination_hash, announced_identity, app_data):
-        threading.Timer(PATH_RECORD_DELAY, self._check_paths, args=({destination_hash.hex()},)).start()
+        # Heard again: the app may have messages that did not reach this person earlier.
+        threading.Timer(PATH_RECORD_DELAY, self._check_paths, args=({destination_hash.hex()}, True)).start()
 
     def _tunnel_out(self, kind, peer, data):
         if not self.wiped:
@@ -380,6 +384,7 @@ class Node:
                     self.announce()
                 self._check_watched()
                 self.relay.prune()
+                self.mailbox.tick()
             except Exception as error:
                 self.bridge.emit("error", message=f"maintenance: {type(error).__name__}: {error}")
             time.sleep(PATH_CHECK_INTERVAL)
@@ -389,7 +394,9 @@ class Node:
             watched = set(self.watched)
         self._check_paths(watched)
 
-    def _check_paths(self, addresses):
+    def _check_paths(self, addresses, heard=False):
+        """Tells the app which watched addresses it can write to: on a change, or each time
+        when the person was just heard."""
         if self.wiped:
             return
         online = any(interface.online for interface in list(RNS.Transport.interfaces))
@@ -408,7 +415,7 @@ class Node:
                 else:
                     self.known_paths.pop(address, None)
                 changed = before != self.known_paths.get(address)
-            if changed:
+            if changed or (heard and known):
                 self.bridge.emit("path", address=address, known=known, routed=known and routed)
 
     def announce(self):
@@ -421,6 +428,7 @@ class Node:
         """Stops for good: no interface, no destination, no known identity, no disk."""
         self.wiped = True
         RNS.loglevel = RNS.LOG_NONE
+        self.mailbox.close()
         self.relay.set_enabled(False)
         self.uplink.detach()
         for interface in list(RNS.Transport.interfaces):
@@ -498,6 +506,10 @@ class Node:
     def _send(self, destination_hash, text, message_id, fields):
         def delivery(delivered):
             self.bridge.emit("delivery", message_id=message_id, delivered=delivered)
+
+        def not_reached(_):
+            # Called by LXMF while it works through its queue: the deposit goes on its own thread.
+            threading.Thread(target=self._deposit, args=(destination, text, message_id, fields), daemon=True).start()
         try:
             # Our announce only leaves with its stamp; before that the recipient
             # cannot check our signature.
@@ -530,7 +542,7 @@ class Node:
             message = LXMF.LXMessage(destination, self.local, text, fields=fields,
                                      desired_method=LXMF.LXMessage.OPPORTUNISTIC)
             message.register_delivery_callback(lambda _: delivery(True))
-            message.register_failed_callback(lambda _: delivery(False))
+            message.register_failed_callback(not_reached)
             # The recipient checks our signature against our announce; repeat it now and then.
             if time.monotonic() - self.last_announce >= RESEND_ANNOUNCE_AFTER:
                 self.announce()
@@ -538,6 +550,20 @@ class Node:
         except Exception as error:
             self.bridge.emit("error", message=f"send: {type(error).__name__}: {error}")
             delivery(False)
+
+    def _deposit(self, destination, text, message_id, fields):
+        """The recipient did not answer: leaves the message with the propagation node, if any."""
+        def result(stored):
+            if stored:
+                self.bridge.emit("stored", message_id=message_id)
+            else:
+                self.bridge.emit("delivery", message_id=message_id, delivered=False)
+        try:
+            if not self.mailbox.deposit(destination, self.local, text, fields, message_id, result):
+                result(False)
+        except Exception as error:
+            self.bridge.emit("error", message=f"deposit: {type(error).__name__}: {error}")
+            result(False)
 
 
 bridge = None

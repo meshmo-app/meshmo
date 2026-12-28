@@ -1,0 +1,6 @@
+{
+  "bitchat/Services/PrivateChatManager.swift": {
+    "upstream_sha256": "01e2b0a29a92fc0df69454e7729c7d3bc606dcbc0fef6523c57603dca8b374a3",
+    "patched_sha256": "2ad9f17f4e10fc3b98fbfa32f933d6f24edb36d9eb36ffcc032ae72b91bea90e"
+  }
+}

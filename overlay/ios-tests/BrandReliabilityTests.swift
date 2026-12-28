@@ -501,6 +501,74 @@ final class BrandReliabilityTests: XCTestCase {
         }
     }
 
+    func testChecksUnderMyMessages() {
+        let at = Date()
+        XCTAssertNil(BrandDeliveryMark(.notSentYet))
+        XCTAssertEqual(BrandDeliveryMark(.sending), .sending)
+        XCTAssertEqual(BrandDeliveryMark(.sent), .checks(1, bold: false))
+        XCTAssertEqual(BrandDeliveryMark(.delivered(to: "Léa", at: at)), .checks(2, bold: false))
+        XCTAssertEqual(BrandDeliveryMark(.read(by: "Léa", at: at)), .checks(2, bold: true))
+        XCTAssertEqual(BrandDeliveryMark(.failed(reason: "x")), .failed)
+        XCTAssertEqual(BrandDeliveryMark(.partiallyDelivered(reached: 2, total: 3)), .members(reached: 2, total: 3))
+    }
+
+    func testTheTimeIsNotInTheTextOfABubble() {
+        let message = BitchatMessage(sender: "Léa", content: "On se retrouve au refuge", timestamp: Date(), isRelay: false)
+        let text = String(makeViewModel().formatMessageAsText(message, colorScheme: .light).characters)
+        XCTAssertTrue(text.hasSuffix("On se retrouve au refuge"), text)
+    }
+
+    func testReadShowsAsDeliveredWhenReceiptsAreOff() {
+        let at = Date()
+        let read = DeliveryStatus.read(by: "Léa", at: at)
+        XCTAssertEqual(BrandReadReceipts.shown(read, receiptsOn: true), read)
+        XCTAssertEqual(BrandReadReceipts.shown(read, receiptsOn: false), .delivered(to: "Léa", at: at))
+        XCTAssertEqual(BrandReadReceipts.shown(.sent, receiptsOn: false), .sent)
+    }
+
+    func testAMessageReadWhileReceiptsAreOffNeverSendsOne() throws {
+        let suite = "BrandReadReceiptsTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.removePersistentDomain(forName: suite)
+
+        let receipts = BrandReadReceipts(defaults: defaults)
+        XCTAssertTrue(receipts.isOn)
+        XCTAssertFalse(receipts.withhold("read while on"))
+        defaults.set(false, forKey: BrandReadReceipts.key)
+        XCTAssertTrue(receipts.withhold("read while off"))
+        defaults.set(true, forKey: BrandReadReceipts.key)
+        XCTAssertTrue(receipts.withhold("read while off"))
+        XCTAssertFalse(receipts.withhold("read later"))
+        XCTAssertTrue(BrandReadReceipts(defaults: defaults).withhold("read while off"), "Remembered after a restart")
+
+        defaults.set(false, forKey: BrandReadReceipts.key)
+        receipts.forget()
+        XCTAssertFalse(receipts.isOn, "A wipe keeps the choice")
+        XCTAssertNil(defaults.stringArray(forKey: "meshmo.readReceipts.withheld"))
+    }
+
+    func testReadingAConversationSendsReceiptsOnlyWhenTheyAreOn() {
+        let peer = PeerID(str: "0011223344556677")
+        let standard = UserDefaults.standard
+        let before = standard.object(forKey: BrandReadReceipts.key)
+        defer {
+            standard.set(before, forKey: BrandReadReceipts.key)
+            BrandReadReceipts.shared.forget()
+        }
+        func receiptsSent(on: Bool) -> Int {
+            standard.set(on, forKey: BrandReadReceipts.key)
+            let transport = MockTransport()
+            let store = ConversationStore()
+            let manager = PrivateChatManager(meshService: transport, conversationStore: store)
+            _ = store.append(message("receipts \(on)", from: "Léa", peer), to: .directPeer(peer))
+            manager.markAsRead(from: peer)
+            return transport.sentReadReceipts.count
+        }
+        XCTAssertEqual(receiptsSent(on: false), 0)
+        XCTAssertEqual(receiptsSent(on: true), 1)
+    }
+
     func testInformationLinesTakeTheGreysOfTheChosenColors() {
         let message = BitchatMessage(sender: "system", content: "Léa is blocked", timestamp: Date(), isRelay: false)
         let line = makeViewModel().formatMessageAsText(message, colorScheme: .light)

@@ -44,7 +44,6 @@ object BrandDemoSeeder {
 
         script.conversations.forEach { conversation ->
             val person = conversation.with
-            val lastOwn = conversation.lines.lastOrNull { it.from == null }
             conversation.lines.forEachIndexed { index, line ->
                 val id = "demo-dm-${person.peerID}-$index"
                 events += Event(line.minute) {
@@ -71,7 +70,7 @@ object BrandDemoSeeder {
                     when {
                         conversation.route == BrandDemoScript.Route.ANTENNA && line.from != null ->
                             MeshmoRoutes.receivedByAntenna(id)
-                        line !== lastOwn -> Unit
+                        line.from != null -> Unit
                         conversation.route == BrandDemoScript.Route.ANTENNA ->
                             MeshmoRoutes.antennaResult(id, delivered = true, alreadyDelivered = false)
                         else -> MeshmoRoutes.routed(id, MeshmoRoutes.MESH_ROUTE)

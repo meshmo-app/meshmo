@@ -1,0 +1,259 @@
+diff --git a/bitchat/Services/PrivateChatManager.swift b/bitchat/Services/PrivateChatManager.swift
+--- a/bitchat/Services/PrivateChatManager.swift
++++ b/bitchat/Services/PrivateChatManager.swift
+@@ -267,6 +267,12 @@
+     private func sendReadReceipt(for message: BitchatMessage) {
+         guard !sentReadReceipts.contains(message.id),
+               let senderPeerID = message.senderPeerID else {
++            return
++        }
++
++        // Meshmo: read receipts can be turned off in the settings (Brand/BrandReadReceipts.swift).
++        if BrandReadReceipts.shared.withhold(message.id) {
++            sentReadReceipts.insert(message.id)
+             return
+         }
+ 
+diff --git a/bitchat/ViewModels/ChatMessageFormatter.swift b/bitchat/ViewModels/ChatMessageFormatter.swift
+--- a/bitchat/ViewModels/ChatMessageFormatter.swift
++++ b/bitchat/ViewModels/ChatMessageFormatter.swift
+@@ -332,12 +332,7 @@
+                     result.append(AttributedString(remainingText).mergingAttributes(remainingStyle))
+                 }
+             }
+-
+-            let timestamp = AttributedString("  \(message.timestamp.formatted(date: .omitted, time: .shortened))")
+-            var timestampStyle = AttributeContainer()
+-            timestampStyle.foregroundColor = baseColor.opacity(BrandColor.bubbleTimeOpacity)
+-            timestampStyle.font = .bitchatSystem(size: 10, design: design)
+-            result.append(timestamp.mergingAttributes(timestampStyle))
++            // Meshmo: the time is in the footer of the bubble (Brand/BrandMessageFooter.swift).
+         } else {
+             var contentStyle = AttributeContainer()
+             contentStyle.foregroundColor = BrandColor.muted
+diff --git a/bitchat/ViewModels/ChatPrivateConversationCoordinator.swift b/bitchat/ViewModels/ChatPrivateConversationCoordinator.swift
+--- a/bitchat/ViewModels/ChatPrivateConversationCoordinator.swift
++++ b/bitchat/ViewModels/ChatPrivateConversationCoordinator.swift
+@@ -170,7 +170,9 @@
+ 
+     @discardableResult
+     func routeReadReceipt(_ receipt: ReadReceipt, to peerID: PeerID) -> Bool {
+-        messageRouter.sendReadReceipt(receipt, to: peerID)
++        // Meshmo: with read receipts off it counts as handled, so that it never leaves later.
++        if BrandReadReceipts.shared.withhold(receipt.originalMessageID) { return true }
++        return messageRouter.sendReadReceipt(receipt, to: peerID)
+     }
+ 
+     @discardableResult
+@@ -183,6 +185,7 @@
+     }
+ 
+     func sendMeshReadReceipt(_ receipt: ReadReceipt, to peerID: PeerID) {
++        guard !BrandReadReceipts.shared.withhold(receipt.originalMessageID) else { return }
+         meshService.sendReadReceipt(receipt, to: peerID)
+     }
+ 
+@@ -200,6 +203,7 @@
+     }
+ 
+     func sendGeohashReadReceipt(_ messageID: String, toRecipientHex recipientHex: String, from identity: NostrIdentity) {
++        guard !BrandReadReceipts.shared.withhold(messageID) else { return }
+         makeGeohashNostrTransport().sendReadReceiptGeohash(messageID, toRecipientHex: recipientHex, from: identity)
+     }
+ 
+diff --git a/bitchat/Views/Components/TextMessageView.swift b/bitchat/Views/Components/TextMessageView.swift
+--- a/bitchat/Views/Components/TextMessageView.swift
++++ b/bitchat/Views/Components/TextMessageView.swift
+@@ -25,7 +25,6 @@
+     /// the enum makes the change visible to SwiftUI's structural diff.
+     private let deliveryStatus: DeliveryStatus
+     @State private var expandedMessageIDs: Set<String> = []
+-    @State private var showDeliveryDetail = false
+ 
+     init(message: BitchatMessage) {
+         self.message = message
+@@ -36,12 +35,16 @@
+     var body: some View {
+         BrandMessageBubble(isSelf: conversationUIModel.isSentByCurrentUser(message)) {
+             rowContent
++                .brandMessageFooter(BrandMessageFooter(
++                    message: message,
++                    isMine: conversationUIModel.isSentByCurrentUser(message),
++                    status: deliveryStatus
++                ))
+         }
+     }
+ 
+     private var rowContent: some View {
+-        // Meshmo: under my private messages the delivery line sits on the right of the bubble.
+-        VStack(alignment: message.isPrivate && conversationUIModel.isSentByCurrentUser(message) ? .trailing : .leading, spacing: 0) {
++        VStack(alignment: .leading, spacing: 0) {
+             // Heavy token scans run once per message, not once per render
+             let scan = message.contentScan
+             // Baseline alignment keeps the lock and delivery glyphs on the
+@@ -71,45 +74,17 @@
+                 Text(conversationUIModel.formatMessage(message, colorScheme: colorScheme, theme: theme))
+                     .fixedSize(horizontal: false, vertical: true)
+                     .lineLimit(scan.isLongForDisplay && !isExpanded ? TransportConfig.uiLongMessageLineLimit : nil)
+-                
+-                // Delivery status indicator for private messages. Tappable:
+-                // .help() tooltips only exist on macOS, so iOS users get the
+-                // explanation as a caption under the row instead.
+-                if message.isPrivate && conversationUIModel.isSentByCurrentUser(message),
+-                   deliveryStatus != .notSentYet {
+-                    Button {
+-                        showDeliveryDetail.toggle()
+-                    } label: {
+-                        DeliveryStatusView(status: deliveryStatus)
+-                            .padding(.leading, 4)
+-                            .contentShape(Rectangle())
+-                    }
+-                    .buttonStyle(.plain)
+-                    .accessibilityHint(
+-                        String(localized: "content.accessibility.delivery_detail_hint", comment: "Accessibility hint for the delivery status glyph explaining a tap reveals details")
+-                    )
+-                }
+             }
+ 
+-            // Failure reasons stay visible without a tap; other statuses
+-            // reveal on demand.
++            // Meshmo: the time, the route and the delivery marks are in the footer of the bubble;
++            // only failure reasons are written out.
+             if message.isPrivate && conversationUIModel.isSentByCurrentUser(message),
+-               deliveryStatus != .notSentYet {
+-                if case .failed = deliveryStatus {
+-                    Text(verbatim: deliveryStatus.bitchatDescription)
+-                        .bitchatFont(size: 11)
+-                        .foregroundColor(BrandTheme.danger.opacity(0.9))
+-                        .fixedSize(horizontal: false, vertical: true)
+-                        .padding(.top, 2)
+-                } else if showDeliveryDetail {
+-                    Text(verbatim: deliveryStatus.bitchatDescription)
+-                        .bitchatFont(size: 11)
+-                        .foregroundColor(palette.secondary)
+-                        .fixedSize(horizontal: false, vertical: true)
+-                        .padding(.top, 2)
+-                }
+-                // Meshmo: "Delivered · Bluetooth", "Delivered · antenna" (Brand/BrandAntennaView.swift).
+-                BrandDeliveryRoute(messageID: message.id, status: deliveryStatus)
++               case .failed = deliveryStatus {
++                Text(verbatim: deliveryStatus.bitchatDescription)
++                    .bitchatFont(size: 11)
++                    .foregroundColor(BrandTheme.danger.opacity(0.9))
++                    .fixedSize(horizontal: false, vertical: true)
++                    .padding(.top, 2)
+             }
+             
+             // Expand/Collapse for very long messages
+@@ -139,17 +114,6 @@
+                 .padding(.leading, 2)
+             }
+         }
+-        // Collapse the revealed caption when the status advances (e.g.
+-        // sending → sent → delivered) so a detail opened for one state
+-        // doesn't linger and silently morph into another. Guarded write:
+-        // under a message storm many rows change status within one frame,
+-        // and an unconditional state write per change trips SwiftUI's
+-        // "tried to update multiple times per frame" re-entrancy warning.
+-        .onChange(of: deliveryStatus) { _ in
+-            if showDeliveryDetail {
+-                showDeliveryDetail = false
+-            }
+-        }
+     }
+ }
+ 
+diff --git a/bitchat/Views/Media/MediaMessageView.swift b/bitchat/Views/Media/MediaMessageView.swift
+--- a/bitchat/Views/Media/MediaMessageView.swift
++++ b/bitchat/Views/Media/MediaMessageView.swift
+@@ -21,7 +21,6 @@
+     /// fields by identity, so without the snapshot a status-only change
+     /// (send progress, delivered → read) would not re-render this row.
+     private let deliveryStatus: DeliveryStatus
+-    @State private var showDeliveryDetail = false
+ 
+     @Binding var imagePreviewURL: URL?
+ 
+@@ -54,46 +53,20 @@
+                     )
+             }
+             VStack(alignment: .leading, spacing: 2) {
+-                HStack(alignment: .center, spacing: 4) {
+-                    let header = conversationUIModel.formatMessageHeader(message, colorScheme: colorScheme, theme: theme)
+-                    if !header.characters.isEmpty {
+-                        Text(header)
+-                            .fixedSize(horizontal: false, vertical: true)
+-                    }
+-                    // Delivery status indicator for private messages. Tappable:
+-                    // .help() tooltips only exist on macOS, so iOS users get the
+-                    // explanation as a caption under the row instead.
+-                    if message.isPrivate && conversationUIModel.isSentByCurrentUser(message),
+-                       deliveryStatus != .notSentYet {
+-                        Button {
+-                            showDeliveryDetail.toggle()
+-                        } label: {
+-                            DeliveryStatusView(status: deliveryStatus)
+-                                .padding(.leading, 4)
+-                                .contentShape(Rectangle())
+-                        }
+-                        .buttonStyle(.plain)
+-                        .accessibilityHint(
+-                            String(localized: "content.accessibility.delivery_detail_hint", comment: "Accessibility hint for the delivery status glyph explaining a tap reveals details")
+-                        )
+-                    }
++                let header = conversationUIModel.formatMessageHeader(message, colorScheme: colorScheme, theme: theme)
++                if !header.characters.isEmpty {
++                    Text(header)
++                        .fixedSize(horizontal: false, vertical: true)
+                 }
+ 
+-                // Failure reasons stay visible without a tap; other statuses
+-                // reveal on demand.
++                // Meshmo: the time, the route and the delivery marks are in the footer of the bubble;
++                // only failure reasons are written out.
+                 if message.isPrivate && conversationUIModel.isSentByCurrentUser(message),
+-                   deliveryStatus != .notSentYet {
+-                    if case .failed = deliveryStatus {
+-                        Text(verbatim: deliveryStatus.bitchatDescription)
+-                            .bitchatFont(size: 11)
+-                            .foregroundColor(BrandTheme.danger.opacity(0.9))
+-                            .fixedSize(horizontal: false, vertical: true)
+-                    } else if showDeliveryDetail {
+-                        Text(verbatim: deliveryStatus.bitchatDescription)
+-                            .bitchatFont(size: 11)
+-                            .foregroundColor(palette.secondary)
+-                            .fixedSize(horizontal: false, vertical: true)
+-                    }
++                   case .failed = deliveryStatus {
++                    Text(verbatim: deliveryStatus.bitchatDescription)
++                        .bitchatFont(size: 11)
++                        .foregroundColor(BrandTheme.danger.opacity(0.9))
++                        .fixedSize(horizontal: false, vertical: true)
+                 }
+ 
+                 Group {
+@@ -125,19 +98,13 @@
+                 }
+             }
+         }
++        .brandMessageFooter(BrandMessageFooter(
++            message: message,
++            isMine: conversationUIModel.isSentByCurrentUser(message),
++            status: deliveryStatus
++        ))
+         }
+         .padding(.vertical, 4)
+-        // Collapse the revealed caption when the status advances (e.g.
+-        // sending → sent → delivered) so a detail opened for one state
+-        // doesn't linger and silently morph into another. Guarded write:
+-        // under a message storm many rows change status within one frame,
+-        // and an unconditional state write per change trips SwiftUI's
+-        // "tried to update multiple times per frame" re-entrancy warning.
+-        .onChange(of: deliveryStatus) { _ in
+-            if showDeliveryDetail {
+-                showDeliveryDetail = false
+-            }
+-        }
+     }
+ 
+     private func mediaSendState(for deliveryStatus: DeliveryStatus, isFromMe: Bool) -> (isSending: Bool, progress: Double?, canCancel: Bool) {

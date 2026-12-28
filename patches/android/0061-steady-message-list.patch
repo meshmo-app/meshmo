@@ -1,0 +1,52 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+@@ -78,6 +78,7 @@
+ import com.bitchat.android.ui.theme.BitchatFontFamily
+ import com.bitchat.android.R
+ import com.bitchat.android.core.ui.component.text.AnnotatedClickableText
++import com.bitchat.android.brand.brandFollowsBottom
+ import com.bitchat.android.mesh.MeshService
+ import com.bitchat.android.model.BitchatMessage
+ import com.bitchat.android.model.BitchatMessageType
+@@ -266,6 +267,8 @@
+     // Track if this is the first time messages are being loaded
+     var hasScrolledToInitialPosition by remember(conversationKey) { mutableStateOf(false) }
+     var followIncomingMessages by remember(conversationKey) { mutableStateOf(true) }
++    // Meshmo: the newest message already shown, to tell one I just sent from a mere change of size.
++    var newestShownId by remember(conversationKey) { mutableStateOf<String?>(null) }
+     
+     // Smart scroll: auto-scroll to bottom for initial load, then follow unless user scrolls away.
+     //
+@@ -274,7 +277,12 @@
+     LaunchedEffect(conversationKey, messages.size, messages.lastOrNull()?.id) {
+         if (messages.isNotEmpty()) {
+             val isFirstLoad = !hasScrolledToInitialPosition
+-            if (isFirstLoad || followIncomingMessages) {
++            // Meshmo: a photo, voice note or file I send shows too, like a text.
++            val newest = messages.last()
++            val justSent = newest.id != newestShownId &&
++                newest.isFromSelf(currentUserNickname, meshService.myPeerID)
++            newestShownId = newest.id
++            if (isFirstLoad || followIncomingMessages || justSent) {
+                 listState.scrollToItem(0)
+                 if (isFirstLoad) {
+                     hasScrolledToInitialPosition = true
+@@ -291,8 +299,16 @@
+         }
+     }
+     LaunchedEffect(isAtLatest) {
+-        followIncomingMessages = isAtLatest
++        // Meshmo: brandFollowsBottom decides when to follow again. 3 messages from the bottom can
++        // be a whole screen of long ones.
++        if (!isAtLatest) followIncomingMessages = false
+         onScrolledUpChanged?.invoke(!isAtLatest)
++    }
++    val bottomTolerancePx = with(androidx.compose.ui.platform.LocalDensity.current) {
++        com.bitchat.android.brand.BrandBottomTolerance.toPx()
++    }
++    LaunchedEffect(listState, bottomTolerancePx) {
++        listState.brandFollowsBottom(bottomTolerancePx) { followIncomingMessages = it }
+     }
+     
+     // Force scroll to bottom when requested (e.g., when user sends a message)

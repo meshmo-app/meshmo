@@ -34,7 +34,7 @@ Les clients BitChat officiels ignorent ce type : Android (`NoisePayload.decode` 
 ## Envoi
 
 - Seulement dans une session Noise établie avec le pair (Bluetooth), jamais par Nostr.
-- Pour chaque génération de session Noise (jeton de session), quand notre identité LXMF existe (transport démarré) et que la session est établie.
+- Pour chaque génération de session Noise (jeton de session), dès que la session est établie. L'identité LXMF est créée au 1er lancement de l'app et le code natif signe : l'échange se fait sans antenne, ni la sienne ni une antenne prêtée, et sans démarrer Python.
 - Rien ne confirme l'arrivée, et le 1er envoi peut se perdre. L'adresse part donc 3 fois au plus (après 15 s, puis 60 s), et 2 fois au plus dès que celle du pair est arrivée. Le pair ignore les copies (réception, point 2).
 - À la réception d'un échange valide, on répond si on n'a pas encore envoyé notre adresse dans cette génération.
 
@@ -45,7 +45,7 @@ Les clients BitChat officiels ignorent ce type : Android (`NoisePayload.decode` 
 3. Le hash doit être la destination `lxmf.delivery` de la clé publique.
 4. La signature doit vérifier avec la moitié Ed25519 de la clé publique, sur le contexte ci-dessus, avec comme expéditeur la clé statique Noise **de la session qui a déchiffré le paquet** et comme destinataire notre propre clé statique Noise. Les étapes 3 et 4 sont vérifiées dans le code natif, puis à nouveau en Python par Reticulum quand le transport tourne. Python retient alors l'identité (`RNS.Identity.remember`), ce qui permet d'écrire au pair avant toute annonce LoRa.
 5. L'adresse est liée à `contact_<empreinte>`, l'empreinte étant celle de la clé statique Noise qui a authentifié la session. Une nouvelle adresse pour le même contact remplace l'ancienne. Une adresse déjà liée à un autre contact est refusée, et l'app ne redirige jamais en silence vers ce contact (voir QR).
-6. Conservation : la liaison reste en mémoire. Elle n'est enregistrée dans le stockage chiffré que pour un contact favori ou avec qui une conversation privée existe, et ce stockage est plafonné. Un téléphone ne garde donc pas la liste de toutes les personnes croisées.
+6. Conservation : la liaison reste en mémoire. Elle n'est enregistrée dans le stockage chiffré que pour un contact favori, vérifié par scan ou avec qui une conversation privée existe, et ce stockage est plafonné. Si le favori, le scan ou la conversation vient après l'échange, l'app l'enregistre à ce moment-là (contrôle toutes les 10 s au plus). Un téléphone ne garde donc pas la liste de toutes les personnes croisées.
 
 ## Vecteur de test (v2)
 
@@ -76,12 +76,12 @@ L'écran Antenne montre ce code (« Montrer mon code ») et le lit (« Scanner u
 
 ## Code
 
-- `overlay/android/java/brand/MeshmoLxmfExchange.kt` : format, QR, règle « une fois par génération », envoi et réception.
+- `overlay/android/java/brand/MeshmoLxmfExchange.kt` : identité et signature (`MeshmoLxmfIdentity`), format, QR, règle « une fois par génération », envoi et réception.
 - `overlay/android/java/brand/BrandAntenna.kt` et `MeshmoLxmf.acceptScanned` : écrans du code QR et rattachement d'une adresse scannée.
-- `overlay/android/python/meshmo_lxmf.py` : `sign_exchange` (signature), `exchange_verify`, `exchange_matches`, `remember_exchange`, `Peer.exchange_payload`, `Peer.accept_signed_exchange`, `Peer.accept_exchange` (QR et salon).
+- `overlay/android/python/meshmo_lxmf.py` : `sign_exchange` (signature de référence pour les tests), `exchange_verify`, `exchange_matches`, `remember_exchange`, `Peer.accept_signed_exchange`, `Peer.accept_exchange` (QR et salon).
 - `patches/android/0030-lxmf-address-exchange.patch` : interception de `0xFA` dans `mesh/MessageHandler.kt` et envoi de texte clair déjà encodé dans `mesh/BluetoothMeshService.kt`. Empreintes revues dans `0030-reviewed-hashes.json`.
 
 ## Limites
 
 - L'envoi passe par le Bluetooth. Un échange reçu par Wi-Fi Aware est accepté, mais la réponse ne part que si une session Bluetooth existe avec ce pair.
-- L'adresse est envoyée à tout pair avec qui une session Noise s'établit, y compris des clients BitChat qui l'ignorent. Elle n'a rien de secret : elle est de toute façon annoncée sur LoRa.
+- L'adresse est envoyée à tout pair avec qui une session Noise s'établit, y compris des clients BitChat qui l'ignorent. Elle n'a rien de secret : elle est de toute façon annoncée sur LoRa dès que le téléphone utilise une antenne.

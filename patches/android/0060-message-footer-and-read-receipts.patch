@@ -1,0 +1,381 @@
+diff --git a/app/src/main/java/com/bitchat/android/nostr/NostrDirectMessageHandler.kt b/app/src/main/java/com/bitchat/android/nostr/NostrDirectMessageHandler.kt
+--- a/app/src/main/java/com/bitchat/android/nostr/NostrDirectMessageHandler.kt
++++ b/app/src/main/java/com/bitchat/android/nostr/NostrDirectMessageHandler.kt
+@@ -180,8 +180,11 @@
+                 }
+ 
+                 if (isViewing && !suppressUnread) {
+-                    val nostrTransport = NostrTransport.getInstance(application)
+-                    nostrTransport.sendReadReceiptGeohash(pm.messageID, senderPubkey, recipientIdentity)
++                    // Meshmo: with read receipts off, it counts as handled and never leaves (brand/BrandReadReceipts.kt).
++                    if (com.bitchat.android.brand.BrandReadReceipts.isOn(application)) {
++                        val nostrTransport = NostrTransport.getInstance(application)
++                        nostrTransport.sendReadReceiptGeohash(pm.messageID, senderPubkey, recipientIdentity)
++                    }
+                     seenStore.markReadLocally(pm.messageID)
+                     seenStore.markReadReceiptSent(pm.messageID)
+                 }
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+--- a/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatViewModel.kt
+@@ -174,6 +174,7 @@
+         },
+         markMessageReadLocally = { messageID ->
+             seenMessageStore.markReadLocally(messageID)
++            withholdReadReceipt(messageID)
+         }
+     )
+     private val commandProcessor = CommandProcessor(
+@@ -220,9 +221,16 @@
+         getMeshService = { mesh },
+         markMessageReadLocally = { messageID ->
+             seenMessageStore.markReadLocally(messageID)
+-        }
++            withholdReadReceipt(messageID)
++        },
++        sendsReadReceipts = { com.bitchat.android.brand.BrandReadReceipts.isOn(application) },
+     )
+-    
++
++    /** Meshmo: a message read while receipts are off counts as handled, so its receipt never leaves later. */
++    private fun withholdReadReceipt(messageID: String) {
++        if (!com.bitchat.android.brand.BrandReadReceipts.isOn(getApplication())) seenMessageStore.markReadReceiptSent(messageID)
++    }
++
+     // New Geohash architecture ViewModel (replaces God object service usage in UI path)
+     val geohashViewModel = GeohashViewModel(
+         application = application,
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshDelegateHandler.kt b/app/src/main/java/com/bitchat/android/ui/MeshDelegateHandler.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshDelegateHandler.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshDelegateHandler.kt
+@@ -30,6 +30,8 @@
+     private val getMyPeerID: () -> String,
+     private val getMeshService: () -> MeshService,
+     private val markMessageReadLocally: (messageID: String) -> Unit = {},
++    // Meshmo: read receipts can be turned off (brand/BrandReadReceipts.kt).
++    private val sendsReadReceipts: () -> Boolean = { true },
+     private val reconciliationDispatcher: CoroutineDispatcher = Dispatchers.IO,
+ ) : BluetoothMeshDelegate {
+     private val peerUpdates = Channel<List<String>>(Channel.CONFLATED)
+@@ -283,7 +285,7 @@
+                     ?: senderPeerID.takeIf {
+                         com.bitchat.android.services.ContactIdentityResolver.isMeshPeerId(it)
+                     }
+-                if (meshPeerID != null &&
++                if (sendsReadReceipts() && meshPeerID != null &&
+                     mesh.getPeerInfo(meshPeerID)?.isConnected == true &&
+                     mesh.hasEstablishedSession(meshPeerID)
+                 ) {
+diff --git a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+@@ -30,12 +30,10 @@
+ import androidx.compose.foundation.layout.calculateEndPadding
+ import androidx.compose.foundation.layout.calculateStartPadding
+ import androidx.compose.foundation.layout.Row
+-import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.heightIn
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+-import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.layout.widthIn
+ import androidx.compose.foundation.lazy.LazyColumn
+ import androidx.compose.foundation.lazy.LazyListState
+@@ -63,22 +61,18 @@
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+ import androidx.compose.ui.input.pointer.pointerInput
+-import androidx.compose.ui.layout.onSizeChanged
+ import androidx.compose.ui.platform.LocalContext
+-import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.platform.LocalHapticFeedback
+ import androidx.compose.ui.platform.LocalLayoutDirection
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.semantics.contentDescription
+ import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.text.AnnotatedString
+-import androidx.compose.ui.text.TextLayoutResult
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.IntOffset
+-import androidx.compose.ui.unit.IntSize
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import com.bitchat.android.ui.theme.BitchatFontFamily
+@@ -92,7 +86,6 @@
+ import com.bitchat.android.spam.SpamVerdict
+ import com.bitchat.android.ui.media.FileMessageItem
+ import com.bitchat.android.brand.brandBubbleColors
+-import com.bitchat.android.ui.theme.BASE_FONT_SIZE
+ import com.bitchat.android.ui.theme.BitchatMotion
+ import com.bitchat.android.ui.theme.ChatUiModeManager
+ import com.bitchat.android.ui.theme.ChatVisualTokens
+@@ -499,26 +492,21 @@
+             }
+         }
+ 
+-        // Bubble mode: text and media bubbles carry the marker inline, trailing the timestamp.
++        // Bubble mode: text and media bubbles carry the marker on their last line, after the time.
+         // File rows have no bubble shell, so their marker stays beneath the end-aligned row.
+         if (bubbles && message.type == BitchatMessageType.File &&
+             message.isPrivate && message.sender == currentUserNickname
+         ) {
+-            message.deliveryStatus?.let { status ->
+-                Box(
+-                    modifier = Modifier
+-                        .fillMaxWidth()
+-                        .padding(top = 2.dp, end = 4.dp),
+-                    contentAlignment = Alignment.CenterEnd
+-                ) {
+-                    DeliveryStatusIcon(status = status)
+-                }
++            Box(
++                modifier = Modifier
++                    .fillMaxWidth()
++                    .padding(top = 2.dp, end = 4.dp),
++                contentAlignment = Alignment.CenterEnd
++            ) {
++                com.bitchat.android.brand.BrandDeliveryMarks(message, strong = colorScheme.onSurface, quiet = colorScheme.onSurfaceVariant)
+             }
+         }
+ 
+-        // Meshmo: which way an own private message went (brand/BrandDeliveryRoute.kt).
+-        com.bitchat.android.brand.BrandDeliveryRoute(message, currentUserNickname)
+-
+         // Link previews removed; links are now highlighted inline and clickable within the message text
+ 
+         if (spamVerdict != null) {
+@@ -823,8 +811,8 @@
+     }
+ 
+     // The timestamp trails the body rather than occupying its own column, so a short message
+-    // no longer reserves a full-width row for eight grey characters. Self bubbles leave the
+-    // timestamp to their meta cluster (see BubbleTextMessageLayout).
++    // no longer reserves a full-width row for eight grey characters. Bubbles leave it to their
++    // last line (see BubbleTextMessageLayout).
+     val bodyText = remember(
+         displayMessage,
+         currentUserNickname,
+@@ -844,7 +832,7 @@
+             linkColor = if (bubbles) brandBubbleColors(isSelf, colorScheme).link else colorScheme.secondary,
+             mentionPeerIdentities = mentionPeerIdentities,
+             timeFormatter = timeFormatter,
+-            includeTimestamp = !bubbles || !isSelf,
++            includeTimestamp = !bubbles,
+         )
+     }
+ 
+@@ -967,35 +955,6 @@
+         // opposite edge, while short ones hug their content.
+         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+             val maxBubbleWidth = maxWidth * ChatVisualTokens.BubbleMaxWidthFraction
+-            val density = LocalDensity.current
+-            val textCapPx = with(density) {
+-                (maxBubbleWidth - ChatVisualTokens.BubblePaddingHorizontal * 2 - 2.dp).toPx()
+-            }
+-            var bodyLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+-            var clusterSize by remember { mutableStateOf(IntSize.Zero) }
+-
+-            // The meta cluster (timestamp, then delivery checks for own private messages) rides
+-            // flush-right on the body's last line when that line has room for it, and drops
+-            // below the text only when it does not. Placement is computed from the laid-out
+-            // text, so wrapping is never influenced by the cluster: no early wraps, no slack
+-            // carved out of the first lines, no minimum bubble width.
+-            val metaGapPx = with(density) { 8.dp.toPx() }
+-            val metaPlan = remember(bodyLayout, clusterSize, textCapPx) {
+-                val layout = bodyLayout ?: return@remember null
+-                if (layout.lineCount == 0 || clusterSize.width <= 0) return@remember null
+-                val lastLineRight = layout.getLineRight(layout.lineCount - 1)
+-                if (lastLineRight + metaGapPx + clusterSize.width <= textCapPx) {
+-                    BubbleMetaPlan(
+-                        widthPx = maxOf(layout.size.width.toFloat(), lastLineRight + metaGapPx + clusterSize.width),
+-                        reserveOwnLine = false,
+-                    )
+-                } else {
+-                    BubbleMetaPlan(
+-                        widthPx = maxOf(layout.size.width.toFloat(), clusterSize.width.toFloat()),
+-                        reserveOwnLine = true,
+-                    )
+-                }
+-            }
+ 
+             Box(
+                 modifier = Modifier
+@@ -1032,85 +991,44 @@
+                             softWrap = false,
+                             overflow = TextOverflow.Ellipsis,
+                             style = MessageSenderTextStyle,
+-                        )
+-                    }
+-
+-                    Box(
+-                        modifier = if (isSelf && metaPlan != null) {
+-                            Modifier.width(with(density) { metaPlan!!.widthPx.toDp() })
+-                        } else {
+-                            Modifier
+-                        }
+-                    ) {
+-                        AnnotatedClickableText(
+-                            text = bodyText,
+-                            annotationTags = listOf("geohash_click", "url_click"),
+-                            onAnnotationClick = { tag, item ->
+-                                when (tag) {
+-                                    "geohash_click" -> {
+-                                        navigateToGeohash(context, item)
+-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+-                                        true
+-                                    }
++                        )
++                    }
+ 
+-                                    "url_click" -> {
+-                                        openMessageUrl(context, item)
+-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+-                                        true
+-                                    }
+-
+-                                    else -> false
++                    AnnotatedClickableText(
++                        text = bodyText,
++                        annotationTags = listOf("geohash_click", "url_click"),
++                        onAnnotationClick = { tag, item ->
++                            when (tag) {
++                                "geohash_click" -> {
++                                    navigateToGeohash(context, item)
++                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
++                                    true
+                                 }
+-                            },
+-                            onLongPress = onLongPress,
+-                            modifier = Modifier.padding(
+-                                bottom = if (metaPlan?.reserveOwnLine == true) {
+-                                    with(density) { clusterSize.height.toDp() }
+-                                } else {
+-                                    0.dp
+-                                }
+-                            ),
+-                            fontFamily = BitchatFontFamily,
+-                            softWrap = true,
+-                            overflow = TextOverflow.Visible,
+-                            style = MessageBodyTextStyle.copy(color = bubbleColors.text),
+-                            onTextLayout = { bodyLayout = it },
+-                        )
+ 
+-                        if (isSelf) {
+-                            Row(
+-                                verticalAlignment = Alignment.CenterVertically,
+-                                modifier = Modifier
+-                                    .align(Alignment.BottomEnd)
+-                                    .onSizeChanged { clusterSize = it }
+-                                    .graphicsLayer { alpha = if (metaPlan != null) 1f else 0f },
+-                            ) {
+-                                Text(
+-                                    text = formatTextMessageMetadata(message, timeFormatter).text,
+-                                    color = bubbleColors.meta,
+-                                    fontSize = (BASE_FONT_SIZE - 4).sp,
+-                                    fontFamily = BitchatFontFamily,
+-                                )
+-                                if (message.isPrivate) {
+-                                    message.deliveryStatus?.let { status ->
+-                                        Spacer(Modifier.width(4.dp))
+-                                        DeliveryStatusIcon(status = status)
+-                                    }
++                                "url_click" -> {
++                                    openMessageUrl(context, item)
++                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
++                                    true
+                                 }
++
++                                else -> false
+                             }
+-                        }
+-                    }
++                        },
++                        onLongPress = onLongPress,
++                        fontFamily = BitchatFontFamily,
++                        softWrap = true,
++                        overflow = TextOverflow.Visible,
++                        style = MessageBodyTextStyle.copy(color = bubbleColors.text),
++                    )
++
++                    // Meshmo: the time, the way it went and the checks on a line of their own (brand/BrandMessageFooter.kt).
++                    com.bitchat.android.brand.BrandMessageFooter(message, isSelf, timeFormatter, Modifier.align(Alignment.End))
+                 }
+             }
+         }
+     }
+ }
+ 
+-private data class BubbleMetaPlan(
+-    val widthPx: Float,
+-    val reserveOwnLine: Boolean,
+-)
+-
+ @OptIn(ExperimentalFoundationApi::class)
+ @Composable
+ private fun CashuMessageContent(
+diff --git a/app/src/main/java/com/bitchat/android/ui/media/MediaBubbleShell.kt b/app/src/main/java/com/bitchat/android/ui/media/MediaBubbleShell.kt
+--- a/app/src/main/java/com/bitchat/android/ui/media/MediaBubbleShell.kt
++++ b/app/src/main/java/com/bitchat/android/ui/media/MediaBubbleShell.kt
+@@ -7,14 +7,10 @@
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+-import androidx.compose.foundation.layout.Row
+-import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+-import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Alignment
+@@ -23,15 +19,12 @@
+ import androidx.compose.ui.platform.LocalHapticFeedback
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+-import androidx.compose.ui.unit.sp
++import com.bitchat.android.brand.BrandMessageFooter
+ import com.bitchat.android.brand.brandBubbleColors
+ import com.bitchat.android.core.ui.component.text.AnnotatedClickableText
+ import com.bitchat.android.model.BitchatMessage
+-import com.bitchat.android.ui.DeliveryStatusIcon
+-import com.bitchat.android.ui.formatTextMessageMetadata
+ import com.bitchat.android.ui.formatTextMessageSender
+ import com.bitchat.android.ui.isFromSelf
+-import com.bitchat.android.ui.theme.BASE_FONT_SIZE
+ import com.bitchat.android.ui.theme.BitchatFontFamily
+ import com.bitchat.android.ui.theme.ChatVisualTokens
+ import com.bitchat.android.ui.theme.LocalBitchatPalette
+@@ -128,24 +121,8 @@
+ 
+                 content()
+ 
+-                Row(
+-                    verticalAlignment = Alignment.CenterVertically,
+-                    modifier = Modifier.align(Alignment.End),
+-                ) {
+-                    Text(
+-                        // Passmot: the time in the bubble's own shade, as under a text message.
+-                        text = formatTextMessageMetadata(message, timeFormatter).text,
+-                        fontFamily = BitchatFontFamily,
+-                        fontSize = (BASE_FONT_SIZE - 4).sp,
+-                        color = bubbleColors.meta,
+-                    )
+-                    if (isSelf && message.isPrivate) {
+-                        message.deliveryStatus?.let { status ->
+-                            Spacer(Modifier.width(4.dp))
+-                            DeliveryStatusIcon(status = status)
+-                        }
+-                    }
+-                }
++                // Meshmo: the same last line as under a text message (brand/BrandMessageFooter.kt).
++                BrandMessageFooter(message, isSelf, timeFormatter, Modifier.align(Alignment.End))
+             }
+         }
+     }

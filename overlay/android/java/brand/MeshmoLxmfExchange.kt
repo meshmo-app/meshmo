@@ -16,9 +16,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
+import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 import org.bouncycastle.crypto.signers.Ed25519Signer
 import java.security.MessageDigest
+import java.security.SecureRandom
 
 /** An LXMF delivery address with the Reticulum public key behind it. */
 class MeshmoLxmfAddress(destinationHash: ByteArray, publicKey: ByteArray) {
@@ -131,6 +134,41 @@ object MeshmoLxmfAddressCodec {
 }
 
 /**
+ * This phone's Reticulum identity: 64 private bytes, the X25519 key then the Ed25519 seed, as
+ * RNS.Identity.from_bytes reads them. Address and signature are the ones Reticulum computes.
+ */
+internal class MeshmoLxmfIdentity(privateKey: ByteArray) {
+    companion object {
+        private const val HALF = MeshmoLxmfAddressCodec.KEY_SIZE / 2
+
+        fun newKey(): ByteArray = ByteArray(MeshmoLxmfAddressCodec.KEY_SIZE).also(SecureRandom()::nextBytes)
+    }
+
+    private val keyBytes = privateKey.copyOf()
+    val privateKey: ByteArray get() = keyBytes.copyOf()
+    private val signing: Ed25519PrivateKeyParameters
+    val address: MeshmoLxmfAddress
+
+    init {
+        require(keyBytes.size == MeshmoLxmfAddressCodec.KEY_SIZE) { "An identity is ${MeshmoLxmfAddressCodec.KEY_SIZE} bytes" }
+        signing = Ed25519PrivateKeyParameters(keyBytes, HALF)
+        val publicKey = X25519PrivateKeyParameters(keyBytes, 0).generatePublicKey().encoded + signing.generatePublicKey().encoded
+        address = MeshmoLxmfAddress(MeshmoLxmfAddressCodec.deliveryHash(publicKey), publicKey)
+    }
+
+    /** The exchange v2 for the Noise session between [ownNoiseKey] and [remoteNoiseKey]. */
+    fun exchangePayload(ownNoiseKey: ByteArray, remoteNoiseKey: ByteArray): ByteArray {
+        val hash = address.destinationHash
+        val signed = MeshmoLxmfAddressCodec.signedData(ownNoiseKey, remoteNoiseKey, hash)
+        val signer = Ed25519Signer()
+        signer.init(true, signing)
+        signer.update(signed, 0, signed.size)
+        return byteArrayOf(MeshmoLxmfAddressCodec.TYPE, MeshmoLxmfAddressCodec.VERSION) + hash + address.publicKey +
+            signer.generateSignature()
+    }
+}
+
+/**
  * Sends our address for each Noise generation and peer, and handles at most one received
  * exchange per peer and generation.
  *
@@ -193,7 +231,7 @@ class MeshmoLxmfExchanger(
         if (signer == null) return false
         val session = link.session(peerID) ?: return false
         val key = key(peerID, session)
-        // Signing goes through Python: skip it while nothing is due.
+        // Nothing is signed while nothing is due.
         if (synchronized(this) { !isDue(key) }) return false
         val payload = signer.payload(session.remoteStaticKey)?.takeIf { it.size == MeshmoLxmfAddressCodec.SIZE } ?: return false
         if (!claimSend(key)) return false
@@ -216,21 +254,26 @@ class MeshmoLxmfExchanger(
  * does not keep a list of everyone it met.
  */
 object MeshmoLxmfRetention {
-    fun keep(contact: String, noiseKey: ByteArray): Boolean =
-        runCatching { FavoritesPersistenceService.shared.getFavoriteStatus(noiseKey)?.isFavorite == true }
-            .getOrDefault(false) || hasConversation(contact)
+    /** The contacts whose address is stored. */
+    fun kept(): Set<String> = favorites() + conversations()
 
-    fun hasConversation(contact: String): Boolean =
-        AppStateStore.privateMessages.value.any { (id, messages) ->
-            messages.isNotEmpty() &&
-                (id == contact || runCatching { ContactDirectory.canonicalConversationId(id) }.getOrNull() == contact)
-        }
+    private fun favorites(): Set<String> = runCatching {
+        FavoritesPersistenceService.shared.getOurFavorites()
+            .map { ContactIdentityResolver.contactConversationIdForNoiseKey(it.peerNoisePublicKey) }.toSet()
+    }.getOrDefault(emptySet())
+
+    private fun conversations(): Set<String> =
+        AppStateStore.privateMessages.value.filterValues { it.isNotEmpty() }.keys.flatMap { id ->
+            listOfNotNull(id, runCatching { ContactDirectory.canonicalConversationId(id) }.getOrNull())
+        }.toSet()
 }
 
 /** Address exchange inside BitChat Noise sessions. Never sent or accepted over Nostr. */
 object MeshmoLxmfExchange {
     private const val TAG = "MeshmoLxmfExchange"
     private const val POLL_MS = 2_000L
+    /** Received addresses are checked for storage once in this many polls. */
+    private const val PERSIST_EVERY = 5
 
     private val exchanger = MeshmoLxmfExchanger()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -242,7 +285,7 @@ object MeshmoLxmfExchange {
             mesh.sendNoisePlaintextForSession(plaintext, peerID, session)
     }
 
-    /** Our exchange for one session, signed by Reticulum with our and the peer's Noise static keys. */
+    /** Our exchange for one session, bound to our and the peer's Noise static keys. */
     private fun signer(mesh: BluetoothMeshService) = MeshmoLxmfExchanger.Signer { remote ->
         mesh.getStaticNoisePublicKey()?.let { own -> MeshmoLxmf.exchangePayload(own, remote) }
     }
@@ -251,13 +294,18 @@ object MeshmoLxmfExchange {
     fun isExchange(plaintext: ByteArray): Boolean =
         plaintext.isNotEmpty() && plaintext[0] == MeshmoLxmfAddressCodec.TYPE
 
-    /** Offers our address to each peer with an established BLE Noise session. */
+    /**
+     * Offers our address to each peer with an established BLE Noise session, and stores the
+     * received addresses once their contact is a favorite or has a conversation.
+     */
     @Synchronized
     fun start() {
         if (poller?.isActive == true) return
         poller = scope.launch {
+            var polls = 0
             while (isActive) {
                 runCatching { offerToAll() }.onFailure { Log.w(TAG, "Address offer failed", it) }
+                if (++polls % PERSIST_EVERY == 0) MeshmoLxmf.persistKeptLinks()
                 delay(POLL_MS)
             }
         }
@@ -288,7 +336,7 @@ object MeshmoLxmfExchange {
             return
         }
         val contact = ContactIdentityResolver.contactConversationIdForNoiseKey(sender)
-        val keep = MeshmoLxmfRetention.keep(contact, sender)
+        val keep = contact in MeshmoLxmfRetention.kept()
         MeshmoLxmf.acceptExchange(context, contact, plaintext, sender, own, keep) { valid ->
             if (!valid) return@acceptExchange
             val mesh = MeshServiceHolder.meshService ?: return@acceptExchange

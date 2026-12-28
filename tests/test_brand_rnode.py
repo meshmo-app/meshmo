@@ -61,6 +61,10 @@ class Antenna:
 
 
 class Framing(unittest.TestCase):
+    def test_it_is_a_channel_shared_by_the_antennas_in_range(self):
+        # Without it Reticulum stops repeating an announce as soon as another antenna does.
+        self.assertTrue(Antenna(self).interface.shared_medium)
+
     def test_every_byte_value_survives_one_byte_at_a_time(self):
         payload = bytes(range(256)) * 2
         data = rnode.frame(rnode.CMD_DATA, payload)

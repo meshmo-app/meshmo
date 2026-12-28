@@ -173,6 +173,8 @@
     <string name="brand_settings_live_voice_hint">Ta voix part pendant que tu parles, comme un talkie-walkie. Un message vocal part toujours quand tu relâches.</string>
     <string name="brand_settings_hide_previews">Masquer le contenu des notifications</string>
     <string name="brand_settings_hide_previews_hint">L’écran verrouillé dit qu’un message est arrivé, sans montrer le texte, qui l’envoie ni le salon.</string>
+    <string name="brand_settings_read_receipts">Confirmations de lecture</string>
+    <string name="brand_settings_read_receipts_hint">Si tu les désactives, les autres ne voient plus quand tu lis, et tu ne vois plus quand ils lisent.</string>
     <string name="brand_notification_room_hidden">Nouveau message dans un salon</string>
     <string name="brand_settings_network">Réseau</string>
     <string name="brand_settings_tor">Passer par Tor</string>
@@ -333,9 +335,15 @@
     <string name="brand_antenna_share_section">Partage</string>
     <string name="brand_antenna_share">Partager mon antenne</string>
     <string name="brand_antenna_share_hint">Les Meshmo autour de toi sans antenne passent par la tienne pour rejoindre Reticulum. Leurs messages privés restent chiffrés. Ça compte dans ton temps d’émission.</string>
-    <string name="brand_route_bluetooth">Remis · Bluetooth</string>
-    <string name="brand_route_antenna">Remis · antenne</string>
-    <string name="brand_route_antenna_pending">En route par antenne…</string>
+    <string name="brand_route_bluetooth">par Bluetooth</string>
+    <string name="brand_route_antenna">par antenne</string>
+    <string name="brand_route_antenna_pending">en route par antenne</string>
+    <string name="brand_delivery_sending">Envoi en cours</string>
+    <string name="brand_delivery_sent">Envoyé</string>
+    <string name="brand_delivery_delivered">Remis</string>
+    <string name="brand_delivery_read">Lu</string>
+    <string name="brand_delivery_failed">Non envoyé</string>
+    <string name="brand_delivery_members">Remis à %1$d sur %2$d</string>
     <string name="brand_dm_status_antenna">Chiffré de bout en bout · par antenne</string>
     <!-- Public antenna room "Plus loin" (docs/PUBLIC-ROOM-ANTENNA.md) -->
     <string name="brand_far_room_title">Plus loin</string>

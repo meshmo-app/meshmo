@@ -91,6 +91,22 @@ class MeshmoRequestsTest {
 
     private val waiting get() = MeshmoRequests.all.value
 
+    @Test
+    fun `only a linked address heard over the antenna network is reported`() {
+        val heard = mutableListOf<String>()
+        val listener = MeshmoLxmf.onReachable
+        MeshmoLxmf.onReachable = { heard += it }
+        try {
+            callback.reachable(address)
+            assertTrue(heard.isEmpty())
+            assertTrue(MeshmoLxmf.links(context).bindScanned(address))
+            callback.reachable(address)
+        } finally {
+            MeshmoLxmf.onReachable = listener
+        }
+        assertEquals(listOf(conversation), heard)
+    }
+
     // Rules
 
     @Test

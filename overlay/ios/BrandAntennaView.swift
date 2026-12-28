@@ -711,35 +711,6 @@ struct BrandAntennaButton: View {
     }
 }
 
-/// The small line under one of my private messages that says which way it went: Bluetooth,
-/// the antenna, or still on its way by antenna. Nothing while the route is unknown.
-/// Called from upstream's TextMessageView (patch 0032).
-struct BrandDeliveryRoute: View {
-    let messageID: String
-    let status: DeliveryStatus
-    @ObservedObject private var routes = BrandRoutes.shared
-
-    var body: some View {
-        if let label = BrandRouteRules.label(delivered: BrandRouteRules.acknowledged(status), record: routes.records[messageID]) {
-            let antenna = label == .deliveredAntenna
-            HStack(spacing: 4) {
-                if antenna {
-                    Image(systemName: "antenna.radiowaves.left.and.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .accessibilityHidden(true)
-                }
-                Text(LocalizedStringKey(label.key), tableName: "Brand")
-                    .font(.brand(size: 12, weight: antenna ? .bold : .regular))
-                    .lineLimit(1)
-            }
-            // Drawn inside my own bubble: its text color reads on it, rust, apricot or grey do not.
-            .foregroundColor(BrandColor.text.opacity(0.85))
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.top, 2)
-        }
-    }
-}
-
 /// The antenna guide of Meshmo's website, shown over the app: Safari's own bar there closes
 /// the page or opens it in the browser.
 private struct BrandAntennaGuideLink<Label: View>: View {

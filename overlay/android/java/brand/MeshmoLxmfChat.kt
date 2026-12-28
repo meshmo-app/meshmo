@@ -2,9 +2,14 @@ package com.bitchat.android.brand
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.viewModelScope
 import com.bitchat.android.model.BitchatMessage
+import com.bitchat.android.model.BitchatMessageType
 import com.bitchat.android.model.DeliveryStatus
+import com.bitchat.android.service.MeshServiceHolder
 import com.bitchat.android.services.AppStateStore
 import com.bitchat.android.services.ContactIdentityResolver
 import com.bitchat.android.ui.ChatState
@@ -12,23 +17,53 @@ import com.bitchat.android.ui.ChatViewModel
 import com.bitchat.android.ui.MessageManager
 import com.bitchat.android.ui.PrivateChatManager
 import com.bitchat.android.ui.PrivateMessageOrigin
+import com.bitchat.android.util.AppConstants
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Date
+
+/** Which of my messages go out again by antenna. Pure, so they can be unit tested. */
+object MeshmoResendRules {
+    /** As long as bitchat's own router keeps trying. */
+    const val MAX_AGE_MS = AppConstants.Router.OUTBOX_MESSAGE_TTL_MS
+    /** A few messages at a time: each one takes seconds of radio time. */
+    const val MAX_AT_ONCE = 10
+    /** Shortest time between 2 tries of one message to someone just heard. */
+    const val HEARD_GAP_MS = 60_000L
+    /** The same when the antenna comes back, which says nothing about the recipient. */
+    const val ONLINE_GAP_MS = 5 * 60_000L
+
+    /** My text messages of one conversation that nobody confirmed, in the conversation's order. */
+    fun unconfirmed(messages: List<BitchatMessage>, myPeerID: String, nowMs: Long): List<BitchatMessage> =
+        messages.filter {
+            it.isPrivate && it.type == BitchatMessageType.Message && it.senderPeerID == myPeerID &&
+                it.deliveryStatus !is DeliveryStatus.Delivered && it.deliveryStatus !is DeliveryStatus.Read &&
+                nowMs - it.timestamp.time < MAX_AGE_MS
+        }
+}
 
 /**
  * Connects [MeshmoLxmf] to the conversations of the current [ChatViewModel], or straight to
  * bitchat's message storage while the app runs without a screen.
  */
 object MeshmoLxmfChat {
+    private const val TAG = "MeshmoLxmfChat"
+
     /** Outlives every view model, so a message taken from the antenna is always stored. */
     private val storing = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** The view model whose conversations receive the antenna's messages. Main thread. */
     private var owner: ChatViewModel? = null
+
+    /** When each message last went out again (SystemClock.elapsedRealtime). Main thread. */
+    private val resent = object : LinkedHashMap<String, Long>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>) = size > 1000
+    }
 
     fun attach(
         vm: ChatViewModel,
@@ -86,6 +121,9 @@ object MeshmoLxmfChat {
     private fun startTransports(app: Context) {
         MeshmoRoutes.attach { MeshmoLxmf.store(app) }
         MeshmoRequests.attach { MeshmoLxmf.store(app) }
+        MeshmoLxmf.onStored = { AppStateStore.updatePrivateMessageStatus(it, DeliveryStatus.Sent) }
+        MeshmoLxmf.onReachable = { contact -> sendAgain(app, MeshmoResendRules.HEARD_GAP_MS) { setOf(contact) } }
+        MeshmoLxmf.onOnline = { sendAgain(app, MeshmoResendRules.ONLINE_GAP_MS) { MeshmoLxmf.links(app).all().keys } }
         // Antenna conversations take their name from it, notifications included.
         BrandAliases.load(app)
         MeshmoLxmf.loadAntenna(app)
@@ -114,9 +152,7 @@ object MeshmoLxmfChat {
             reportDelivery(contact, id, delivered, { null }) { AppStateStore.updatePrivateMessageStatus(id, it) }
         }
         MeshmoLxmf.setReceiver(receiver(storing, storing) { incoming ->
-            val blocked = ContactIdentityResolver.fingerprintFromContactConversationId(incoming.contact)
-                ?.let { MeshmoRelay.isSavedAsBlocked(app, it) } == true
-            if (blocked) return@receiver
+            if (isBlocked(app, incoming.contact)) return@receiver
             val message = messageOf(incoming, runCatching { MeshmoLxmf.conversationName(incoming.contact) }.getOrNull())
             if (storeWithoutScreen(incoming.contact, message)) {
                 MeshmoRoutes.receivedByAntenna(incoming.id)
@@ -124,6 +160,58 @@ object MeshmoLxmfChat {
             }
         })
     }
+
+    /**
+     * Sends by antenna what the recipients have not confirmed. BitChat's router repeats a
+     * message over Bluetooth and the Internet only. A recipient who already has the message
+     * keeps one copy: the ID stays the same. [contacts] may read encrypted preferences.
+     */
+    private fun sendAgain(app: Context, gapMs: Long, contacts: () -> Set<String>) = storing.launch {
+        try {
+            val myPeerID = MeshServiceHolder.unifiedMeshService?.myPeerID ?: return@launch
+            val reachable = withContext(Dispatchers.IO) { contacts().filterNot { isBlocked(app, it) } }
+            sendAgain(reachable, myPeerID, gapMs) { contact, message ->
+                MeshmoLxmf.dispatch(app, contact, message.content, message.id)
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Messages not sent again", e)
+        }
+    }
+
+    @VisibleForTesting
+    internal suspend fun sendAgain(
+        contacts: List<String>,
+        myPeerID: String,
+        gapMs: Long,
+        send: (String, BitchatMessage) -> Unit,
+    ) {
+        var left = MeshmoResendRules.MAX_AT_ONCE
+        for (contact in contacts) {
+            if (left == 0) return
+            val known = AppStateStore.privateMessages.value[contact] ?: continue
+            // Only the last message of a closed conversation is in memory.
+            if (known.size == 1) AppStateStore.loadPrivateConversationHistory(contact)
+            val now = SystemClock.elapsedRealtime()
+            val messages = AppStateStore.privateMessages.value[contact].orEmpty()
+            MeshmoResendRules.unconfirmed(messages, myPeerID, System.currentTimeMillis())
+                .filter { !MeshmoLxmf.isPending(it.id) && resent[it.id].let { last -> last == null || now - last >= gapMs } }
+                .take(left)
+                .forEach {
+                    left -= 1
+                    resent[it.id] = now
+                    // Shown as failed after the last try: it is on its way again.
+                    if (it.deliveryStatus is DeliveryStatus.Failed) {
+                        AppStateStore.updatePrivateMessageStatus(it.id, DeliveryStatus.Sending)
+                    }
+                    send(contact, it)
+                }
+        }
+    }
+
+    private fun isBlocked(app: Context, contact: String): Boolean =
+        ContactIdentityResolver.fingerprintFromContactConversationId(contact)
+            ?.let { MeshmoRelay.isSavedAsBlocked(app, it) } == true
 
     /** False when the message was already there. As Bluetooth messages do, it waits for the disk. */
     internal suspend fun storeWithoutScreen(contact: String, message: BitchatMessage): Boolean =

@@ -139,6 +139,8 @@
 "brand.settings.live_voice.hint" = "Your voice goes out while you speak, like a walkie-talkie. Incoming live voice plays by itself.";
 "brand.settings.hide_previews" = "Hide notification content";
 "brand.settings.hide_previews.hint" = "The lock screen says a message arrived without showing the text, who sent it or the room.";
+"brand.settings.read_receipts" = "Read receipts";
+"brand.settings.read_receipts.hint" = "When off, others no longer see when you read, and you no longer see when they do.";
 "brand.settings.network" = "Network";
 "brand.settings.tor" = "Go through Tor";
 "brand.settings.tor.hint" = "Hides your IP address from Internet relays. Recommended.";
@@ -319,9 +321,9 @@
 "brand.antenna.share_section" = "Sharing";
 "brand.antenna.share" = "Share my antenna";
 "brand.antenna.share_hint" = "Meshmo users around you without an antenna go through yours to reach Reticulum. Their private messages stay encrypted. It counts in your airtime.";
-"brand.route.bluetooth" = "Delivered · Bluetooth";
-"brand.route.antenna" = "Delivered · antenna";
-"brand.route.antenna_pending" = "On its way by antenna…";
+"brand.route.bluetooth" = "by Bluetooth";
+"brand.route.antenna" = "by antenna";
+"brand.route.antenna_pending" = "on its way by antenna";
 "brand.dm.status_antenna" = "End-to-end encrypted · by antenna";
 
 /* Public antenna room (docs/ANTENNA-STRINGS.md, "Public room") */

@@ -11,6 +11,7 @@ struct BrandSettingsView: View {
     @ObservedObject private var bridgeService = BridgeService.shared
     @State private var liveVoiceEnabled = PTTSettings.liveVoiceEnabled
     @State private var hideMessagePreviews = NotificationPrivacySettings.hideMessagePreviews
+    @AppStorage(BrandReadReceipts.key) private var readReceiptsOn = true
     @AppStorage(AppLanguageSettings.overrideKey) private var languageOverride = ""
     @State private var showLanguageRestartNote = false
     @State private var showPanicConfirmation = false
@@ -54,6 +55,12 @@ struct BrandSettingsView: View {
                                 get: { hideMessagePreviews },
                                 set: { hideMessagePreviews = $0; NotificationPrivacySettings.hideMessagePreviews = $0 }
                             )
+                        )
+                        BrandSettingsDivider()
+                        BrandSettingsToggle(
+                            title: "brand.settings.read_receipts",
+                            hint: "brand.settings.read_receipts.hint",
+                            isOn: $readReceiptsOn
                         )
                         BrandSettingsDivider()
                         NavigationLink {

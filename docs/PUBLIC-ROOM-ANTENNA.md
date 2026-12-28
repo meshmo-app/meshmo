@@ -6,7 +6,7 @@ Un salon public unique, porté par l'antenne. Tout téléphone Meshmo dont l'ant
 
 - Destination Reticulum de type `PLAIN`, application `meshmo`, aspects `room`, `v1`. Son hash est `40a5bd9dd8bf2d99949b97ec06fcbb50` (rns 1.6.2).
 - Un message est 1 paquet Reticulum de type DATA envoyé à cette destination, sans lien ni preuve de livraison.
-- Reticulum ne relaie pas les paquets `PLAIN` : un paquet qui a fait plus de 1 saut est rejeté (`Transport.py`). La portée est donc celle de l'antenne, en direct. Aucun relais applicatif en v1.
+- Reticulum ne relaie pas les paquets `PLAIN` : un paquet qui a fait plus de 1 saut est rejeté (`Transport.py`). La portée est donc celle de l'antenne, en direct, même quand les messages privés passent par plusieurs antennes (`ANTENNA-RELAY.md`). Aucun relais applicatif en v1.
 - Le salon est public : le contenu part en clair, comme le salon Bluetooth de BitChat. Chaque message est signé par son auteur.
 
 ## Format du message

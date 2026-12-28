@@ -157,7 +157,7 @@ Pour les testeurs d'Apple, et pour Google (justification du service en arrière-
 5. Éteindre l'écran de l'Android, envoyer un message depuis l'iPhone : la notification arrive (service en arrière-plan).
 6. Montrer les réglages : « Aide et signalement », « Conditions d'utilisation ».
 7. Relier une antenne Heltec à chaque téléphone (écran Antenne), puis éloigner les téléphones hors de portée Bluetooth (autre pièce ou autre bâtiment).
-8. Envoyer un message privé : la ligne « Remis · antenne » apparaît sous la bulle.
+8. Envoyer un message privé : l’icône d’antenne et 2 coches apparaissent sous le texte.
 9. Écrire dans le salon « Plus loin », le message apparaît sur l'autre téléphone.
 10. Trois appuis sur le logo : tout est effacé.
 
@@ -176,7 +176,7 @@ Mettre la vidéo en ligne en « non répertoriée » (YouTube ou lien privé) et
 2. Une conversation privée avec Léa, par Bluetooth, chiffrée de bout en bout.
 3. Le salon « Autour de moi » avec quelques messages.
 4. L'écran Antenne reliée (batterie, réglages radio, temps d'émission, adresse longue portée).
-5. Une conversation privée avec Karim, « Remis · antenne » sous un message.
+5. Une conversation privée avec Karim, l’icône d’antenne et 2 coches sous un message.
 6. Le salon « Plus loin », par antenne.
 
 Images finales (phrase sur fond forêt, capture dessous) : dossier local `meshmo-store/final/{ios,android}/{fr,en}/` (hors dépôt), produites par `meshmo-store/tools/compose.py` à partir des captures brutes de `meshmo-store/captures/`.

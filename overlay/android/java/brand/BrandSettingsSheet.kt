@@ -179,6 +179,7 @@ private fun MainSettings(
     var backgroundEnabled by remember { mutableStateOf(MeshServicePreferences.isBackgroundEnabled(true)) }
     var liveVoiceEnabled by remember { mutableStateOf(LiveVoicePreferences.isEnabled(context)) }
     var notificationsHidden by remember { mutableStateOf(BrandNotificationPrivacy.isHidden(context)) }
+    val readReceiptsOn by remember { BrandReadReceipts.flow(context) }.collectAsState()
     val tor = rememberBrandTorSwitch()
     val torStatus by remember { ArtiTorManager.getInstance() }.statusFlow.collectAsState()
 
@@ -227,6 +228,13 @@ private fun MainSettings(
                 notificationsHidden = it
                 BrandNotificationPrivacy.setHidden(context, it)
             },
+        )
+        SettingsDivider()
+        SettingsToggle(
+            title = stringResource(R.string.brand_settings_read_receipts),
+            hint = stringResource(R.string.brand_settings_read_receipts_hint),
+            checked = readReceiptsOn,
+            onCheckedChange = { BrandReadReceipts.set(context, it) },
         )
         SettingsDivider()
         BlockedPeopleRow(viewModel, onClick = { onOpen(SettingsPage.Blocked) })
