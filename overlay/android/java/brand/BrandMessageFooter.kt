@@ -40,8 +40,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
- * What the footer of one of my private messages ends with. One thin check when it is sent, two
- * when it is delivered, two bold ones when it is read.
+ * What the footer of one of my private messages ends with. One pale check when it is sent, two
+ * when it is delivered, two heavier ones in the color of the time when it is read.
  */
 internal sealed interface BrandDeliveryMark {
     data object Sending : BrandDeliveryMark
@@ -109,7 +109,7 @@ fun BrandDeliveryMarks(message: BitchatMessage, strong: Color, quiet: Color) {
         }
         when (val mark = BrandDeliveryMark.of(status)) {
             BrandDeliveryMark.Sending -> SendingCircle(quiet, size)
-            is BrandDeliveryMark.Checks -> Checks(mark.count, mark.bold, if (mark.bold) strong else quiet, size)
+            is BrandDeliveryMark.Checks -> Checks(mark.count, mark.bold, if (mark.bold) quiet else strong.copy(alpha = 0.5f), size)
             BrandDeliveryMark.Failed ->
                 Icon(Icons.Outlined.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(size * 1.3f))
             is BrandDeliveryMark.Members -> {
@@ -149,7 +149,7 @@ private fun Checks(count: Int, bold: Boolean, color: Color, size: Dp) {
     val step = 0.55f
     Canvas(Modifier.size(width = size * (1f + step * (count - 1)), height = size)) {
         val side = this.size.height
-        val stroke = Stroke(side * if (bold) 0.2f else 0.09f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val stroke = Stroke(side * if (bold) 0.125f else 0.09f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         repeat(count) { index ->
             val x = side * step * index
             val check = Path().apply {

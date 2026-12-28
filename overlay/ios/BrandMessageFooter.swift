@@ -1,8 +1,8 @@
 import BitFoundation
 import SwiftUI
 
-/// What the end of the footer shows for one of my private messages. One thin check when it is
-/// sent, two when it is delivered, two bold ones when it is read.
+/// What the end of the footer shows for one of my private messages. One pale check when it is
+/// sent, two when it is delivered, two heavier ones in the color of the time when it is read.
 enum BrandDeliveryMark: Equatable {
     case sending
     case checks(Int, bold: Bool)
@@ -142,10 +142,10 @@ private struct BrandDeliveryMarkView: View {
         case .sending:
             symbol("circle").foregroundColor(quiet)
         case .checks(let count, let bold):
-            HStack(spacing: size * (bold ? -0.3 : -0.2)) {
-                ForEach(0..<count, id: \.self) { _ in symbol("checkmark", weight: bold ? .black : .regular) }
+            HStack(spacing: size * (bold ? -0.25 : -0.2)) {
+                ForEach(0..<count, id: \.self) { _ in symbol("checkmark", weight: bold ? .semibold : .regular) }
             }
-            .foregroundColor(bold ? BrandColor.text : quiet)
+            .foregroundColor(bold ? quiet : BrandColor.text.opacity(0.5))
         case .carried:
             symbol("figure.walk").foregroundColor(quiet)
         case .failed:
