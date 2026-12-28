@@ -33,7 +33,7 @@
     "command.unblock.done_geo": "%@ débloqué dans les salons par zone",
     "command.unblock.usage": "usage : /unblock <nom>",
     "content.delivery.reason.private_media_too_many_fragments": "Le fichier est trop lourd pour l’application de cette personne (plus de 256 fragments)",
-    "content.private_media.legacy_warning.message": "L’application de %@ ne prend pas en charge les médias privés chiffrés. Ce fichier sera signé mais pas chiffré de bout en bout : les téléphones qui le relaient pourront le voir. L’envoyer quand même ?",
+    "content.private_media.legacy_warning.message": "L’application utilisée par %@ ne prend pas en charge les médias privés chiffrés. Ce fichier sera signé mais pas chiffré de bout en bout : les téléphones qui le relaient pourront le voir. L’envoyer quand même ?",
     "app_info.appearance.liquid_glass": "verre",
     "app_info.appearance.matrix": "papier",
     "app_info.features.bridge.description": "relie par Internet des groupes de téléphones voisins, pour qu’une même foule ne soit pas coupée par la portée radio",
@@ -131,9 +131,11 @@
     "system.group.created": "Groupe '%@' créé. Utilise /group invite @nom pour ajouter des personnes.",
     "system.group.joined": "Tu as été ajouté(e) au groupe '%1$@' par %2$@. Il est maintenant dans tes conversations.",
     "system.group.none": "Tu n’es dans aucun groupe. Tape /group create <nom> pour en créer un.",
-    "system.group.peer_identity_unknown": "Impossible de vérifier l’identité de %@ pour l’instant. Attends que cette personne soit à portée.",
+    "system.group.peer_identity_unknown": "Impossible de vérifier qui est %@ pour l’instant. Attends que cette personne soit à portée.",
     "verification.scan.camera_unavailable": "Caméra indisponible. Colle un QR ci-dessous.",
     "app_info.settings.language.restart_note": "Redémarre {name} pour appliquer la nouvelle langue",
+    "board.accessibility.post_row": "Annonce publiée par %@ : %@",
+    "command.ping.started": "Ping vers %@ en cours…",
     "bridge_people.accessibility.row_hint": "Dans ta zone, connecté par le pont Internet"
   },
   "en": {

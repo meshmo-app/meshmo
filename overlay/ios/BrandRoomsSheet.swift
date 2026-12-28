@@ -168,7 +168,7 @@ struct BrandRoomsSheet: View {
                     Text("brand.room.title", tableName: "Brand")
                         .font(.brand(size: 16, weight: .bold))
                         .foregroundColor(BrandColor.text)
-                    Text(String.brandFormat("brand.rooms.sheet.mesh_subtitle", count))
+                    Text(String.brandFormat("brand.rooms.sheet.mesh_subtitle", String.brandPeople(count)))
                         .font(.brand(size: 13))
                         .foregroundColor(BrandColor.muted)
                 }
@@ -228,7 +228,7 @@ struct BrandRoomsSheet: View {
                             .font(.brand(size: 16, weight: .bold))
                             .foregroundColor(BrandColor.text)
                             .lineLimit(1)
-                        Text(String.brandFormat("brand.rooms.sheet.people", coverage, count))
+                        Text(String.brandFormat("brand.rooms.sheet.people", coverage, String.brandPeople(count)))
                             .font(.brand(size: 13))
                             .foregroundColor(BrandColor.muted)
                     }

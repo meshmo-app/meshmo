@@ -115,8 +115,8 @@
     <string name="brand_room_select">Changer de salon</string>
     <string name="brand_rooms_sheet_nearby">Près de moi, par Internet</string>
     <string name="brand_rooms_sheet_favorites">Mes favoris</string>
-    <string name="brand_rooms_sheet_mesh_subtitle">Réseau mesh, par Bluetooth · ~10–50 m · %1$d personnes</string>
-    <string name="brand_rooms_sheet_people">%1$s · %2$d personnes</string>
+    <string name="brand_rooms_sheet_mesh_subtitle">Réseau mesh, par Bluetooth · ~10–50 m · %1$s</string>
+    <string name="brand_rooms_sheet_people">%1$s · %2$s</string>
     <string name="brand_rooms_sheet_area_title">%1$s · %2$s</string>
     <string name="brand_rooms_sheet_location_explainer">Pour parler avec ton quartier ou ta ville, Meshmo a besoin de ta position. Les autres ne voient que la zone choisie. Les messages passent alors par Internet.</string>
     <string name="brand_rooms_sheet_open_settings">Autoriser la position dans les Réglages</string>
@@ -359,7 +359,7 @@
     <string name="brand_scan_aim">Vise le code de l’autre téléphone</string>
     <string name="brand_scan_not_in_range">Cette personne n’est pas à portée Bluetooth. Approche-toi, puis scanne à nouveau.</string>
     <string name="brand_scan_unknown">Ce code n’est pas un code Meshmo ou bitchat.</string>
-    <string name="brand_scan_their_turn">Code de %1$s lu. À son tour, montre-lui ton code.</string>
+    <string name="brand_scan_their_turn">Code lu. Montre maintenant le tien à %1$s.</string>
     <string name="brand_scan_my_turn">%1$s vient de te scanner. Scanne son code à ton tour.</string>
     <string name="brand_scan_open">Ouvrir la conversation</string>
     <string name="brand_location_decline">Non merci</string>
@@ -461,10 +461,10 @@
     <string name="brand_group_error_unknown">Tu n’es plus dans ce groupe.</string>
     <string name="brand_group_error_creator_only">Seule la personne qui a créé le groupe peut faire cela.</string>
     <string name="brand_group_error_not_connected">%1$s n’est plus à portée.</string>
-    <string name="brand_group_error_identity_unknown">L’identité de %1$s n’est pas encore vérifiée. Réessaie dans un instant.</string>
+    <string name="brand_group_error_identity_unknown">Impossible de vérifier qui est %1$s pour l’instant. Réessaie dans un moment.</string>
     <string name="brand_group_error_already_member">%1$s est déjà dans le groupe.</string>
     <string name="brand_group_error_full">Le groupe est complet (16 personnes).</string>
-    <string name="brand_group_error_invite">L’invitation de %1$s n’a pas pu être préparée.</string>
+    <string name="brand_group_error_invite">L’invitation pour %1$s n’a pas pu être préparée.</string>
     <string name="brand_name_length">24 caractères maximum. Raccourcis ton pseudo.</string>
     <string name="brand_name_bytes">Nom trop long pour l’annonce (255 octets UTF-8 maximum).</string>
     <string name="brand_name_room">Dans le salon → « %1$s »</string>
@@ -478,7 +478,7 @@
     <string name="brand_message_block_failed">Impossible de bloquer %1$s. Réessaie quand cette personne est à proximité.</string>
     <string name="brand_report_action">Signaler</string>
     <string name="brand_report_action_hint">Prévenir l’équipe Meshmo.</string>
-    <string name="brand_report_title">Signaler ce message de %1$s</string>
+    <string name="brand_report_title">Signaler ce message envoyé par %1$s</string>
     <string name="brand_report_quote">« %1$s »</string>
     <string name="brand_report_reason_threats">Menaces ou harcèlement</string>
     <string name="brand_report_reason_hate">Haine ou appel à la violence</string>

@@ -586,7 +586,7 @@ struct BrandHomeView: View {
                     tile(
                         systemName: Self.areaIcon(area.level),
                         title: String(localized: String.LocalizationValue(Self.areaKey(area.level)), table: "Brand"),
-                        caption: Self.people(count),
+                        caption: String.brandPeople(count),
                         selected: current == area
                     ) {
                         locationChannelsModel.select(.location(area))
@@ -719,12 +719,6 @@ struct BrandHomeView: View {
         case .province: return "brand.rooms.level.province"
         case .region: return "brand.rooms.level.region"
         }
-    }
-
-    /// "0 personne", "1 personne", "14 personnes": the strings table has no plural rules.
-    private static func people(_ count: Int) -> String {
-        let key = count == 0 ? "brand.rooms.people.zero" : (count == 1 ? "brand.rooms.people.one" : "brand.rooms.people.other")
-        return String.brandFormat(String.LocalizationValue(key), count)
     }
 
     /// Starts under the name, past the note, as in the approved mockup A.

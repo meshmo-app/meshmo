@@ -99,8 +99,8 @@
 "brand.room.select" = "Change room";
 "brand.rooms.sheet.nearby" = "Near me, over the Internet";
 "brand.rooms.sheet.favorites" = "My favorites";
-"brand.rooms.sheet.mesh_subtitle" = "Mesh network, over Bluetooth · ~10–50 m · %lld people";
-"brand.rooms.sheet.people" = "%@ · %lld people";
+"brand.rooms.sheet.mesh_subtitle" = "Mesh network, over Bluetooth · ~10–50 m · %@";
+"brand.rooms.sheet.people" = "%@ · %@";
 "brand.rooms.sheet.area_title" = "%@ · %@";
 "brand.rooms.sheet.location_explainer" = "To talk with your neighborhood or your city, Meshmo needs your position. Others only see the area you choose. Messages then go over the Internet.";
 "brand.rooms.sheet.open_settings" = "Allow location in Settings";

@@ -576,6 +576,21 @@ final class BrandReliabilityTests: XCTestCase {
         XCTAssertTrue(String(line.characters).hasPrefix("Léa is blocked  "))
     }
 
+    func testFrenchCountsAgreeWithOneAndMore() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj"))
+        let french = try XCTUnwrap(Bundle(path: path))
+        let locale = Locale(identifier: "fr_FR")
+        let new = french.localizedString(forKey: "content.jump.new_count", value: nil, table: nil)
+        XCTAssertEqual(String(format: new, locale: locale, 1), "1 nouveau")
+        XCTAssertEqual(String(format: new, locale: locale, 3), "3 nouveaux")
+        for (key, text) in [("one", "1 personne"), ("other", "14 personnes")] {
+            let people = french.localizedString(forKey: "brand.rooms.people.\(key)", value: nil, table: "Brand")
+            XCTAssertEqual(String(format: people, locale: locale, key == "one" ? 1 : 14), text)
+        }
+        XCTAssertNotEqual(String.brandPeople(1), String.brandPeople(2).replacingOccurrences(of: "2", with: "1"))
+        XCTAssertFalse(String.brandFormat("brand.rooms.sheet.people", "1 km", String.brandPeople(1)).contains("%"))
+    }
+
     /// `color` may let some of the opaque `background` through.
     private func contrast(_ color: Color, _ background: Color) -> CGFloat {
         func channels(_ color: Color) -> (rgb: [CGFloat], alpha: CGFloat) {

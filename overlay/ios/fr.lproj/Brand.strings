@@ -35,7 +35,7 @@
 "brand.scan.aim" = "Vise le code de l’autre téléphone";
 "brand.scan.not_in_range" = "Cette personne n’est pas à portée Bluetooth. Approche-toi, puis scanne à nouveau.";
 "brand.scan.unknown" = "Ce code n’est pas un code Meshmo ou bitchat.";
-"brand.scan.their_turn" = "Code de %1$@ lu. À son tour, montre-lui ton code.";
+"brand.scan.their_turn" = "Code lu. Montre maintenant le tien à %1$@.";
 "brand.scan.my_turn" = "%1$@ vient de te scanner. Scanne son code à ton tour.";
 "brand.scan.open" = "Ouvrir la conversation";
 "brand.location.decline" = "Non merci";
@@ -99,8 +99,8 @@
 "brand.room.select" = "Changer de salon";
 "brand.rooms.sheet.nearby" = "Près de moi, par Internet";
 "brand.rooms.sheet.favorites" = "Mes favoris";
-"brand.rooms.sheet.mesh_subtitle" = "Réseau mesh, par Bluetooth · ~10–50 m · %lld personnes";
-"brand.rooms.sheet.people" = "%@ · %lld personnes";
+"brand.rooms.sheet.mesh_subtitle" = "Réseau mesh, par Bluetooth · ~10–50 m · %@";
+"brand.rooms.sheet.people" = "%@ · %@";
 "brand.rooms.sheet.area_title" = "%@ · %@";
 "brand.rooms.sheet.location_explainer" = "Pour parler avec ton quartier ou ta ville, Meshmo a besoin de ta position. Les autres ne voient que la zone choisie. Les messages passent alors par Internet.";
 "brand.rooms.sheet.open_settings" = "Autoriser la position dans les Réglages";
@@ -126,7 +126,7 @@
 "brand.rooms.sheet.go" = "Y aller";
 "brand.rooms.sheet.invalid_code" = "Ce code de lieu n’est pas valide.";
 "brand.rooms.sheet.quick_join" = "Salon de ta région";
-"brand.rooms.sheet.quick_join_note" = "Là où se retrouvent les gens de %@ : la grande zone autour de la ville principale, pas ta position. Ce salon est public et connu, considère qu’il est surveillé. Ça évite de taper un code, ça ne te cache pas.";
+"brand.rooms.sheet.quick_join_note" = "Là où se retrouvent les gens du pays (%@) : la grande zone autour de la ville principale, pas ta position. Ce salon est public et connu, considère qu’il est surveillé. Ça évite de taper un code, ça ne te cache pas.";
 "brand.settings.title" = "Réglages";
 "brand.settings.back" = "Retour";
 "brand.settings.close" = "Fermer";
@@ -400,7 +400,7 @@
 "brand.terms.accept" = "J’ai lu et j’accepte";
 "brand.report.action" = "Signaler";
 "brand.report.action.hint" = "Prévenir l’équipe Meshmo.";
-"brand.report.title" = "Signaler ce message de %@";
+"brand.report.title" = "Signaler ce message envoyé par %@";
 "brand.report.quote" = "« %@ »";
 "brand.report.reason.threats" = "Menaces ou harcèlement";
 "brand.report.reason.hate" = "Haine ou appel à la violence";
