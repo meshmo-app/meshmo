@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -467,11 +468,14 @@ private fun MeshRoomRow(count: Int, isSelected: Boolean, onClick: () -> Unit) {
         BrandRoomDisc(BrandRoomPaper.FOREST, BrandPhonesIcon, size = 40.dp)
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.brand_room_title), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-            Text(stringResource(R.string.brand_rooms_sheet_mesh_subtitle, count), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.brand_rooms_sheet_mesh_subtitle, people(count)), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (isSelected) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
     }
 }
+
+@Composable
+private fun people(count: Int): String = pluralStringResource(R.plurals.brand_rooms_people, count, count)
 
 @Composable
 private fun AreaRoomRow(
@@ -490,7 +494,7 @@ private fun AreaRoomRow(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(stringResource(R.string.brand_rooms_sheet_people, coverage, count), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.brand_rooms_sheet_people, coverage, people(count)), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (isSelected) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }

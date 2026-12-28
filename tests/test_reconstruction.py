@@ -47,4 +47,14 @@ class BrandingContract(unittest.TestCase):
         self.assertNotIn('license_credit',items)
         self.assertNotIn('protocol',items)
 
+class FrenchWording(unittest.TestCase):
+    def test_no_name_follows_a_word_that_needs_an_elision(self):
+        # "de Alice" is wrong and names are not known in advance: the sentence must work with any of them.
+        for path in ('overlay/ios/fr.lproj/Brand.strings','overlay/android/res/values-fr/brand.xml','overlay/ios/copy.json'):
+            for line in (ROOT/path).read_text().splitlines():
+                # The command name of "Impossible de /hug" and the hidden bitchat rooms sheet are not names of people.
+                if 'command.action.not_found' in line or 'location_channels.quick_join' in line: continue
+                with self.subTest(path=path,line=line.strip()):
+                    self.assertNotRegex(line,r'\b(?:[Dd]e|[Qq]ue|[Jj]usque) %(?:\d\$)?[@s]')
+
 if __name__=='__main__': unittest.main()

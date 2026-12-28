@@ -196,4 +196,10 @@ extension String {
     static func brandFormat(_ key: String.LocalizationValue, _ arguments: CVarArg...) -> String {
         String(format: String(localized: key, table: "Brand"), locale: .current, arguments: arguments)
     }
+
+    /// "0 personne", "1 personne", "14 personnes": the strings table has no plural rules.
+    static func brandPeople(_ count: Int) -> String {
+        let key = count == 0 ? "brand.rooms.people.zero" : (count == 1 ? "brand.rooms.people.one" : "brand.rooms.people.other")
+        return brandFormat(LocalizationValue(key), count)
+    }
 }

@@ -1,0 +1,28 @@
+diff --git a/bitchat/Localizable.xcstrings b/bitchat/Localizable.xcstrings
+--- a/bitchat/Localizable.xcstrings
++++ b/bitchat/Localizable.xcstrings
+@@ -57471,9 +57471,21 @@
+           }
+         },
+         "fr" : {
+-          "stringUnit" : {
+-            "state" : "needs_review",
+-            "value" : "%lld nouveaux"
++          "variations" : {
++            "plural" : {
++              "one" : {
++                "stringUnit" : {
++                  "state" : "translated",
++                  "value" : "%lld nouveau"
++                }
++              },
++              "other" : {
++                "stringUnit" : {
++                  "state" : "translated",
++                  "value" : "%lld nouveaux"
++                }
++              }
++            }
+           }
+         },
+         "he" : {
