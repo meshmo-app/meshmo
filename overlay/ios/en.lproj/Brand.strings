@@ -137,6 +137,8 @@
 "brand.settings.messages" = "Messages";
 "brand.settings.live_voice" = "Live voice";
 "brand.settings.live_voice.hint" = "Your voice goes out while you speak, like a walkie-talkie. Incoming live voice plays by itself.";
+"brand.settings.blur_photos" = "Blur received photos";
+"brand.settings.blur_photos.hint" = "A received photo stays blurred until you tap it.";
 "brand.settings.hide_previews" = "Hide notification content";
 "brand.settings.hide_previews.hint" = "The lock screen says a message arrived without showing the text, who sent it or the room.";
 "brand.settings.read_receipts" = "Read receipts";
@@ -433,3 +435,24 @@
 "brand.report.no_mail" = "No e-mail app found. Copy the text and send it to %@.";
 "brand.report.subject" = "Report of a Meshmo message";
 "brand.report.back" = "Back";
+"brand.media_failure.unanswered" = "Not sent. This person’s phone did not answer.";
+"brand.media_failure.outdated" = "Not sent. This person’s app needs an update.";
+"brand.media_failure.too_large" = "Not sent. The file is too large.";
+"brand.media_failure.expired" = "Not sent. It waited too long before starting.";
+"brand.media_failure.full" = "Not sent. Too many files are waiting, try again in a moment.";
+"brand.media_failure.declined" = "Not sent. You chose not to send it without end-to-end encryption.";
+"brand.media_failure.unconfirmed" = "Sent, but nothing confirms that this person received it.";
+"brand.media_failure.interrupted" = "Not sent. The transfer could not finish.";
+"brand.media_failure.encryption" = "Not sent. The encryption did not work.";
+"brand.media_failure.unprepared" = "Not sent. Your phone could not prepare the file.";
+
+/* Photo to confirm, messages sent again */
+"brand.photo.words" = "Add a message";
+"brand.photo.to_person" = "Send to %@";
+"brand.photo.to_room" = "Send to %@";
+"brand.photo.private" = "End-to-end encrypted";
+"brand.photo.public" = "Visible to everyone in range";
+"brand.photo.label" = "Photo to send";
+"brand.resend" = "Send again";
+"brand.message.mine" = "You, %@";
+"brand.message.failed" = "Not sent";

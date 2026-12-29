@@ -280,7 +280,7 @@ final class BrandBlockedPeople: ObservableObject {
 extension View {
     /// bitchat's long-press menu on a message, or, for a received message of an antenna-only
     /// conversation, the antenna actions (copy, report, block). `onReport` opens the report of the
-    /// message, over the list.
+    /// message, over the list. My own messages open theirs (BrandOutgoing.swift).
     func brandMessageMenu<Menu: View>(_ message: BitchatMessage, privatePeer: PeerID?, isMine: Bool,
                                       onReport: @escaping () -> Void, @ViewBuilder menu: @escaping () -> Menu) -> some View {
         modifier(BrandMessageMenu(message: message, privatePeer: privatePeer, isMine: isMine, onReport: onReport, menu: menu))
@@ -297,6 +297,9 @@ private struct BrandMessageMenu<Menu: View>: ViewModifier {
     @State private var showingActions = false
     /// "Report" opens once the actions sheet is gone.
     @State private var reportAfterSheet = false
+    /// The message goes again once its sheet is gone: its row leaves with it.
+    @State private var resendAfterSheet = false
+    @EnvironmentObject private var conversationUIModel: ConversationUIModel
 
     func body(content: Content) -> some View {
         if BrandAntennaBlock.handlesMessage(message, privatePeer: privatePeer, isMine: isMine) {
@@ -316,6 +319,27 @@ private struct BrandMessageMenu<Menu: View>: ViewModifier {
                                                    reportAfterSheet = true
                                                    showingActions = false
                                                }, onDone: { showingActions = false })
+                })
+        } else if isMine {
+            let canResend = conversationUIModel.canResend(message)
+            let canCopy = conversationUIModel.mediaAttachment(for: message) == nil
+            content
+                .onLongPressGesture { showingActions = canResend || canCopy }
+                .accessibilityActions {
+                    if canResend || canCopy {
+                        Button { showingActions = true } label: { Text("brand.blocked.message_actions", tableName: "Brand") }
+                    }
+                }
+                .sheet(isPresented: $showingActions, onDismiss: {
+                    guard resendAfterSheet else { return }
+                    resendAfterSheet = false
+                    conversationUIModel.resend(message)
+                }, content: {
+                    BrandOwnMessageActions(message: message, canResend: canResend, canCopy: canCopy,
+                                           onResend: {
+                                               resendAfterSheet = true
+                                               showingActions = false
+                                           }, onDone: { showingActions = false })
                 })
         } else {
             content.contextMenu { menu() }

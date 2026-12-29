@@ -1,0 +1,150 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+--- a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+@@ -111,6 +111,7 @@
+     var initialViewerIndex by remember { mutableStateOf(0) }
+     var forceScrollToBottom by remember { mutableStateOf(false) }
+     var isScrolledUp by remember { mutableStateOf(false) }
++    var newBelow by remember { mutableStateOf(0) }
+ 
+     LaunchedEffect(selectedPrivatePeer) {
+         messageText = TextFieldValue(
+@@ -323,6 +324,7 @@
+                 ),
+                 forceScrollToBottom = forceScrollToBottom,
+                 onScrolledUpChanged = { isUp -> isScrolledUp = isUp },
++                onNewBelowChanged = { newBelow = it },
+                 onNicknameClick = { fullSenderName ->
+                     // Single click - mention user in text input
+                     val currentText = messageText.text
+@@ -496,43 +498,18 @@
+             )
+         }
+ 
+-        // Scroll-to-bottom floating button
+-        AnimatedVisibility(
+-            visible = isScrolledUp,
+-            // Short and eased: the button appears mid-scroll, so a slow entrance draws the eye
+-            // away from the messages the user is actually reading.
+-            enter = slideInVertically(
+-                animationSpec = tween(BitchatMotion.STANDARD_MS, easing = FastOutSlowInEasing),
+-                initialOffsetY = { it / 2 }
+-            ) + fadeIn(tween(BitchatMotion.STANDARD_MS)),
+-            exit = slideOutVertically(
+-                animationSpec = tween(BitchatMotion.QUICK_MS, easing = FastOutSlowInEasing),
+-                targetOffsetY = { it / 2 }
+-            ) + fadeOut(tween(BitchatMotion.QUICK_MS)),
++        // Scroll-to-bottom floating button, with the count of new messages (brand/BrandJumpToLatest.kt).
++        com.bitchat.android.brand.BrandJumpToLatest(
++            scrolledUp = isScrolledUp,
++            newCount = newBelow,
++            onClick = { forceScrollToBottom = !forceScrollToBottom },
+             modifier = Modifier
+                 .align(Alignment.BottomEnd)
+                 .padding(end = 16.dp, bottom = composerHeight + 8.dp)
+                 .zIndex(1.5f)
+                 .windowInsetsPadding(WindowInsets.navigationBars)
+                 .windowInsetsPadding(WindowInsets.ime)
+-        ) {
+-            Surface(
+-                shape = CircleShape,
+-                color = colorScheme.surface,
+-                tonalElevation = 3.dp,
+-                shadowElevation = 6.dp,
+-                border = BorderStroke(1.dp, colorScheme.primary)
+-            ) {
+-                IconButton(onClick = { forceScrollToBottom = !forceScrollToBottom }) {
+-                    Icon(
+-                        imageVector = Icons.Filled.ArrowDownward,
+-                        contentDescription = stringResource(com.bitchat.android.R.string.cd_scroll_to_bottom),
+-                        modifier = Modifier.size(22.dp),
+-                        tint = colorScheme.primary
+-                    )
+-                }
+-            }
+-        }
++        )
+     }
+ 
+     // Full-screen image viewer - separate from other sheets to allow image browsing without navigation
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -1865,24 +1865,37 @@
+                     // Messages list
+                     var forceScrollToBottom by remember { mutableStateOf(false) }
+                     var isScrolledUp by remember { mutableStateOf(false) }
++                    var newBelow by remember { mutableStateOf(0) }
+ 
+                     // Passmot: in a group, each bubble names its sender.
+                     androidx.compose.runtime.CompositionLocalProvider(
+                         com.bitchat.android.brand.LocalBrandGroupChat provides (brandGroup != null)
+                     ) {
++                    // Meshmo: the button back to the latest message floats over the list.
++                    Box(modifier = Modifier.weight(1f)) {
+                     MessagesList(
+                         messages = messages,
+                         currentUserNickname = nickname,
+                         meshService = viewModel.meshServiceFacade,
+-                        modifier = Modifier.weight(1f),
++                        modifier = Modifier.fillMaxSize(),
+                         conversationKey = "dm:$peerID",
+                         forceScrollToBottom = forceScrollToBottom,
+                         onScrolledUpChanged = { isUp -> isScrolledUp = isUp },
++                        onNewBelowChanged = { newBelow = it },
+                         onNicknameClick = { /* handle mention */ },
+                         onMessageLongPress = { message -> brandSelected = message },
+                         onCancelTransfer = { msg -> viewModel.cancelMediaSend(msg.id) },
+                         onImageClick = { _, _, _ -> /* handle image click */ }
+                     )
++                    com.bitchat.android.brand.BrandJumpToLatest(
++                        scrolledUp = isScrolledUp,
++                        newCount = newBelow,
++                        onClick = { forceScrollToBottom = !forceScrollToBottom },
++                        modifier = Modifier
++                            .align(Alignment.BottomEnd)
++                            .padding(end = 16.dp, bottom = 8.dp)
++                    )
++                    }
+                     }
+ 
+                     // Input section. No divider here: ChatInputSection draws its own fade and
+diff --git a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+@@ -240,6 +240,7 @@
+     conversationKey: Any? = null,
+     forceScrollToBottom: Boolean = false,
+     onScrolledUpChanged: ((Boolean) -> Unit)? = null,
++    onNewBelowChanged: ((Int) -> Unit)? = null,
+     onNicknameClick: ((String) -> Unit)? = null,
+     onMessageLongPress: ((BitchatMessage) -> Unit)? = null,
+     onCancelTransfer: ((BitchatMessage) -> Unit)? = null,
+@@ -309,6 +310,17 @@
+     }
+     LaunchedEffect(listState, bottomTolerancePx) {
+         listState.brandFollowsBottom(bottomTolerancePx) { followIncomingMessages = it }
++    }
++    // Meshmo: what arrives while reading higher up is counted (brand/BrandJumpToLatest.kt).
++    if (onNewBelowChanged != null) {
++        com.bitchat.android.brand.BrandNewBelow(
++            messages = messages,
++            conversationKey = conversationKey,
++            atBottom = followIncomingMessages,
++            nickname = currentUserNickname,
++            myPeerID = meshService.myPeerID,
++            onChanged = onNewBelowChanged
++        )
+     }
+     
+     // Force scroll to bottom when requested (e.g., when user sends a message)
+@@ -447,7 +459,8 @@
+     modifier: Modifier = Modifier
+ ) {
+     val colorScheme = MaterialTheme.colorScheme
+-    val timeFormatter = remember { SimpleDateFormat(CHAT_TIMESTAMP_PATTERN, Locale.getDefault()) }
++    // Meshmo: 12 or 24 hours as set on the phone, like home (brand/BrandMessageFooter.kt).
++    val timeFormatter = remember { com.bitchat.android.brand.brandTimeFormat() }
+     val spamModifier = if (spamVerdict != null) {
+         Modifier
+             .background(colorScheme.error.copy(alpha = 0.18f), RoundedCornerShape(8.dp))

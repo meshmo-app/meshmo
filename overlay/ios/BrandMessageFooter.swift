@@ -7,19 +7,18 @@ enum BrandDeliveryMark: Equatable {
     case sending
     case checks(Int, bold: Bool)
     case carried
-    case failed
     case members(reached: Int, total: Int)
 
-    /// Nil for a message that has not entered any way of sending.
+    /// Nil for a message that has not entered any way of sending, or that failed: the bubble says
+    /// that in words.
     init?(_ status: DeliveryStatus) {
         switch status {
-        case .notSentYet: return nil
+        case .notSentYet, .failed: return nil
         case .sending: self = .sending
         case .sent: self = .checks(1, bold: false)
         case .delivered: self = .checks(2, bold: false)
         case .read: self = .checks(2, bold: true)
         case .carried: self = .carried
-        case .failed: self = .failed
         case .partiallyDelivered(let reached, let total): self = .members(reached: reached, total: total)
         }
     }
@@ -32,15 +31,18 @@ struct BrandMessageFooter: View {
     private let isMine: Bool
     private let messageID: String?
     private let status: DeliveryStatus?
+    private let failureText: String?
     @ObservedObject private var routes = BrandRoutes.shared
     @AppStorage(BrandReadReceipts.key) private var readReceiptsOn = true
 
-    /// `status` only counts for my own private messages.
-    init(message: BitchatMessage, isMine: Bool, status: DeliveryStatus) {
+    /// `status` only counts for my own private messages. `failureText` says why it failed, in
+    /// place of upstream's words.
+    init(message: BitchatMessage, isMine: Bool, status: DeliveryStatus, failureText: String? = nil) {
         timestamp = message.timestamp
         self.isMine = isMine
         messageID = message.id
         self.status = message.isPrivate && isMine ? status : nil
+        self.failureText = failureText
     }
 
     init(timestamp: Date, isMine: Bool) {
@@ -48,6 +50,7 @@ struct BrandMessageFooter: View {
         self.isMine = isMine
         messageID = nil
         status = nil
+        failureText = nil
     }
 
     var body: some View {
@@ -80,11 +83,19 @@ struct BrandMessageFooter: View {
     private var spoken: String {
         [
             time,
-            shownStatus.flatMap { $0 == .notSentYet ? nil : $0.bitchatDescription },
+            shownStatus.flatMap(spokenStatus),
             route.map { String(localized: String.LocalizationValue($0.key), table: "Brand") },
         ]
         .compactMap { $0 }
         .joined(separator: ", ")
+    }
+
+    private func spokenStatus(_ status: DeliveryStatus) -> String? {
+        switch status {
+        case .notSentYet: return nil
+        case .failed: return failureText ?? status.bitchatDescription
+        default: return status.bitchatDescription
+        }
     }
 }
 
@@ -109,13 +120,27 @@ private struct BrandRouteIcon: View {
         Group {
             switch route {
             case .deliveredBluetooth:
-                BrandPhonesIcon(size: size * 1.25)
+                BrandBluetoothRune()
+                    .stroke(style: StrokeStyle(lineWidth: size * 0.12, lineCap: .round, lineJoin: .round))
+                    .frame(width: size * 0.56, height: size)
             case .deliveredAntenna, .antennaPending:
                 Image(systemName: "antenna.radiowaves.left.and.right")
                     .font(.system(size: size, weight: .semibold))
             }
         }
         .foregroundColor(BrandColor.text.opacity(BrandColor.bubbleTimeOpacity))
+    }
+}
+
+/// The Bluetooth sign, which SF Symbols does not have.
+private struct BrandBluetoothRune: Shape {
+    func path(in rect: CGRect) -> Path {
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * y)
+        }
+        var path = Path()
+        path.addLines([point(0, 0.27), point(1, 0.73), point(0.5, 1), point(0.5, 0), point(1, 0.27), point(0, 0.73)])
+        return path
     }
 }
 
@@ -134,8 +159,6 @@ private struct BrandDeliveryMarkView: View {
             .foregroundColor(bold ? quiet : BrandColor.text.opacity(0.5))
         case .carried:
             symbol("figure.walk").foregroundColor(quiet)
-        case .failed:
-            symbol("exclamationmark.triangle", weight: .semibold).foregroundColor(BrandColor.danger)
         case .members(let reached, let total):
             HStack(spacing: 1) {
                 symbol("checkmark")

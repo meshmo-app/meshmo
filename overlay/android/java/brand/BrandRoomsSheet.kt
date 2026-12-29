@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Star
@@ -465,7 +466,7 @@ private fun MeshRoomRow(count: Int, isSelected: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(10.dp),
     ) {
-        BrandRoomDisc(BrandRoomPaper.FOREST, BrandPhonesIcon, size = 40.dp)
+        BrandRoomDisc(BrandRoomPaper.FOREST, Icons.Filled.Bluetooth, size = 40.dp)
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.brand_room_title), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
             Text(stringResource(R.string.brand_rooms_sheet_mesh_subtitle, people(count)), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

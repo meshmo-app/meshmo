@@ -1,0 +1,24 @@
+diff --git a/app/src/main/java/com/bitchat/android/onboarding/BatteryOptimizationScreen.kt b/app/src/main/java/com/bitchat/android/onboarding/BatteryOptimizationScreen.kt
+--- a/app/src/main/java/com/bitchat/android/onboarding/BatteryOptimizationScreen.kt
++++ b/app/src/main/java/com/bitchat/android/onboarding/BatteryOptimizationScreen.kt
+@@ -49,12 +49,14 @@
+     ) {
+         when (status) {
+             BatteryOptimizationStatus.ENABLED -> {
+-                BatteryOptimizationEnabledContent(
+-                    onDisableBatteryOptimization = onDisableBatteryOptimization,
+-                    onRetry = onRetry,
+-                    onSkip = onSkip,
+-                    colorScheme = colorScheme,
+-                    isLoading = isLoading
++                // Meshmo: same choice in the look of the welcome screens (brand/BrandBattery.kt).
++                com.bitchat.android.brand.BrandBatteryScreen(
++                    enabled = !isLoading,
++                    onContinue = onDisableBatteryOptimization,
++                    onDecline = {
++                        BatteryOptimizationPreferenceManager.setSkipped(context, true)
++                        onSkip()
++                    }
+                 )
+             }
+             

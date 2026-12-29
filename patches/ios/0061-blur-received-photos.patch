@@ -1,0 +1,76 @@
+diff --git a/bitchat/Views/Media/BlockRevealImageView.swift b/bitchat/Views/Media/BlockRevealImageView.swift
+--- a/bitchat/Views/Media/BlockRevealImageView.swift
++++ b/bitchat/Views/Media/BlockRevealImageView.swift
+@@ -104,6 +104,8 @@
+             isBlurred = initiallyBlurred
+             loadImage()
+         }
++        // Meshmo: the setting also applies to the chat already open.
++        .onChange(of: initiallyBlurred) { isBlurred = $0 }
+         .contextMenu {
+             if isSending {
+                 cancelSendAction
+@@ -157,7 +159,9 @@
+                     )
+                     .animation(.easeOut(duration: 0.2), value: fraction)
+                 )
+-                .blur(radius: isBlurred ? 20 : 0)
++                // Meshmo: the blur stays inside the photo.
++                .blur(radius: isBlurred ? 20 : 0, opaque: isBlurred)
++                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                 .overlay {
+                     if isBlurred {
+                         RoundedRectangle(cornerRadius: 16, style: .continuous)
+diff --git a/bitchat/Views/Media/MediaMessageView.swift b/bitchat/Views/Media/MediaMessageView.swift
+--- a/bitchat/Views/Media/MediaMessageView.swift
++++ b/bitchat/Views/Media/MediaMessageView.swift
+@@ -13,6 +13,8 @@
+     @Environment(\.appTheme) private var theme
+     @ThemedPalette private var palette
+     @EnvironmentObject private var conversationUIModel: ConversationUIModel
++    /// Meshmo: whether received photos wait for a tap (Brand/BrandPhotoBlur.swift).
++    @AppStorage(BrandPhotoBlur.key) private var blursPhotos = true
+     let message: BitchatMessage
+     let media: BitchatMessage.Media
+     /// Value snapshot of the message's mutable delivery status, captured at
+@@ -77,7 +79,7 @@
+                             revealProgress: state.progress,
+                             isSending: state.isSending,
+                             onCancel: cancelAction,
+-                            initiallyBlurred: !isFromMe,
++                            initiallyBlurred: BrandPhotoBlur.startsBlurred(isFromMe: isFromMe, settingOn: blursPhotos),
+                             onOpen: {
+                                 if !state.isSending {
+                                     imagePreviewURL = url
+diff --git a/bitchat/Views/ContentView.swift b/bitchat/Views/ContentView.swift
+--- a/bitchat/Views/ContentView.swift
++++ b/bitchat/Views/ContentView.swift
+@@ -464,7 +464,8 @@
+         }
+         #endif
+         .sheet(isPresented: Binding(
+-            get: { imagePreviewURL != nil },
++            // Meshmo: over a private chat, its own sheet shows the photo (ContentSheetViews.swift).
++            get: { imagePreviewURL != nil && !showSidebar && selectedPrivatePeerID == nil },
+             set: { presenting in
+                 if !presenting {
+                     imagePreviewURL = nil
+diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetViews.swift
+--- a/bitchat/Views/ContentSheetViews.swift
++++ b/bitchat/Views/ContentSheetViews.swift
+@@ -260,6 +260,15 @@
+         #if os(macOS)
+         .frame(minWidth: 420, minHeight: 520)
+         #endif
++        // Meshmo: a photo of a private chat opens over it; the main screen cannot present one from behind.
++        .sheet(isPresented: Binding(
++            get: { imagePreviewURL != nil && (showSidebar || privateConversationModel.selectedPeerID != nil) },
++            set: { if !$0 { imagePreviewURL = nil } }
++        )) {
++            if let url = imagePreviewURL {
++                ImagePreviewView(url: url)
++            }
++        }
+         #if os(iOS)
+         .fullScreenCover(isPresented: Binding(
+             get: { showImagePicker && (showSidebar || privateConversationModel.selectedPeerID != nil) },

@@ -118,6 +118,11 @@ BLE_PERMISSION_FILES = {
     ANDROID_PACKAGE + 'mesh/BluetoothPermissionManager.kt',
 }
 
+BLE_ADVERTISING_FILES = {
+    ANDROID_PACKAGE + 'mesh/BluetoothConnectionManager.kt',
+    ANDROID_PACKAGE + 'mesh/BluetoothGattServerManager.kt',
+}
+
 IOS_KEYCHAIN_FILES = {
     'bitchat/Services/KeychainManager.swift',
 }
@@ -146,6 +151,10 @@ IOS_IDENTITY_FILES = {
 # Who may change a private group, outside the protocol prefixes but pinned by hash all the same.
 IOS_GROUP_FILES = {
     'bitchat/ViewModels/ChatGroupCoordinator.swift',
+}
+
+IOS_CONNECTION_FILES = {
+    'bitchat/Services/BLE/BLERadioController.swift',
 }
 
 IOS_READ_RECEIPT_FILES = {
@@ -283,6 +292,13 @@ REVIEWS = {
             'Read receipts: with the setting off, the receipt of a message I read is marked as handled and not '
             'sent. With it on, same receipts, routes and formats. Delivery acknowledgments unchanged.',
         ),
+        (
+            '0069-reviewed-hashes.json',
+            BLE_ADVERTISING_FILES,
+            'A change of power mode restarts the Bluetooth advertising, which takes a new address, only when no '
+            'device is connected or the new mode is stronger; a weaker one waits for the last device to leave. '
+            'Advertised data, packets, encryption and storage unchanged.',
+        ),
     ],
     'ios': [
         (
@@ -340,6 +356,13 @@ REVIEWS = {
             IOS_READ_RECEIPT_FILES,
             'Read receipts: with the setting off, the receipt of a message I read is marked as handled and not '
             'sent. With it on, same receipts, routes and formats. Delivery acknowledgments unchanged.',
+        ),
+        (
+            '0060-reviewed-hashes.json',
+            IOS_CONNECTION_FILES,
+            'An Android phone already connected is not connected a second time when its Bluetooth address '
+            'changes; it is known by the identifier it advertises. Devices without one keep the upstream '
+            'behaviour. Packets, encryption and storage unchanged.',
         ),
     ],
 }

@@ -69,6 +69,24 @@ internal fun brandAntennaName(title: String, chat: BrandAntennaChat): String =
 fun BrandAntennaBlockedBar(chat: BrandAntennaChat, viewModel: ChatViewModel, title: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    BrandBlockedBar(brandAntennaName(title, chat), enabled = !chat.busy) {
+        chat.busy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    runCatching { BrandBlockedPeople.of(context, viewModel).unblockAntenna(chat.address) }
+                }
+            } finally {
+                // The bar leaves the screen once unblocked, which cancels this scope.
+                chat.busy = false
+            }
+        }
+    }
+}
+
+/** Where the composer would be: [name] is blocked, and "Unblock". */
+@Composable
+internal fun BrandBlockedBar(name: String, enabled: Boolean = true, onUnblock: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(brandShades.card)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(SettingsLine))
         Row(
@@ -79,7 +97,7 @@ fun BrandAntennaBlockedBar(chat: BrandAntennaChat, viewModel: ChatViewModel, tit
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Text(
-                text = stringResource(R.string.brand_antenna_chat_blocked_bar, brandAntennaName(title, chat)),
+                text = stringResource(R.string.brand_antenna_chat_blocked_bar, name),
                 fontSize = 14.sp,
                 lineHeight = 19.sp,
                 color = brandShades.text,
@@ -89,20 +107,8 @@ fun BrandAntennaBlockedBar(chat: BrandAntennaChat, viewModel: ChatViewModel, tit
             )
             BrandOutlinedPill(
                 text = stringResource(R.string.brand_blocked_unblock),
-                enabled = !chat.busy,
-                onClick = {
-                    chat.busy = true
-                    scope.launch {
-                        try {
-                            withContext(Dispatchers.IO) {
-                                runCatching { BrandBlockedPeople.of(context, viewModel).unblockAntenna(chat.address) }
-                            }
-                        } finally {
-                            // The bar leaves the screen once unblocked, which cancels this scope.
-                            chat.busy = false
-                        }
-                    }
-                },
+                enabled = enabled,
+                onClick = onUnblock,
             )
         }
     }

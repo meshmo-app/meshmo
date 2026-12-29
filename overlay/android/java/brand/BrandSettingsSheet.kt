@@ -178,6 +178,7 @@ private fun MainSettings(
     var liveVoiceEnabled by remember { mutableStateOf(LiveVoicePreferences.isEnabled(context)) }
     var notificationsHidden by remember { mutableStateOf(BrandNotificationPrivacy.isHidden(context)) }
     val readReceiptsOn by remember { BrandReadReceipts.flow(context) }.collectAsState()
+    val blursPhotos = brandPhotoBlurOn()
     val tor = rememberBrandTorSwitch()
     val torStatus by remember { ArtiTorManager.getInstance() }.statusFlow.collectAsState()
 
@@ -216,6 +217,13 @@ private fun MainSettings(
                 liveVoiceEnabled = it
                 LiveVoicePreferences.setEnabled(context, it)
             },
+        )
+        SettingsDivider()
+        SettingsToggle(
+            title = stringResource(R.string.brand_settings_blur_photos),
+            hint = stringResource(R.string.brand_settings_blur_photos_hint),
+            checked = blursPhotos,
+            onCheckedChange = { BrandPhotoBlur.set(context, it) },
         )
         SettingsDivider()
         SettingsToggle(

@@ -1,0 +1,43 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -1726,10 +1726,10 @@
+     val activeMeshPeerID = contactResolution.meshPeerID
+     val isWifiAware = activeMeshPeerID in wifiAwareConnected.keys || peerID in wifiAwareConnected.keys
+ 
++    // Meshmo: a blocked person's chat opens to be read instead of closing at once (brand/BrandPersonBlock.kt).
++    val brandPersonBlocked = com.bitchat.android.brand.rememberBrandPersonBlocked(peerID, viewModel)
+     // Start private chat when screen opens
+-    LaunchedEffect(peerID) {
+-        viewModel.startPrivateChat(peerID)
+-    }
++    com.bitchat.android.brand.BrandStartPrivateChat(peerID, brandPersonBlocked, viewModel)
+ 
+     val isNostrPeer = peerID.startsWith("nostr_") || peerID.startsWith("nostr:")
+     val favoriteRelationship = remember(peerID, favoritePeers, peerFavoritedUs) {
+@@ -1911,6 +1911,8 @@
+                     // Passmot: a blocked antenna conversation shows who is blocked instead of the composer.
+                     if (brandAntennaChat?.blocked == true) {
+                         com.bitchat.android.brand.BrandAntennaBlockedBar(brandAntennaChat, viewModel, titleText)
++                    } else if (brandPersonBlocked) {
++                        com.bitchat.android.brand.BrandPersonBlockedBar(peerID, viewModel, titleText)
+                     } else ChatInputSection(
+                         messageText = messageText,
+                         onMessageTextChange = { newText ->
+@@ -1978,7 +1980,7 @@
+                         isConnected = isConnected,
+                         overInternet = isNostrPeer || isNostrReachableFavorite,
+                         byAntenna = com.bitchat.android.brand.brandLastDeliveryByAntenna(messages, nickname),
+-                        blocked = brandAntennaChat?.blocked == true,
++                        blocked = brandPersonBlocked || brandAntennaChat?.blocked == true,
+                         height = ChatHeaderHeight,
+                         onBack = { slide.slideOut() },
+                         // Passmot: the name area opens security verification, as on iOS.
+@@ -2041,6 +2043,7 @@
+             title = titleText,
+             antenna = brandAntennaChat,
+             group = brandGroup,
++            blocked = brandPersonBlocked,
+             onDismiss = { brandSelected = null }
+         )
+     }

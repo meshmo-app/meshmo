@@ -187,31 +187,37 @@ fun BrandOnboarding(modifier: Modifier, onContinue: () -> Unit) {
 
 @Composable
 private fun OnboardingButton(step: Int, enabled: Boolean, onNext: () -> Unit) {
-    Button(
+    BrandWideButton(
+        text = stringResource(
+            when (step) {
+                STEP_WELCOME -> R.string.brand_welcome_action
+                STEP_TERMS -> R.string.brand_terms_accept
+                STEP_NAME -> R.string.brand_name_action
+                else -> R.string.brand_bluetooth_action
+            }
+        ),
         enabled = enabled,
         onClick = onNext,
+    )
+}
+
+/** The main button of a welcome screen, across its whole width. */
+@Composable
+internal fun BrandWideButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    Button(
+        enabled = enabled,
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp),
         shape = RoundedCornerShape(26.dp),
     ) {
-        Text(
-            text = stringResource(
-                when (step) {
-                    STEP_WELCOME -> R.string.brand_welcome_action
-                    STEP_TERMS -> R.string.brand_terms_accept
-                    STEP_NAME -> R.string.brand_name_action
-                    else -> R.string.brand_bluetooth_action
-                }
-            ),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun StepContent(title: String, body: String, art: @Composable () -> Unit) {
+internal fun StepContent(title: String, body: String, art: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         art()
         Text(
@@ -230,7 +236,7 @@ private fun StepContent(title: String, body: String, art: @Composable () -> Unit
 }
 
 @Composable
-private fun StepImage(image: Int) {
+internal fun StepImage(image: Int) {
     Image(
         painter = painterResource(image),
         contentDescription = null,

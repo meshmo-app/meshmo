@@ -63,6 +63,8 @@ enum BrandColor {
     /// Glyphs and titles on a control filled with `accent`, or with apricot in dark mode.
     static let onAccent = Color.brandAdaptive(light: ivory, dark: ink)
     static let danger = Color.brandAdaptive(light: Color(brandHex: 0xB3261E), dark: Color(brandHex: 0xFF8A80))
+    /// Red words in one of my bubbles, apricot or forest, where `danger` is too close to the bubble.
+    static let dangerOnBubble = Color.brandAdaptive(light: Color(brandHex: 0x8B1912), dark: Color(brandHex: 0xFFB3AB))
 }
 
 /// The color of a person's name in the rooms: shades of the logo's forest and apricot, the same

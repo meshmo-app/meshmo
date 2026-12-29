@@ -73,6 +73,7 @@ object MeshmoLxmfChat {
         nickname: (String) -> String?
     ) {
         owner = vm
+        BrandSends.attach(vm, messageManager)
         // Debug demo: only the antenna room timeline, fed in memory. No transport, no store.
         if (BrandDemo.active) {
             MeshmoRoomChat.attach(vm, messageManager, state)

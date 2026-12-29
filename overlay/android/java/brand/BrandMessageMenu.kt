@@ -4,6 +4,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -12,18 +13,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -37,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -92,6 +97,10 @@ private enum class Stage { MENU, REASON, PREVIEW }
 private fun ChatViewModel.received(message: BitchatMessage): Boolean =
     message.sender != SYSTEM_SENDER && !message.isFromSelf(nickname.value, myPeerID)
 
+/** True for a message written on this phone. */
+private fun ChatViewModel.sentByMe(message: BitchatMessage): Boolean =
+    message.sender != SYSTEM_SENDER && message.isFromSelf(nickname.value, myPeerID)
+
 /**
  * Menu of a long-pressed message in a public room: around me, an area or the antenna room.
  * False, and nothing shown, without a message.
@@ -99,6 +108,10 @@ private fun ChatViewModel.received(message: BitchatMessage): Boolean =
 @Composable
 fun brandRoomMessageSheet(message: BitchatMessage?, viewModel: ChatViewModel, onDismiss: () -> Unit): Boolean {
     if (message == null) return false
+    if (remember(message) { viewModel.sentByMe(message) }) {
+        OwnMessageSheet(message, BrandOutgoing(viewModel, null, message.channel, ""), onDismiss)
+        return true
+    }
     val context = LocalContext.current
     val area = remember(message) { (viewModel.selectedLocationChannel.value as? ChannelID.Location)?.channel?.geohash }
     val farRoom = MeshmoRoomRules.isRoom(message.channel)
@@ -150,8 +163,8 @@ fun brandRoomMessageSheet(message: BitchatMessage?, viewModel: ChatViewModel, on
 }
 
 /**
- * Menu of a long-pressed message in a private conversation or a private group. Only received
- * messages have one. [antenna] and [group] are null for a conversation of another kind.
+ * Menu of a long-pressed message in a private conversation or a private group. [antenna] and
+ * [group] are null for a conversation of another kind, [outgoing] when the person is blocked.
  */
 @Composable
 fun BrandPrivateMessageSheet(
@@ -161,9 +174,16 @@ fun BrandPrivateMessageSheet(
     title: String,
     antenna: BrandAntennaChat?,
     group: MeshmoGroup?,
+    blocked: Boolean,
+    outgoing: BrandOutgoing?,
     onDismiss: () -> Unit,
 ) {
-    if (message == null || !remember(message) { viewModel.received(message) }) return
+    if (message == null) return
+    if (remember(message) { viewModel.sentByMe(message) }) {
+        OwnMessageSheet(message, outgoing, onDismiss)
+        return
+    }
+    if (!remember(message) { viewModel.received(message) }) return
     val context = LocalContext.current
     val area = peerID.startsWith("nostr_") || peerID.startsWith("nostr:")
     val name = when {
@@ -174,22 +194,82 @@ fun BrandPrivateMessageSheet(
     val hint = stringResource(R.string.brand_message_block_hint)
     val blockTitle = stringResource(R.string.brand_antenna_chat_block, name)
     val block = when {
-        antenna != null && antenna.blocked -> null
+        blocked || antenna?.blocked == true -> null
         antenna != null -> BlockAuthor(blockTitle, stringResource(R.string.brand_antenna_chat_block_hint)) {
             brandBlockAntenna(context, viewModel, antenna, title)
         }
         else -> BlockAuthor(blockTitle, hint) {
-            val blocked = when {
+            val done = when {
                 area -> blockArea(viewModel, message, GeohashAliasRegistry.get(peerID) ?: message.senderNostrPubkey)
                 else -> blockNearby(viewModel, message.senderPeerID ?: peerID, group)
             }
             // The line bitchat writes about a block goes to the public room, out of sight from here.
-            if (blocked) toast(context, context.getString(R.string.brand_block_done, name))
-            blocked
+            if (done) toast(context, context.getString(R.string.brand_block_done, name))
+            done
         }
     }
     val place = stringResource(if (group != null) R.string.brand_report_place_group else R.string.brand_report_place_private)
     MessageSheet(message, name, place, canReport = true, write = null, block, onDismiss)
+}
+
+/** Menu of a message of mine: send it again when it did not leave, copy its words. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OwnMessageSheet(message: BitchatMessage, outgoing: BrandOutgoing?, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val resend = outgoing != null && remember(message, outgoing) { outgoing.canResend(message) && BrandSends.hasFile(message) } &&
+        !BrandSends.isResending(message.id)
+    val copy = message.type == BitchatMessageType.Message
+    if (!resend && !copy) return
+    BitchatBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(brandShades.page)
+                .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp),
+        ) {
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                OwnMessageNote(stringResource(R.string.brand_message_mine, shortTime(message.timestamp.time)), maxLines = 1)
+                OwnMessageNote(remember(message) { brandMessageWords(message) { context.getString(it) } }, maxLines = 3)
+            }
+            if (resend) {
+                OwnMessageAction(Icons.Filled.Refresh, stringResource(R.string.brand_resend)) {
+                    outgoing?.resend(message)
+                    onDismiss()
+                }
+            }
+            if (copy) {
+                OwnMessageAction(Icons.Outlined.ContentCopy, stringResource(R.string.brand_far_room_copy)) {
+                    clipboard.setText(AnnotatedString(message.content))
+                    onDismiss()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnMessageNote(text: String, maxLines: Int) {
+    Text(text, fontSize = 14.sp, lineHeight = 20.sp, color = SettingsMuted, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun OwnMessageAction(icon: ImageVector, title: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(brandShades.card)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(16.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = brandShades.accent, modifier = Modifier.size(24.dp))
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = brandShades.text)
+    }
 }
 
 /** Blocks the exact key: names are not unique in an area. */
@@ -202,12 +282,16 @@ private fun blockArea(viewModel: ChatViewModel, message: BitchatMessage, publicK
 /** Blocks the person behind [peerID], also when they left: bitchat's own call needs them around. */
 private fun blockNearby(viewModel: ChatViewModel, peerID: String?, group: MeshmoGroup? = null): Boolean {
     if (peerID == null) return false
-    if (viewModel.privateChatManager.blockPeer(peerID, viewModel.meshServiceFacade)) return true
+    if (viewModel.privateChatManager.blockPeer(peerID, viewModel.meshServiceFacade)) {
+        BrandPersonBlock.changed()
+        return true
+    }
     val fingerprint = group?.members?.firstOrNull { it.fingerprint.startsWith(peerID) }?.fingerprint
         ?: ContactIdentityResolver.fingerprintFromContactConversationId(ContactDirectory.canonicalConversationId(peerID))
         ?: ContactDirectory.resolve(peerID).noisePublicKey?.let { ContactIdentityResolver.fingerprintHex(it) }
         ?: return false
     viewModel.brandBlockLists.addBlockedUser(fingerprint)
+    BrandPersonBlock.changed()
     return true
 }
 

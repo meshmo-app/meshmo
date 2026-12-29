@@ -87,6 +87,19 @@ ALLOWED = {
         ANDROID_TESTS + 'brand/BrandListFollowTest.kt',
         # Scrolling a private chat never closes it (0062): brand code and MeshPeerListSheet.
         ANDROID_TESTS + 'brand/BrandPullToCloseTest.kt',
+        # A blocked person's chat opens to be read (0066): brand code and MeshPeerListSheet.
+        ANDROID_TESTS + 'brand/BrandPersonBlockTest.kt',
+        # A photo is confirmed before it leaves, a failed message can be sent again (0067), and a file
+        # refused before it left keeps its bubble (0068): brand code and the chat screens.
+        ANDROID_PACKAGE + 'ui/MediaSendingManager.kt',
+        ANDROID_TESTS + 'brand/BrandOutgoingTest.kt',
+        # A received photo stays blurred until touched (0070): brand code, ImageMessageItem and MeshPeerListSheet.
+        ANDROID_TESTS + 'brand/BrandPhotoBlurTest.kt',
+        # No new Bluetooth address while a phone is connected (0069), reviewed by hash.
+        ANDROID_PACKAGE + 'mesh/BluetoothConnectionManager.kt',
+        ANDROID_TESTS + 'brand/BrandAdvertisingTest.kt',
+        # The battery question in the look of the welcome screens (0064), and the count of new messages (0065).
+        ANDROID_PACKAGE + 'onboarding/BatteryOptimizationScreen.kt',
         # Replies typed in the notifications of groups and antenna messages (0048).
         ANDROID_PACKAGE + 'service/ConversationNotificationReceiver.kt',
         ANDROID_TESTS + 'brand/BrandNotificationsTest.kt',
@@ -161,6 +174,13 @@ ALLOWED = {
         'bitchat/App/AppChromeModel.swift',
         'bitchat/Utils/SystemSettings.swift',
         'bitchat/Views/ContentView.swift',
+        # 1 connection per Android phone (0060), reviewed by hash.
+        'bitchat/Services/BLE/BLERadioController.swift',
+        'bitchatTests/BrandDuplicateLinksTests.swift',
+        # Read by Brand/BrandOutgoing.swift.
+        'bitchat/App/ConversationUIModel.swift',
+        'bitchat/Views/Media/BlockRevealImageView.swift',
+        'bitchatTests/BrandOutgoingTests.swift',
         'bitchat/ViewModels/ChatMessageFormatter.swift',
         'bitchat/Views/Components/TextMessageView.swift',
         'bitchat/Views/MessageListView.swift',

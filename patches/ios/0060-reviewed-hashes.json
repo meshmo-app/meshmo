@@ -1,0 +1,6 @@
+{
+  "bitchat/Services/BLE/BLERadioController.swift": {
+    "upstream_sha256": "2b19c98e33fa5ea1a3281dc817a4a4c648b04f9f7513f55a6b8e2cae370b0c7f",
+    "patched_sha256": "c2c6f33993319288c9098bd4c4122b1e3ca5899f69659609fb98f98a370cd21f"
+  }
+}

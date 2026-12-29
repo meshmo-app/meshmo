@@ -14,6 +14,15 @@
     <string name="brand_bluetooth_body_no_location">Android va te demander quelques autorisations : trouver les appareils proches et afficher les notifications.</string>
     <string name="brand_bluetooth_details">Le salon public est visible par toutes les personnes à portée. Les messages privés sont chiffrés de bout en bout. Certaines fonctions avancées passent par Internet.</string>
     <string name="brand_bluetooth_action">Activer</string>
+    <string name="brand_battery_title">Garde Meshmo en éveil</string>
+    <string name="brand_battery_body">Pour économiser la batterie, Android peut mettre Meshmo en pause quand l’écran est éteint. Tes messages arriveraient alors en retard.</string>
+    <string name="brand_battery_details">Meshmo utilisera un peu plus de batterie. Tu pourras changer d’avis dans les réglages du téléphone.</string>
+    <string name="brand_battery_action">Continuer</string>
+    <string name="brand_battery_decline">Non merci</string>
+    <plurals name="brand_new_messages_below">
+        <item quantity="one">%1$d nouveau</item>
+        <item quantity="other">%1$d nouveaux</item>
+    </plurals>
     <string name="brand_home_title">Meshmo</string>
     <string name="brand_home_settings">Réglages</string>
     <string name="brand_alert_bluetooth_off">Bluetooth désactivé</string>
@@ -172,6 +181,9 @@
     <string name="brand_settings_messages">Messages</string>
     <string name="brand_settings_live_voice">Voix en direct</string>
     <string name="brand_settings_live_voice_hint">Ta voix part pendant que tu parles, comme un talkie-walkie. Un message vocal part toujours quand tu relâches.</string>
+    <string name="brand_settings_blur_photos">Flouter les photos reçues</string>
+    <string name="brand_settings_blur_photos_hint">Une photo reçue reste floue jusqu’à ce que tu la touches.</string>
+    <string name="brand_photo_reveal">Touche pour révéler</string>
     <string name="brand_settings_hide_previews">Masquer le contenu des notifications</string>
     <string name="brand_settings_hide_previews_hint">L’écran verrouillé dit qu’un message est arrivé, sans montrer le texte, qui l’envoie ni le salon.</string>
     <string name="brand_settings_read_receipts">Confirmations de lecture</string>
@@ -343,7 +355,7 @@
     <string name="brand_delivery_sent">Envoyé</string>
     <string name="brand_delivery_delivered">Remis</string>
     <string name="brand_delivery_read">Lu</string>
-    <string name="brand_delivery_failed">Non envoyé</string>
+    <string name="brand_delivery_failed">Pas envoyé</string>
     <string name="brand_delivery_members">Remis à %1$d sur %2$d</string>
     <string name="brand_dm_status_antenna">Chiffré de bout en bout · par antenne</string>
     <!-- Public antenna room "Plus loin" (docs/PUBLIC-ROOM-ANTENNA.md) -->
@@ -510,4 +522,19 @@
     <string name="brand_report_copied">Texte copié. Envoie-le à %1$s.</string>
     <string name="brand_report_no_mail">Aucune appli d’e-mail trouvée. Copie le texte et envoie-le à %1$s.</string>
     <string name="brand_report_subject">Signalement d’un message Meshmo</string>
+    <string name="brand_photo_words">Ajouter un texte</string>
+    <string name="brand_photo_to_person">Envoyer à %1$s</string>
+    <string name="brand_photo_to_room">Envoyer dans %1$s</string>
+    <string name="brand_photo_private">Chiffré de bout en bout</string>
+    <string name="brand_photo_public">Visible par toutes les personnes à portée</string>
+    <string name="brand_resend">Renvoyer</string>
+    <string name="brand_message_mine">Toi, %1$s</string>
+    <string name="brand_failure_unanswered">Pas envoyé. Le téléphone de cette personne n’a pas répondu.</string>
+    <string name="brand_failure_full">Pas envoyé. Trop d’envois en attente, réessaie dans un instant.</string>
+    <string name="brand_failure_outdated">Pas envoyé. L’application de cette personne doit être mise à jour.</string>
+    <string name="brand_failure_too_large">Pas envoyé. Le fichier est trop lourd.</string>
+    <string name="brand_failure_declined">Pas envoyé. Tu as refusé l’envoi sans chiffrement de bout en bout.</string>
+    <string name="brand_failure_encryption">Pas envoyé. Le chiffrement n’a pas fonctionné.</string>
+    <string name="brand_failure_unprepared">Pas envoyé. Ton téléphone n’a pas pu préparer le fichier.</string>
+    <string name="brand_failure_interrupted">Pas envoyé. L’envoi n’a pas pu aller jusqu’au bout.</string>
 </resources>

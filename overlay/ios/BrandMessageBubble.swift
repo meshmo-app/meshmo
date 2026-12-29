@@ -1,9 +1,12 @@
+import BitFoundation
 import SwiftUI
 
 /// Message bubble in the Meshmo conversation style: a solid color on the right for
 /// your own messages, plain paper with a hairline on the left for everyone else.
 struct BrandMessageBubble<Content: View>: View {
     let isSelf: Bool
+    /// My message, when it did not leave: a button beside the bubble sends it again.
+    var resend: BitchatMessage? = nil
     @ViewBuilder let content: Content
     @Environment(\.colorScheme) private var colorScheme
 
@@ -15,6 +18,16 @@ struct BrandMessageBubble<Content: View>: View {
     }
 
     var body: some View {
+        HStack(spacing: 8) {
+            if let resend { BrandResendButton(message: resend) }
+            bubble
+        }
+        .padding(isSelf ? .leading : .trailing, resend == nil ? 48 : 0)
+        .frame(maxWidth: .infinity, alignment: isSelf ? .trailing : .leading)
+        .padding(.vertical, 2)
+    }
+
+    private var bubble: some View {
         content
             .environment(\.colorScheme, contentScheme)
             .padding(.horizontal, 14)
@@ -24,8 +37,5 @@ struct BrandMessageBubble<Content: View>: View {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(isSelf ? .clear : BrandColor.theirBubbleBorder, lineWidth: 1)
             )
-            .padding(isSelf ? .leading : .trailing, 48)
-            .frame(maxWidth: .infinity, alignment: isSelf ? .trailing : .leading)
-            .padding(.vertical, 2)
     }
 }

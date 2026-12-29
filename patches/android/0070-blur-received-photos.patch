@@ -1,0 +1,93 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/media/ImageMessageItem.kt b/app/src/main/java/com/bitchat/android/ui/media/ImageMessageItem.kt
+--- a/app/src/main/java/com/bitchat/android/ui/media/ImageMessageItem.kt
++++ b/app/src/main/java/com/bitchat/android/ui/media/ImageMessageItem.kt
+@@ -26,7 +26,6 @@
+ import com.bitchat.android.ui.theme.BitchatFontFamily
+ import com.bitchat.android.mesh.MeshService
+ import com.bitchat.android.model.BitchatMessage
+-import com.bitchat.android.model.BitchatMessageType
+ import androidx.compose.material3.ColorScheme
+ import com.bitchat.android.core.ui.component.text.AnnotatedClickableText
+ import com.bitchat.android.ui.theme.LocalBitchatPalette
+@@ -59,10 +58,15 @@
+     val bmp = remember(path) { try { android.graphics.BitmapFactory.decodeFile(path) } catch (_: Exception) { null } }
+ 
+     // Collect all image paths from messages for swipe navigation
+-    val imagePaths = remember(messages) {
+-        messages.filter { it.type == BitchatMessageType.Image }
+-            .map { it.content.trim() }
+-    }
++    // Meshmo: without the photos still blurred (brand/BrandPhotoBlur.kt).
++    val blurOn = com.bitchat.android.brand.brandPhotoBlurOn()
++    val myPeerID = meshService.myPeerID
++    val imagePaths by remember(messages, currentUserNickname, myPeerID, blurOn) {
++        derivedStateOf {
++            com.bitchat.android.brand.BrandPhotoBlur.openable(messages, currentUserNickname, myPeerID, blurOn)
++        }
++    }
++    val hidden = com.bitchat.android.brand.BrandPhotoBlur.hides(message, currentUserNickname, myPeerID, blurOn)
+     val haptic = LocalHapticFeedback.current
+ 
+     if (bubblesMode) {
+@@ -80,6 +84,7 @@
+                 message = message,
+                 currentUserNickname = currentUserNickname,
+                 path = path,
++                hidden = hidden,
+                 bmp = bmp,
+                 imagePaths = imagePaths,
+                 imageShape = imageShape,
+@@ -130,6 +135,7 @@
+                     message = message,
+                     currentUserNickname = currentUserNickname,
+                     path = path,
++                    hidden = hidden,
+                     bmp = bmp,
+                     imagePaths = imagePaths,
+                     imageShape = imageShape,
+@@ -150,6 +156,7 @@
+     message: BitchatMessage,
+     currentUserNickname: String,
+     path: String,
++    hidden: Boolean,
+     bmp: android.graphics.Bitmap?,
+     imagePaths: List<String>,
+     imageShape: androidx.compose.foundation.shape.RoundedCornerShape,
+@@ -163,6 +170,12 @@
+     }
+     val img = bmp.asImageBitmap()
+     val aspect = (bmp.width.toFloat() / bmp.height.toFloat()).takeIf { it.isFinite() && it > 0 } ?: 1f
++    if (hidden) {
++        com.bitchat.android.brand.BrandBlurredPhoto(
++            message, bmp, onLongPress, Modifier.widthIn(max = 300.dp).aspectRatio(aspect).clip(imageShape)
++        )
++        return
++    }
+     val progressFraction: Float? = when (val st = message.deliveryStatus) {
+         is com.bitchat.android.model.DeliveryStatus.PartiallyDelivered -> if (st.total > 0) st.reached.toFloat() / st.total.toFloat() else 0f
+         else -> null
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -1871,6 +1871,12 @@
+                     var isScrolledUp by remember { mutableStateOf(false) }
+                     var newBelow by remember { mutableStateOf(0) }
+ 
++                    // Meshmo: a photo of this chat opens in full screen, as in the rooms.
++                    var openPhotos by remember(peerID) { mutableStateOf<Pair<List<String>, Int>?>(null) }
++                    openPhotos?.let { (paths, index) ->
++                        com.bitchat.android.ui.media.FullScreenImageViewer(paths, index) { openPhotos = null }
++                    }
++
+                     // Passmot: in a group, each bubble names its sender.
+                     androidx.compose.runtime.CompositionLocalProvider(
+                         com.bitchat.android.brand.LocalBrandGroupChat provides (brandGroup != null),
+@@ -1890,7 +1896,7 @@
+                         onNicknameClick = { /* handle mention */ },
+                         onMessageLongPress = { message -> brandSelected = message },
+                         onCancelTransfer = { msg -> viewModel.cancelMediaSend(msg.id) },
+-                        onImageClick = { _, _, _ -> /* handle image click */ }
++                        onImageClick = { _, paths, index -> openPhotos = paths to index }
+                     )
+                     com.bitchat.android.brand.BrandJumpToLatest(
+                         scrolledUp = isScrolledUp,

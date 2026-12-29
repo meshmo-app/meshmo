@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +69,8 @@ fun BrandAttachButton(
     val context = LocalContext.current
     var showSheet by remember { mutableStateOf(false) }
     var cameraPath by remember { mutableStateOf<String?>(null) }
+    /** The photo on the confirmation screen, ready to be sent but not sent. */
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
 
     val app = context.applicationContext
     val activity = LocalActivity.current
@@ -83,13 +86,13 @@ fun BrandAttachButton(
     }
 
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) prepare(imageReady) { ImageUtils.downscaleAndSaveToAppFiles(app, uri) }
+        if (uri != null) prepare({ chosen = it }) { ImageUtils.downscaleAndSaveToAppFiles(app, uri) }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val path = cameraPath
         cameraPath = null
         if (path != null) {
-            prepare(imageReady) {
+            prepare({ chosen = it }) {
                 try {
                     if (success) ImageUtils.downscalePathAndSaveToAppFiles(app, path) else null
                 } finally {
@@ -114,6 +117,25 @@ fun BrandAttachButton(
     }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) prepare(fileReady) { FileUtils.copyFileForSending(app, uri) }
+    }
+
+    val outgoing = LocalBrandOutgoing.current
+    chosen?.let { path ->
+        BrandPhotoConfirm(
+            path = path,
+            onCancel = {
+                chosen = null
+                scope.launch(Dispatchers.IO) { runCatching { File(path).delete() } }
+            },
+            onSend = { words ->
+                // Null on a second tap: the photo is already on its way.
+                if (chosen != null) {
+                    chosen = null
+                    imageReady(path)
+                    outgoing?.sendTextAfter(path, words)
+                }
+            },
+        )
     }
 
     val label = stringResource(R.string.brand_attach)

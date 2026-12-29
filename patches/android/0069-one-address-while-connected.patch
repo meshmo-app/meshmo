@@ -1,0 +1,83 @@
+diff --git a/app/src/main/java/com/bitchat/android/mesh/BluetoothConnectionManager.kt b/app/src/main/java/com/bitchat/android/mesh/BluetoothConnectionManager.kt
+--- a/app/src/main/java/com/bitchat/android/mesh/BluetoothConnectionManager.kt
++++ b/app/src/main/java/com/bitchat/android/mesh/BluetoothConnectionManager.kt
+@@ -70,6 +70,8 @@
+         override fun onDeviceDisconnected(device: BluetoothDevice, linkID: String?, peerID: String?) {
+             packetBroadcaster.onLinkDisconnected(device.address, linkID)
+             delegate?.onDeviceDisconnected(device, linkID, peerID)
++            // Meshmo: a power mode kept waiting by this connection (brand/BrandAdvertising.kt).
++            serverManager.followPowerMode(startIfStopped = false)
+         }
+ 
+         override fun onGattClientWriteComplete(deviceAddress: String, linkID: String, status: Int) {
+@@ -85,7 +87,7 @@
+         }
+     }
+     
+-    private val serverManager = BluetoothGattServerManager(
++    private val serverManager: BluetoothGattServerManager = BluetoothGattServerManager(
+         context, connectionScope, connectionTracker, permissionManager, powerManager, componentDelegate, myPeerID
+     )
+     private val clientManager = BluetoothGattClientManager(
+@@ -138,7 +140,7 @@
+                 if (!isActive || !isBleTransportEnabled()) return@collect
+ 
+                 if (modeChanged && isGattServerEnabled()) {
+-                    serverManager.restartAdvertising()
++                    serverManager.followPowerMode()
+                 }
+                 if (bleChanged) {
+                     clientManager.applyPowerProfile(profile)
+diff --git a/app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt b/app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt
+--- a/app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt
++++ b/app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt
+@@ -49,6 +49,8 @@
+     private var characteristic: BluetoothGattCharacteristic? = null
+     private var advertiseCallback: AdvertiseCallback? = null
+     private var advertiseRetryCount = 0
++    // Meshmo: the power mode of the running advertising, null when stopped (brand/BrandAdvertising.kt).
++    @Volatile private var advertisedMode: PowerManager.PowerMode? = null
+     
+     // State management
+     private var isActive = false
+@@ -388,6 +390,7 @@
+             return
+         }
+ 
++        advertisedMode = powerManager.profile.value.mode
+         val settings = powerManager.getAdvertiseSettings()
+         
+         val data = AdvertiseData.Builder()
+@@ -421,6 +424,7 @@
+ 
+             override fun onStartFailure(errorCode: Int) {
+                 Log.e(TAG, "Advertising failed: $errorCode")
++                if (errorCode != ADVERTISE_FAILED_ALREADY_STARTED) advertisedMode = null
+                 // Previously this only logged, so if advertising failed this device became
+                 // undiscoverable until a manual BLE toggle. Retry transient failures with backoff.
+                 when (errorCode) {
+@@ -454,6 +458,7 @@
+      */
+     @Suppress("DEPRECATION")
+     private fun stopAdvertising() {
++        advertisedMode = null
+         if (!permissionManager.hasBluetoothPermissions()) return
+         val advertiser = bleAdvertiser ?: return
+         try {
+@@ -480,6 +485,16 @@
+         }
+     }
+ 
++    /** Meshmo: takes the current power mode, without a new address for phones already connected. */
++    fun followPowerMode(startIfStopped: Boolean = true) {
++        if (!isActive || !isServerRoleEnabled()) return
++        if (advertisedMode == null && !startIfStopped) return
++        val connected = connectionTracker.getConnectedDeviceCount() > 0
++        if (com.bitchat.android.brand.BrandAdvertising.shouldRestart(advertisedMode, powerManager.profile.value.mode, connected)) {
++            restartAdvertising()
++        }
++    }
++
+     /**
+      * Restart advertising (for power mode changes)
+      */

@@ -12,6 +12,7 @@ struct BrandSettingsView: View {
     @State private var liveVoiceEnabled = PTTSettings.liveVoiceEnabled
     @State private var hideMessagePreviews = NotificationPrivacySettings.hideMessagePreviews
     @AppStorage(BrandReadReceipts.key) private var readReceiptsOn = true
+    @AppStorage(BrandPhotoBlur.key) private var blursPhotos = true
     @AppStorage(AppLanguageSettings.overrideKey) private var languageOverride = ""
     @State private var showLanguageRestartNote = false
     @State private var showPanicConfirmation = false
@@ -46,6 +47,12 @@ struct BrandSettingsView: View {
                                 get: { liveVoiceEnabled },
                                 set: { liveVoiceEnabled = $0; PTTSettings.liveVoiceEnabled = $0 }
                             )
+                        )
+                        BrandSettingsDivider()
+                        BrandSettingsToggle(
+                            title: "brand.settings.blur_photos",
+                            hint: "brand.settings.blur_photos.hint",
+                            isOn: $blursPhotos
                         )
                         BrandSettingsDivider()
                         BrandSettingsToggle(
