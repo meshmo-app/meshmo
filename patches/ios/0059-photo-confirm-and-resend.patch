@@ -1,0 +1,161 @@
+diff --git a/bitchat/App/ConversationUIModel.swift b/bitchat/App/ConversationUIModel.swift
+--- a/bitchat/App/ConversationUIModel.swift
++++ b/bitchat/App/ConversationUIModel.swift
+@@ -17,7 +17,8 @@
+     /// courtesy: the composer mic tints "busy" while someone holds the floor).
+     @Published private(set) var activeLiveVoiceTalker: String?
+ 
+-    private let chatViewModel: ChatViewModel
++    /// Meshmo: read by Brand/BrandOutgoing.swift.
++    let chatViewModel: ChatViewModel
+     private let privateConversationModel: PrivateConversationModel
+     private let conversations: ConversationStore
+     private var activeChannel: ChannelID
+diff --git a/bitchat/Views/ContentView.swift b/bitchat/Views/ContentView.swift
+--- a/bitchat/Views/ContentView.swift
++++ b/bitchat/Views/ContentView.swift
+@@ -444,11 +444,8 @@
+                 }
+             }
+         )) {
+-            ImagePickerView(sourceType: imagePickerSourceType) { image in
+-                showImagePicker = false
+-                conversationUIModel.processSelectedImage(image)
+-            }
+-            .ignoresSafeArea()
++            // Meshmo: the photo is confirmed before it leaves (Brand/BrandPhotoConfirm.swift).
++            BrandPhotoPicker(sourceType: imagePickerSourceType) { showImagePicker = false }
+         }
+         #endif
+         #if os(macOS)
+diff --git a/bitchat/Views/ContentSheetViews.swift b/bitchat/Views/ContentSheetViews.swift
+--- a/bitchat/Views/ContentSheetViews.swift
++++ b/bitchat/Views/ContentSheetViews.swift
+@@ -269,11 +269,8 @@
+                 }
+             }
+         )) {
+-            ImagePickerView(sourceType: imagePickerSourceType) { image in
+-                showImagePicker = false
+-                conversationUIModel.processSelectedImage(image)
+-            }
+-            .ignoresSafeArea()
++            // Meshmo: the photo is confirmed before it leaves (Brand/BrandPhotoConfirm.swift).
++            BrandPhotoPicker(sourceType: imagePickerSourceType) { showImagePicker = false }
+         }
+         #endif
+         #if os(macOS)
+diff --git a/bitchat/Views/Components/TextMessageView.swift b/bitchat/Views/Components/TextMessageView.swift
+--- a/bitchat/Views/Components/TextMessageView.swift
++++ b/bitchat/Views/Components/TextMessageView.swift
+@@ -33,12 +33,14 @@
+ 
+     // Passmot: every text message sits in a bubble (Brand/BrandMessageBubble.swift).
+     var body: some View {
+-        BrandMessageBubble(isSelf: conversationUIModel.isSentByCurrentUser(message)) {
++        BrandMessageBubble(isSelf: conversationUIModel.isSentByCurrentUser(message),
++                           resend: conversationUIModel.canResend(message) ? message : nil) {
+             rowContent
+                 .brandMessageFooter(BrandMessageFooter(
+                     message: message,
+                     isMine: conversationUIModel.isSentByCurrentUser(message),
+-                    status: deliveryStatus
++                    status: deliveryStatus,
++                    failureText: BrandTextFailure.text
+                 ))
+         }
+     }
+@@ -77,14 +79,10 @@
+             }
+ 
+             // Meshmo: the time, the route and the delivery marks are in the footer of the bubble;
+-            // only failure reasons are written out.
++            // only a failure is written out (Brand/BrandOutgoing.swift).
+             if message.isPrivate && conversationUIModel.isSentByCurrentUser(message),
+                case .failed = deliveryStatus {
+-                Text(verbatim: deliveryStatus.bitchatDescription)
+-                    .bitchatFont(size: 11)
+-                    .foregroundColor(BrandTheme.danger.opacity(0.9))
+-                    .fixedSize(horizontal: false, vertical: true)
+-                    .padding(.top, 2)
++                BrandTextFailure()
+             }
+             
+             // Expand/Collapse for very long messages
+diff --git a/bitchat/Views/Media/MediaMessageView.swift b/bitchat/Views/Media/MediaMessageView.swift
+--- a/bitchat/Views/Media/MediaMessageView.swift
++++ b/bitchat/Views/Media/MediaMessageView.swift
+@@ -36,11 +36,13 @@
+         let state = mediaSendState(for: deliveryStatus, isFromMe: isFromMe)
+         let cancelAction: (() -> Void)? = state.canCancel ? { conversationUIModel.cancelMediaSend(messageID: message.id) } : nil
+ 
++        let canResend = conversationUIModel.canResend(message)
++
+         // Baseline alignment (via the header text inside the VStack) keeps the
+         // lock on the header line; a fixed top padding left its solid body
+         // hanging below the line's visual center.
+         // Passmot: media sit in the same bubbles as text, own ones on the right.
+-        BrandMessageBubble(isSelf: isFromMe) {
++        BrandMessageBubble(isSelf: isFromMe, resend: canResend ? message : nil) {
+         HStack(alignment: .firstTextBaseline, spacing: 0) {
+             // Passmot: no lock on each message; the conversation header shows encryption.
+             if conversationUIModel.showsVerifiedSeal(for: message) {
+@@ -81,7 +83,8 @@
+                                     imagePreviewURL = url
+                                 }
+                             },
+-                            onDelete: !isFromMe ? { conversationUIModel.deleteMediaMessage(messageID: message.id) } : nil
++                            onDelete: !isFromMe ? { conversationUIModel.deleteMediaMessage(messageID: message.id) } : nil,
++                            onResend: canResend ? { conversationUIModel.resend(message) } : nil
+                         )
+                         .frame(maxWidth: 280)
+                     }
+@@ -89,7 +92,7 @@
+ 
+                 // Meshmo: the time, the route and the delivery marks are in the footer of the bubble;
+                 // only failure reasons are written out (Brand/BrandMediaFailure.swift).
+-                if message.isPrivate && conversationUIModel.isSentByCurrentUser(message) {
++                if isFromMe {
+                     BrandMediaFailureText(status: deliveryStatus)
+                 }
+             }
+diff --git a/bitchat/Views/Media/BlockRevealImageView.swift b/bitchat/Views/Media/BlockRevealImageView.swift
+--- a/bitchat/Views/Media/BlockRevealImageView.swift
++++ b/bitchat/Views/Media/BlockRevealImageView.swift
+@@ -17,6 +17,8 @@
+     private let initiallyBlurred: Bool
+     private let onOpen: (() -> Void)?
+     private let onDelete: (() -> Void)?
++    /// Meshmo: sends my photo again when it did not leave.
++    private let onResend: (() -> Void)?
+ 
+     @State private var platformImage: PlatformImage?
+     @State private var aspectRatio: CGFloat = 1
+@@ -48,7 +50,8 @@
+         onCancel: (() -> Void)?,
+         initiallyBlurred: Bool = false,
+         onOpen: (() -> Void)? = nil,
+-        onDelete: (() -> Void)? = nil
++        onDelete: (() -> Void)? = nil,
++        onResend: (() -> Void)? = nil
+     ) {
+         self.url = url
+         self.revealProgress = revealProgress
+@@ -57,6 +60,7 @@
+         self.initiallyBlurred = initiallyBlurred
+         self.onOpen = onOpen
+         self.onDelete = onDelete
++        self.onResend = onResend
+     }
+ 
+     private var fraction: Double {
+@@ -197,6 +201,9 @@
+ 
+     @ViewBuilder
+     private var imageActions: some View {
++        if let onResend {
++            Button(action: onResend) { Label(String(localized: "brand.resend", table: "Brand"), systemImage: "arrow.clockwise") }
++        }
+         // Open/reveal/hide would act on a file that failed to load, so only
+         // offer delete (when available) to let users clean up the attachment.
+         if !loadFailed {

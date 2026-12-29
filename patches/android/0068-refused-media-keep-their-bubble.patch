@@ -1,0 +1,112 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/MediaSendingManager.kt b/app/src/main/java/com/bitchat/android/ui/MediaSendingManager.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MediaSendingManager.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MediaSendingManager.kt
+@@ -305,7 +305,9 @@
+             ?: run {
+                 addPrivateMediaSystemMessage(
+                     toPeerID,
+-                    "Private media was not sent because this conversation has no active mesh route."
++                    "Private media was not sent because this conversation has no active mesh route.",
++                    filePath,
++                    messageType
+                 )
+                 return
+             }
+@@ -323,7 +325,9 @@
+         if (!reserveAutomaticPending(pending)) {
+             addPrivateMediaSystemMessage(
+                 recipient.conversationID,
+-                "Private media was not sent because another secure media send is still pending."
++                "Private media was not sent because another secure media send is still pending.",
++                filePath,
++                messageType
+             )
+             return
+         }
+@@ -356,7 +360,9 @@
+         if (!reserveAutomaticPending(automatic)) {
+             addPrivateMediaSystemMessage(
+                 pending.conversationID,
+-                "Private media was not sent because another secure media send is still pending."
++                "Private media was not sent because another secure media send is still pending.",
++                pending.filePath,
++                pending.messageType
+             )
+             return
+         }
+@@ -364,7 +370,12 @@
+     }
+ 
+     fun cancelLegacyPrivateMedia(requestId: String) {
+-        consumePendingConsent(requestId)
++        val pending = consumePendingConsent(requestId) ?: return
++        // Meshmo: it stays in the conversation as not sent (brand/BrandOutgoing.kt).
++        com.bitchat.android.brand.BrandSends.failed(
++            messageManager, pending.conversationID, pending.filePath, pending.messageType,
++            com.bitchat.android.brand.BrandSendFailure.DECLINED_REASON
++        )
+     }
+ 
+     fun clearPendingPrivateMediaConsent() {
+@@ -464,7 +475,9 @@
+                     Log.w(TAG, "Legacy consent was consumed but policy still requested consent; send aborted")
+                     addPrivateMediaSystemMessage(
+                         pending.conversationID,
+-                        "Private media was not sent because its security policy changed."
++                        "Private media was not sent because its security policy changed.",
++                        pending.filePath,
++                        pending.messageType
+                     )
+                     return
+                 }
+@@ -517,7 +530,9 @@
+                 Log.w(TAG, "Private media not sent: ${preparation.reason}")
+                 addPrivateMediaSystemMessage(
+                     pending.conversationID,
+-                    "Private media was not sent: ${preparation.reason}"
++                    "Private media was not sent: ${preparation.reason}",
++                    pending.filePath,
++                    pending.messageType
+                 )
+             }
+         }
+@@ -557,7 +572,9 @@
+             if (expired) {
+                 addPrivateMediaSystemMessage(
+                     pending.conversationID,
+-                    "Private media was not sent because secure session setup timed out."
++                    "Private media was not sent because secure session setup timed out.",
++                    pending.filePath,
++                    pending.messageType
+                 )
+             }
+         }
+@@ -575,7 +592,16 @@
+         }
+     }
+ 
+-    private fun addPrivateMediaSystemMessage(peerID: String, text: String) {
++    private fun addPrivateMediaSystemMessage(
++        peerID: String,
++        text: String,
++        filePath: String? = null,
++        messageType: BitchatMessageType = BitchatMessageType.File
++    ) {
++        // Meshmo: a file keeps a bubble that says why and can be sent again (brand/BrandOutgoing.kt).
++        if (filePath != null &&
++            com.bitchat.android.brand.BrandSends.failed(messageManager, peerID, filePath, messageType, text)
++        ) return
+         messageManager.addPrivateMessageNoUnread(
+             peerID,
+             BitchatMessage(
+@@ -661,7 +687,9 @@
+             Log.w(TAG, "Prepared private-media commit failed; local echo marked failed")
+             addPrivateMediaSystemMessage(
+                 conversationID,
+-                "Private media was not sent because the prepared transfer could not be committed."
++                "Private media was not sent because the prepared transfer could not be committed.",
++                filePath,
++                messageType
+             )
+             return
+         }

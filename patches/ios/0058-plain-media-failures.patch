@@ -1,0 +1,41 @@
+diff --git a/bitchat/Views/Media/MediaMessageView.swift b/bitchat/Views/Media/MediaMessageView.swift
+--- a/bitchat/Views/Media/MediaMessageView.swift
++++ b/bitchat/Views/Media/MediaMessageView.swift
+@@ -59,16 +59,6 @@
+                         .fixedSize(horizontal: false, vertical: true)
+                 }
+ 
+-                // Meshmo: the time, the route and the delivery marks are in the footer of the bubble;
+-                // only failure reasons are written out.
+-                if message.isPrivate && conversationUIModel.isSentByCurrentUser(message),
+-                   case .failed = deliveryStatus {
+-                    Text(verbatim: deliveryStatus.bitchatDescription)
+-                        .bitchatFont(size: 11)
+-                        .foregroundColor(BrandTheme.danger.opacity(0.9))
+-                        .fixedSize(horizontal: false, vertical: true)
+-                }
+-
+                 Group {
+                     switch media {
+                     case .voice(let url):
+@@ -96,12 +86,19 @@
+                         .frame(maxWidth: 280)
+                     }
+                 }
++
++                // Meshmo: the time, the route and the delivery marks are in the footer of the bubble;
++                // only failure reasons are written out (Brand/BrandMediaFailure.swift).
++                if message.isPrivate && conversationUIModel.isSentByCurrentUser(message) {
++                    BrandMediaFailureText(status: deliveryStatus)
++                }
+             }
+         }
+         .brandMessageFooter(BrandMessageFooter(
+             message: message,
+             isMine: conversationUIModel.isSentByCurrentUser(message),
+-            status: deliveryStatus
++            status: deliveryStatus,
++            failureText: deliveryStatus.brandMediaFailureText
+         ))
+         }
+         .padding(.vertical, 4)

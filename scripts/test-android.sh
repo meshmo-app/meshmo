@@ -49,6 +49,10 @@ cd "$SOURCE"
   --tests 'com.bitchat.android.brand.BrandRouterRetryTest' \
   --tests 'com.bitchat.android.brand.BrandAwayFavoriteTest' \
   --tests 'com.bitchat.android.brand.BrandPermissionsTest' \
+  --tests 'com.bitchat.android.brand.BrandPersonBlockTest' \
+  --tests 'com.bitchat.android.brand.BrandOutgoingTest' \
+  --tests 'com.bitchat.android.brand.BrandPhotoBlurTest' \
+  --tests 'com.bitchat.android.brand.BrandAdvertisingTest' \
   --tests 'com.bitchat.android.onboarding.*' \
   --tests 'com.bitchat.android.service.MeshForegroundServiceStartupTest' \
   --tests 'com.bitchat.android.brand.BrandListFollowTest' \

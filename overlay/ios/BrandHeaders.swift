@@ -33,7 +33,7 @@ struct BrandRoomTitle: View {
             .accessibilityLabel(Text("brand.header.back_home", tableName: "Brand"))
 
             if geohash == nil {
-                BrandRoomDisc(paper: .forest, systemName: nil, size: 38)
+                BrandRoomDisc(paper: .forest, systemName: "dot.radiowaves.left.and.right", size: 38)
             } else {
                 BrandRoomDisc(paper: .apricot, systemName: "globe", size: 38)
             }
@@ -285,8 +285,7 @@ struct BrandRoomDisc: View {
     enum Paper { case forest, apricot }
 
     let paper: Paper
-    /// Nil for "Around me", which has the 2 phones.
-    let systemName: String?
+    let systemName: String
     var size: CGFloat = 44
     /// A room that cannot be used yet, such as "Farther away" without an antenna.
     var dimmed = false
@@ -299,14 +298,9 @@ struct BrandRoomDisc: View {
                 .resizable()
                 .scaledToFit()
                 .rotationEffect(.degrees(paper == .forest ? -5 : 4))
-            Group {
-                if let systemName {
-                    Image(systemName: systemName).font(.brand(size: size * 0.42, weight: .semibold))
-                } else {
-                    BrandPhonesIcon(size: size * 0.52)
-                }
-            }
-            .foregroundColor(paper == .forest ? BrandColor.ivory : BrandColor.ink)
+            Image(systemName: systemName)
+                .font(.brand(size: size * 0.42, weight: .semibold))
+                .foregroundColor(paper == .forest ? BrandColor.ivory : BrandColor.ink)
         }
         .frame(width: size, height: size)
         .opacity(dimmed ? 0.45 : 1)

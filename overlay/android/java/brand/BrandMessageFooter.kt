@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,10 +31,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bitchat.android.R
 import com.bitchat.android.model.BitchatMessage
 import com.bitchat.android.model.DeliveryStatus
+import com.bitchat.android.ui.CHAT_TIMESTAMP_PATTERN
 import com.bitchat.android.ui.formatTextMessageMetadata
 import com.bitchat.android.ui.theme.BASE_FONT_SIZE
 import com.bitchat.android.ui.theme.BitchatFontFamily
+import java.text.DateFormat
 import java.text.SimpleDateFormat
+import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -89,8 +92,11 @@ fun BrandMessageFooter(message: BitchatMessage, isSelf: Boolean, timeFormatter: 
 @Composable
 fun BrandDeliveryMarks(message: BitchatMessage, strong: Color, quiet: Color) {
     val receiptsOn by BrandReadReceipts.flow(LocalContext.current).collectAsStateWithLifecycle()
-    val status = BrandReadReceipts.shown(message.deliveryStatus ?: return, receiptsOn)
     val id = message.id
+    val status = if (BrandSends.isResending(id)) DeliveryStatus.Sending
+        else BrandReadReceipts.shown(message.deliveryStatus ?: return, receiptsOn)
+    // Said in words above the time (BrandSendFailureLine).
+    if (status is DeliveryStatus.Failed) return
     val record by remember(id) { MeshmoRoutes.records.map { it[id] }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(initialValue = MeshmoRoutes.records.value[id])
     val route = MeshmoRouteRules.label(message.acknowledged(), record)
@@ -103,14 +109,13 @@ fun BrandDeliveryMarks(message: BitchatMessage, strong: Color, quiet: Color) {
         modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
     ) {
         route?.let {
-            val icon = if (it == MeshmoRouteLabel.DELIVERED_BLUETOOTH) BrandPhonesIcon else brandAntennaIcon()
+            val icon = if (it == MeshmoRouteLabel.DELIVERED_BLUETOOTH) Icons.Filled.Bluetooth else brandAntennaIcon()
             Icon(icon, contentDescription = null, tint = quiet, modifier = Modifier.size(size * 1.2f))
         }
         when (val mark = BrandDeliveryMark.of(status)) {
             BrandDeliveryMark.Sending -> SendingCircle(quiet, size)
             is BrandDeliveryMark.Checks -> Checks(mark.count, mark.bold, if (mark.bold) quiet else strong.copy(alpha = 0.5f), size)
-            BrandDeliveryMark.Failed ->
-                Icon(Icons.Outlined.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(size * 1.3f))
+            BrandDeliveryMark.Failed -> Unit
             is BrandDeliveryMark.Members -> {
                 Checks(1, bold = false, quiet, size)
                 Text("${mark.reached}/${mark.total}", color = quiet, fontSize = 10.sp, maxLines = 1)
@@ -160,3 +165,8 @@ private fun Checks(count: Int, bold: Boolean, color: Color, size: Dp) {
         }
     }
 }
+
+/** Hours as set on the phone, 12 or 24, like [shortTime] on home. */
+internal fun brandTimeFormat(): SimpleDateFormat =
+    DateFormat.getTimeInstance(DateFormat.SHORT) as? SimpleDateFormat
+        ?: SimpleDateFormat(CHAT_TIMESTAMP_PATTERN, Locale.getDefault())

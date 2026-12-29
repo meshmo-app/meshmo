@@ -1,0 +1,10 @@
+{
+  "app/src/main/java/com/bitchat/android/mesh/BluetoothConnectionManager.kt": {
+    "upstream_sha256": "7eae183022bf98a2d0eac3bab2db0d15aedac4640653fb94a7e5b206d272f086",
+    "patched_sha256": "f1005048808da9a4072bf429cb7b1b6c7e404ec80adcc32feb90537edb940023"
+  },
+  "app/src/main/java/com/bitchat/android/mesh/BluetoothGattServerManager.kt": {
+    "upstream_sha256": "d58aa77eb9f40e27d4f2242a74b04a4926086b4045673831432ad96eb60cfab3",
+    "patched_sha256": "08c00a9045a73977d0ac970fee36f6062f8add303d9d145667112d2a95a00602"
+  }
+}

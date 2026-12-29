@@ -497,6 +497,9 @@ final class BrandReliabilityTests: XCTestCase {
                     .resolvedColor(with: UITraitCollection(userInterfaceStyle: shades.onTheirs == .dark ? .dark : .light))
                 XCTAssertGreaterThan(contrast(choice.shades(dark: shades.onMine == .dark).text.opacity(time), shades.mine), 4.5, "\(name), time in my bubble")
                 XCTAssertGreaterThan(contrast(Color(theirText).opacity(time), shades.theirs), 4.5, "\(name), time in their bubble")
+                let failure = UIColor(BrandColor.dangerOnBubble)
+                    .resolvedColor(with: UITraitCollection(userInterfaceStyle: shades.onMine == .dark ? .dark : .light))
+                XCTAssertGreaterThan(contrast(Color(failure), shades.mine), 4.5, "\(name), failure in my bubble")
             }
         }
     }
@@ -508,8 +511,42 @@ final class BrandReliabilityTests: XCTestCase {
         XCTAssertEqual(BrandDeliveryMark(.sent), .checks(1, bold: false))
         XCTAssertEqual(BrandDeliveryMark(.delivered(to: "Léa", at: at)), .checks(2, bold: false))
         XCTAssertEqual(BrandDeliveryMark(.read(by: "Léa", at: at)), .checks(2, bold: true))
-        XCTAssertEqual(BrandDeliveryMark(.failed(reason: "x")), .failed)
+        XCTAssertNil(BrandDeliveryMark(.failed(reason: "x")), "the bubble says it in words")
         XCTAssertEqual(BrandDeliveryMark(.partiallyDelivered(reached: 2, total: 3)), .members(reached: 2, total: 3))
+    }
+
+    func testAFailedPhotoSaysWhyInPlainWords() {
+        func text(_ key: String) -> String? {
+            let reason = Bundle.main.localizedString(forKey: "content.delivery.reason.\(key)", value: nil, table: nil)
+            XCTAssertFalse(reason.hasPrefix("content."), "Upstream no longer has \(key)")
+            return DeliveryStatus.failed(reason: reason).brandMediaFailureText
+        }
+        func brand(_ key: String) -> String {
+            Bundle.main.localizedString(forKey: "brand.media_failure.\(key)", value: nil, table: "Brand")
+        }
+        // As upstream writes it when a photo gets no answer.
+        let unanswered = String(localized: "content.delivery.reason.private_media_capability_unresolved")
+        XCTAssertEqual(BrandMediaFailure(reason: unanswered), .unanswered)
+        XCTAssertEqual(text("private_media_capability_unresolved"), brand("unanswered"))
+        XCTAssertEqual(text("private_media_downgrade_blocked"), brand("outdated"))
+        XCTAssertEqual(text("private_media_too_many_fragments"), brand("too_large"))
+        XCTAssertEqual(text("voice_too_large"), brand("too_large"))
+        XCTAssertEqual(text("private_media_delivery_unconfirmed"), brand("unconfirmed"))
+        XCTAssertEqual(text("not_delivered"), brand("interrupted"))
+        for key in ["private_media_admission_expired", "private_media_admission_full", "legacy_media_declined",
+                    "encryption_failed", "media_encoding_failed", "media_signing_failed", "voice_send_failed"] {
+            XCTAssertEqual(text(key)?.isEmpty, false)
+        }
+        for failure in BrandMediaFailure.allCases {
+            XCTAssertFalse(failure.text.hasPrefix("brand."), "Missing text: \(failure)")
+            XCTAssertEqual(failure.isWarning, failure == .unconfirmed)
+        }
+    }
+
+    func testAnUnknownFailureKeepsUpstreamsWords() {
+        let status = DeliveryStatus.failed(reason: "something new")
+        XCTAssertEqual(status.brandMediaFailureText, status.bitchatDescription)
+        XCTAssertNil(DeliveryStatus.sent.brandMediaFailureText)
     }
 
     func testTheTimeIsNotInTheTextOfABubble() {

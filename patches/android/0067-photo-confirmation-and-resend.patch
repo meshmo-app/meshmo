@@ -1,0 +1,160 @@
+diff --git a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+--- a/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
++++ b/app/src/main/java/com/bitchat/android/ui/ChatScreen.kt
+@@ -301,6 +301,12 @@
+                     }
+                 )
+         ) {
++          // Meshmo: where a photo's words and a message sent again go (brand/BrandOutgoing.kt).
++          androidx.compose.runtime.CompositionLocalProvider(
++              com.bitchat.android.brand.LocalBrandOutgoing provides com.bitchat.android.brand.rememberBrandOutgoing(
++                  viewModel, null, currentChannel, currentChannel ?: stringResource(R.string.brand_room_title)
++              )
++          ) {
+           Box(modifier = Modifier.weight(1f)) {
+             // Messages area - takes up available space, will compress when keyboard appears
+             // Nearby-notes strip and the reveal hint both live in this Box alongside the
+@@ -462,6 +468,7 @@
+                 colorScheme = colorScheme,
+                 showMediaButtons = showMediaButtons
+             )
++          }
+           }
+         }
+ 
+diff --git a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MeshPeerListSheet.kt
+@@ -1776,6 +1776,10 @@
+     val brandAntennaChat = com.bitchat.android.brand.rememberBrandAntennaChat(peerID)
+     // Passmot: the private group this conversation belongs to, null for any other (brand/BrandGroups.kt).
+     val brandGroup = com.bitchat.android.brand.rememberBrandGroup(peerID)
++    // Meshmo: where a photo's words and a message sent again go (brand/BrandOutgoing.kt).
++    val brandOutgoing = com.bitchat.android.brand.rememberBrandOutgoing(
++        viewModel, peerID, null, titleText, blocked = brandPersonBlocked || brandAntennaChat?.blocked == true
++    )
+     var brandSelected by remember(peerID) { mutableStateOf<com.bitchat.android.model.BitchatMessage?>(null) }
+     val sessionState = resolveConversationSessionState(
+         conversationID = peerID,
+@@ -1869,7 +1873,8 @@
+ 
+                     // Passmot: in a group, each bubble names its sender.
+                     androidx.compose.runtime.CompositionLocalProvider(
+-                        com.bitchat.android.brand.LocalBrandGroupChat provides (brandGroup != null)
++                        com.bitchat.android.brand.LocalBrandGroupChat provides (brandGroup != null),
++                        com.bitchat.android.brand.LocalBrandOutgoing provides brandOutgoing
+                     ) {
+                     // Meshmo: the button back to the latest message floats over the list.
+                     Box(modifier = Modifier.weight(1f)) {
+@@ -1895,7 +1900,6 @@
+                             .align(Alignment.BottomEnd)
+                             .padding(end = 16.dp, bottom = 8.dp)
+                     )
+-                    }
+                     }
+ 
+                     // Input section. No divider here: ChatInputSection draws its own fade and
+@@ -1957,6 +1961,7 @@
+                         // Passmot: bitchat's groups carry text only.
+                         showMediaButtons = brandGroup == null
+                     )
++                    }
+                 }
+ 
+                 // Header. Built from the same tokens as the main chat header rather than a
+@@ -2044,6 +2049,7 @@
+             antenna = brandAntennaChat,
+             group = brandGroup,
+             blocked = brandPersonBlocked,
++            outgoing = brandOutgoing,
+             onDismiss = { brandSelected = null }
+         )
+     }
+diff --git a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+--- a/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
++++ b/app/src/main/java/com/bitchat/android/ui/MessageComponents.kt
+@@ -532,7 +532,7 @@
+                     .padding(top = 2.dp, end = 4.dp),
+                 contentAlignment = Alignment.CenterEnd
+             ) {
+-                com.bitchat.android.brand.BrandDeliveryMarks(message, strong = colorScheme.onSurface, quiet = colorScheme.onSurfaceVariant)
++                com.bitchat.android.brand.BrandFileMarks(message)
+             }
+         }
+ 
+@@ -690,8 +690,11 @@
+                     Arrangement.End
+                 } else {
+                     Arrangement.Start
+-                }
++                },
++                verticalAlignment = Alignment.CenterVertically
+             ) {
++                // Meshmo: sends a file that did not leave again (brand/BrandResend.kt).
++                com.bitchat.android.brand.BrandResendButton(message, Modifier.padding(end = 8.dp))
+                 Box {
+                     if (packet != null) {
+                         if (overrideProgress != null) {
+@@ -985,9 +988,11 @@
+         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+             val maxBubbleWidth = maxWidth * ChatVisualTokens.BubbleMaxWidthFraction
+ 
+-            Box(
++            // Meshmo: with a button on its left when it did not leave (brand/BrandResend.kt).
++            com.bitchat.android.brand.BrandBubbleBox(
++                message = message,
++                isSelf = isSelf,
+                 modifier = Modifier
+-                    .align(if (isSelf) Alignment.CenterEnd else Alignment.CenterStart)
+                     .widthIn(max = maxBubbleWidth)
+                     .border(width = 1.dp, color = bubbleColors.border, shape = bubbleShape)
+                     .background(color = bubbleColors.fill, shape = bubbleShape)
+@@ -1050,6 +1055,7 @@
+                         style = MessageBodyTextStyle.copy(color = bubbleColors.text),
+                     )
+ 
++                    com.bitchat.android.brand.BrandSendFailureLine(message, isSelf)
+                     // Meshmo: the time, the way it went and the checks on a line of their own (brand/BrandMessageFooter.kt).
+                     com.bitchat.android.brand.BrandMessageFooter(message, isSelf, timeFormatter, Modifier.align(Alignment.End))
+                 }
+diff --git a/app/src/main/java/com/bitchat/android/ui/media/MediaBubbleShell.kt b/app/src/main/java/com/bitchat/android/ui/media/MediaBubbleShell.kt
+--- a/app/src/main/java/com/bitchat/android/ui/media/MediaBubbleShell.kt
++++ b/app/src/main/java/com/bitchat/android/ui/media/MediaBubbleShell.kt
+@@ -5,7 +5,6 @@
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.combinedClickable
+ import androidx.compose.foundation.layout.Arrangement
+-import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+@@ -19,7 +18,9 @@
+ import androidx.compose.ui.platform.LocalHapticFeedback
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
++import com.bitchat.android.brand.BrandBubbleBox
+ import com.bitchat.android.brand.BrandMessageFooter
++import com.bitchat.android.brand.BrandSendFailureLine
+ import com.bitchat.android.brand.brandBubbleColors
+ import com.bitchat.android.core.ui.component.text.AnnotatedClickableText
+ import com.bitchat.android.model.BitchatMessage
+@@ -72,7 +73,10 @@
+         modifier = modifier.fillMaxWidth(),
+         horizontalAlignment = if (isSelf) Alignment.End else Alignment.Start,
+     ) {
+-        Box(
++        // Meshmo: with a button on its left when it did not leave (brand/BrandResend.kt).
++        BrandBubbleBox(
++            message = message,
++            isSelf = isSelf,
+             modifier = Modifier
+                 .border(width = 1.dp, color = bubbleColors.border, shape = bubbleShape)
+                 .background(color = bubbleColors.fill, shape = bubbleShape)
+@@ -121,6 +125,7 @@
+ 
+                 content()
+ 
++                BrandSendFailureLine(message, isSelf)
+                 // Meshmo: the same last line as under a text message (brand/BrandMessageFooter.kt).
+                 BrandMessageFooter(message, isSelf, timeFormatter, Modifier.align(Alignment.End))
+             }

@@ -1,0 +1,66 @@
+diff --git a/bitchat/Services/BLE/BLERadioController.swift b/bitchat/Services/BLE/BLERadioController.swift
+--- a/bitchat/Services/BLE/BLERadioController.swift
++++ b/bitchat/Services/BLE/BLERadioController.swift
+@@ -43,6 +43,8 @@
+     // Recently seen peripherals retained for background wake-on-proximity
+     // connects
+     private let recentPeripheralCache = BLERecentPeripheralCache<CBPeripheral>()
++    // Meshmo: 1 connection per Android phone (Brand/BrandDuplicateLinks.swift).
++    private var duplicateLinks = BrandDuplicateLinks()
+ 
+     // Adaptive scanning duty-cycle
+     private var scanDutyTimer: DispatchSourceTimer?
+@@ -175,6 +177,25 @@
+         if isConnectable {
+             recentPeripheralCache.record(peripheral, peripheralID: peripheralID, at: candidate.discoveredAt)
+         }
++        // Meshmo: an Android phone that changed its address is not connected twice.
++        let serviceData = advertisementData[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data]
++        switch duplicateLinks.verdict(
++            for: peripheralID,
++            serviceData: serviceData?[BLEService.serviceUUID],
++            links: linkStateStore.brandLinks,
++            now: candidate.discoveredAt
++        ) {
++        case .connect:
++            break
++        case .skip:
++            return
++        case .retry(let delay):
++            queue.asyncAfter(deadline: .now() + delay) { [weak self] in
++                self?.scheduler.enqueue(candidate)
++                self?.tryConnectFromQueue()
++            }
++            return
++        }
+         let existingState = linkStateStore.state(forPeripheralID: peripheralID).map(BLEExistingConnectionState.init)
+ 
+         switch scheduler.handleDiscovery(
+@@ -206,9 +227,10 @@
+ 
+         let decision = scheduler.nextCandidate(
+             connectedOrConnectingCount: linkStateStore.connectedOrConnectingPeripheralCount,
+-            isAlreadyConnectingOrConnected: { [linkStateStore] peripheralID in
++            isAlreadyConnectingOrConnected: { [linkStateStore, duplicateLinks] peripheralID in
+                 let state = linkStateStore.state(forPeripheralID: peripheralID)
+                 return state?.isConnected == true || state?.isConnecting == true
++                    || duplicateLinks.isDuplicate(peripheralID, links: linkStateStore.brandLinks, now: Date())
+             },
+             now: Date()
+         )
+@@ -298,6 +320,7 @@
+     /// adaptation with the identity they served.
+     func reset() {
+         scheduler.reset()
++        duplicateLinks.reset()
+     }
+ 
+     #if os(iOS)
+@@ -326,6 +349,7 @@
+             let targets = self.recentPeripheralCache.reconnectTargets(now: now, limit: budget) { peripheralID in
+                 let state = self.linkStateStore.state(forPeripheralID: peripheralID)
+                 return state?.isConnected == true || state?.isConnecting == true
++                    || self.duplicateLinks.isDuplicate(peripheralID, links: self.linkStateStore.brandLinks, now: now)
+             }
+             guard !targets.isEmpty else { return }
+             for target in targets {

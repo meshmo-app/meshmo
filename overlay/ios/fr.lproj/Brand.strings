@@ -137,6 +137,8 @@
 "brand.settings.messages" = "Messages";
 "brand.settings.live_voice" = "Voix en direct";
 "brand.settings.live_voice.hint" = "Ta voix part pendant que tu parles, comme un talkie-walkie. La voix des autres se lit toute seule.";
+"brand.settings.blur_photos" = "Flouter les photos reçues";
+"brand.settings.blur_photos.hint" = "Une photo reçue reste floue jusqu’à ce que tu la touches.";
 "brand.settings.hide_previews" = "Masquer le contenu des notifications";
 "brand.settings.hide_previews.hint" = "L’écran verrouillé dit qu’un message est arrivé, sans montrer le texte, qui l’envoie ni le salon.";
 "brand.settings.read_receipts" = "Confirmations de lecture";
@@ -433,3 +435,24 @@
 "brand.report.no_mail" = "Aucune appli d’e-mail trouvée. Copie le texte et envoie-le à %@.";
 "brand.report.subject" = "Signalement d’un message Meshmo";
 "brand.report.back" = "Retour";
+"brand.media_failure.unanswered" = "Pas envoyé. Le téléphone de cette personne n’a pas répondu.";
+"brand.media_failure.outdated" = "Pas envoyé. L’application de cette personne doit être mise à jour.";
+"brand.media_failure.too_large" = "Pas envoyé. Le fichier est trop lourd.";
+"brand.media_failure.expired" = "Pas envoyé. L’envoi a trop attendu avant de démarrer.";
+"brand.media_failure.full" = "Pas envoyé. Trop d’envois en attente, réessaie dans un instant.";
+"brand.media_failure.declined" = "Pas envoyé. Tu as refusé l’envoi sans chiffrement de bout en bout.";
+"brand.media_failure.unconfirmed" = "Envoyé, mais rien ne confirme que la personne l’a reçu.";
+"brand.media_failure.interrupted" = "Pas envoyé. L’envoi n’a pas pu aller jusqu’au bout.";
+"brand.media_failure.encryption" = "Pas envoyé. Le chiffrement n’a pas fonctionné.";
+"brand.media_failure.unprepared" = "Pas envoyé. Ton téléphone n’a pas pu préparer le fichier.";
+
+/* Photo to confirm, messages sent again */
+"brand.photo.words" = "Ajouter un texte";
+"brand.photo.to_person" = "Envoyer à %@";
+"brand.photo.to_room" = "Envoyer dans %@";
+"brand.photo.private" = "Chiffré de bout en bout";
+"brand.photo.public" = "Visible par toutes les personnes à portée";
+"brand.photo.label" = "Photo à envoyer";
+"brand.resend" = "Renvoyer";
+"brand.message.mine" = "Toi, %@";
+"brand.message.failed" = "Pas envoyé";

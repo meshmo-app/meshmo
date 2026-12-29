@@ -14,6 +14,15 @@
     <string name="brand_bluetooth_body_no_location">Android will ask for a few permissions: finding nearby devices and showing notifications.</string>
     <string name="brand_bluetooth_details">The public room is visible to everyone in range. Private messages are end-to-end encrypted. Some advanced features use the internet.</string>
     <string name="brand_bluetooth_action">Turn on</string>
+    <string name="brand_battery_title">Keep Meshmo awake</string>
+    <string name="brand_battery_body">To save battery, Android can pause Meshmo while the screen is off. Your messages would then arrive late.</string>
+    <string name="brand_battery_details">Meshmo will use a little more battery. You can change your mind in your phone’s settings.</string>
+    <string name="brand_battery_action">Continue</string>
+    <string name="brand_battery_decline">No thanks</string>
+    <plurals name="brand_new_messages_below">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
     <string name="brand_home_title">Meshmo</string>
     <string name="brand_home_settings">Settings</string>
     <string name="brand_alert_bluetooth_off">Bluetooth is off</string>
@@ -172,6 +181,9 @@
     <string name="brand_settings_messages">Messages</string>
     <string name="brand_settings_live_voice">Live voice</string>
     <string name="brand_settings_live_voice_hint">Your voice goes out while you speak, like a walkie-talkie. A voice message is always sent when you let go.</string>
+    <string name="brand_settings_blur_photos">Blur received photos</string>
+    <string name="brand_settings_blur_photos_hint">A received photo stays blurred until you tap it.</string>
+    <string name="brand_photo_reveal">Tap to reveal</string>
     <string name="brand_settings_hide_previews">Hide notification content</string>
     <string name="brand_settings_hide_previews_hint">The lock screen says a message arrived without showing the text, who sent it or the room.</string>
     <string name="brand_settings_read_receipts">Read receipts</string>
@@ -510,4 +522,19 @@
     <string name="brand_report_copied">Text copied. Send it to %1$s.</string>
     <string name="brand_report_no_mail">No e-mail app found. Copy the text and send it to %1$s.</string>
     <string name="brand_report_subject">Report of a Meshmo message</string>
+    <string name="brand_photo_words">Add a message</string>
+    <string name="brand_photo_to_person">Send to %1$s</string>
+    <string name="brand_photo_to_room">Send to %1$s</string>
+    <string name="brand_photo_private">End-to-end encrypted</string>
+    <string name="brand_photo_public">Visible to everyone in range</string>
+    <string name="brand_resend">Send again</string>
+    <string name="brand_message_mine">You, %1$s</string>
+    <string name="brand_failure_unanswered">Not sent. This person’s phone did not answer.</string>
+    <string name="brand_failure_full">Not sent. Too many files are waiting, try again in a moment.</string>
+    <string name="brand_failure_outdated">Not sent. This person’s app needs an update.</string>
+    <string name="brand_failure_too_large">Not sent. The file is too large.</string>
+    <string name="brand_failure_declined">Not sent. You chose not to send it without end-to-end encryption.</string>
+    <string name="brand_failure_encryption">Not sent. The encryption did not work.</string>
+    <string name="brand_failure_unprepared">Not sent. Your phone could not prepare the file.</string>
+    <string name="brand_failure_interrupted">Not sent. The transfer could not finish.</string>
 </resources>

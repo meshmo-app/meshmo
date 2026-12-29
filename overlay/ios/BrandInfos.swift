@@ -29,9 +29,9 @@ struct BrandInfosView: View {
         ("brand.info.q6", "brand.info.a6", true, nil)
     ]
 
-    /// Only the symbols Meshmo's own screens show. No icon name for "Around me": its 2 phones.
-    private let symbols: [(icon: String?, text: LocalizedStringKey)] = [
-        (nil, "brand.info.symbol.mesh"),
+    /// Only the symbols Meshmo's own screens show.
+    private let symbols: [(icon: String, text: LocalizedStringKey)] = [
+        ("dot.radiowaves.left.and.right", "brand.info.symbol.mesh"),
         ("globe", "brand.info.symbol.internet"),
         ("lock.fill", "brand.info.symbol.encrypted"),
         ("star.fill", "brand.info.symbol.favorite"),
@@ -64,16 +64,11 @@ struct BrandInfosView: View {
                     LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 4) {
                         ForEach(symbols.indices, id: \.self) { index in
                             HStack(spacing: 10) {
-                                Group {
-                                    if let icon = symbols[index].icon {
-                                        Image(systemName: icon).font(.brand(size: 14))
-                                    } else {
-                                        BrandPhonesIcon(size: 18)
-                                    }
-                                }
-                                .foregroundColor(BrandColor.accent)
-                                .frame(width: 24)
-                                .accessibilityHidden(true)
+                                Image(systemName: symbols[index].icon)
+                                    .font(.brand(size: 14))
+                                    .foregroundColor(BrandColor.accent)
+                                    .frame(width: 24)
+                                    .accessibilityHidden(true)
                                 Text(symbols[index].text, tableName: "Brand")
                                     .font(.brand(size: 13))
                                     .foregroundColor(text)
